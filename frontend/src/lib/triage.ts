@@ -1,0 +1,48 @@
+import { CircleCheck, OctagonAlert, Siren, TriangleAlert, type LucideIcon } from "lucide-react"
+
+import type { Triage } from "./api-types"
+
+export interface TriageStyle {
+  icon: LucideIcon
+  hindi: string
+  english: string
+  /** What the ASHA hears (docs/SPEC.md section 3.2). Copy to be checked by a native speaker. */
+  action: string
+  solid: string
+  soft: string
+}
+
+export const TRIAGE: Record<Triage, TriageStyle> = {
+  EMERGENCY: {
+    icon: Siren,
+    hindi: "आपातकाल",
+    english: "Emergency",
+    action: "अभी एम्बुलेंस बुलाएँ",
+    solid: "bg-triage-emergency text-white",
+    soft: "bg-triage-emergency-soft text-triage-emergency ring-triage-emergency/25",
+  },
+  RED: {
+    icon: OctagonAlert,
+    hindi: "गंभीर",
+    english: "Red",
+    action: "अभी स्वास्थ्य केंद्र जाएँ",
+    solid: "bg-triage-red text-white",
+    soft: "bg-triage-red-soft text-triage-red ring-triage-red/25",
+  },
+  YELLOW: {
+    icon: TriangleAlert,
+    hindi: "ध्यान दें",
+    english: "Yellow",
+    action: "CHO आज देखेंगे",
+    solid: "bg-triage-yellow text-navy-deep",
+    soft: "bg-triage-yellow-soft text-[oklch(0.45_0.1_70)] ring-triage-yellow/40",
+  },
+  GREEN: {
+    icon: CircleCheck,
+    hindi: "सामान्य",
+    english: "Green",
+    action: "घर पर देखभाल",
+    solid: "bg-triage-green text-white",
+    soft: "bg-triage-green-soft text-triage-green ring-triage-green/25",
+  },
+}

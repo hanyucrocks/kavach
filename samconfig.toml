@@ -1,0 +1,21 @@
+version = 0.1
+
+[default.global.parameters]
+stack_name = "kavach-dev"
+region = "ap-south-1"
+
+[default.build.parameters]
+# Lambda runs python3.13; building in a container avoids needing that exact Python locally.
+use_container = true
+cached = true
+parallel = true
+
+[default.deploy.parameters]
+capabilities = "CAPABILITY_IAM"
+resolve_s3 = true
+s3_prefix = "kavach-dev"
+confirm_changeset = true
+parameter_overrides = "DemoMode=\"true\""
+
+[default.sync.parameters]
+watch = true

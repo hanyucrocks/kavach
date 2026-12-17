@@ -1,0 +1,325 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  Kavach - a winter shield for children and elders, run from the ASHA worker's phone.
+  Skeleton: every function is a stub. Contract and tables: docs/SPEC.md.
+
+Parameters:
+  DemoMode:
+    Type: String
+    AllowedValues: ["true", "false"]
+    Default: "true"
+    Description: >
+      SLA 1 min instead of 2 h / 12 h, follow-up wait 2 min instead of 48 h,
+      dial buttons on a dummy number. Keep true for all testing and filming.
+  WaParamPrefix:
+    Type: String
+    Default: /kavach/wa
+    Description: >
+      Parameter Store prefix holding token, phone_number_id, app_secret and
+      verify_token for the WhatsApp Cloud API. Create these by hand.
+
+Globals:
+  Function:
+    Runtime: python3.13
+    Architectures: [arm64]
+    Handler: app.handler
+    Timeout: 10
+    MemorySize: 256
+    Environment:
+      Variables:
+        DEMO_MODE: !Ref DemoMode
+        PEOPLE_TABLE: !Ref PeopleTable
+        STAFF_TABLE: !Ref StaffTable
+        VISITS_TABLE: !Ref VisitsTable
+        REFERRALS_TABLE: !Ref ReferralsTable
+        WATCHLISTS_TABLE: !Ref WatchListsTable
+        WAEVENTS_TABLE: !Ref WaEventsTable
+
+Resources:
+  # ---------------------------------------------------------------- API
+
+  KavachApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      Description: One front door for the ASHA app, the CHO dashboard and the WhatsApp webhook
+      CorsConfiguration:
+        AllowOrigins: ["*"]   # dev only; narrow to the Amplify domain before the demo
+        AllowMethods: [GET, POST, OPTIONS]
+        AllowHeaders: [content-type]
+        MaxAge: 600
+
+  # ---------------------------------------------------------- Functions
+
+  MeasureFn:
+    Type: AWS::Serverless::Function
+    Properties:
+      Description: POST /measure - motion signal in, breaths/min or a retry reason (owner A)
+      CodeUri: backend/functions/measure/
+      MemorySize: 512
+      Timeout: 15
+      Events:
+        Measure:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref KavachApi
+            Method: POST
+            Path: /measure
+
+  VisitsFn:
+    Type: AWS::Serverless::Function
+    Properties:
+      Description: GET /people, POST /visits - triage, starts ReferralFlow on RED or YELLOW (owner B)
+      CodeUri: backend/functions/visits/
+      Environment:
+        Variables:
+          REFERRAL_FLOW_ARN: !Ref ReferralFlow
+      Policies:
+        - DynamoDBCrudPolicy: { TableName: !Ref PeopleTable }
+        - DynamoDBCrudPolicy: { TableName: !Ref VisitsTable }
+        - DynamoDBCrudPolicy: { TableName: !Ref ReferralsTable }
+        - StepFunctionsExecutionPolicy: { StateMachineName: !GetAtt ReferralFlow.Name }
+      Events:
+        GetPeople:
+          Type: HttpApi
+          Properties: { ApiId: !Ref KavachApi, Method: GET, Path: /people }
+        PostVisit:
+          Type: HttpApi
+          Properties: { ApiId: !Ref KavachApi, Method: POST, Path: /visits }
+
+  ReferralsFn:
+    Type: AWS::Serverless::Function
+    Properties:
+      Description: GET /referrals, POST /referrals/{id}/reply; RecordAdvice and EscalateToDoctor steps (owner B)
+      CodeUri: backend/functions/referrals/
+      Environment:
+        Variables:
+          WA_SEND_FN: !Ref WaSendFn
+          AUDIO_BUCKET: !Ref AudioBucket
+      Policies:
+        - DynamoDBCrudPolicy: { TableName: !Ref ReferralsTable }
+        - DynamoDBReadPolicy: { TableName: !Ref PeopleTable }
+        - DynamoDBReadPolicy: { TableName: !Ref VisitsTable }
+        - LambdaInvokePolicy: { FunctionName: !Ref WaSendFn }
+        - S3CrudPolicy: { BucketName: !Ref AudioBucket }
+        - Statement:
+            - Effect: Allow
+              Action: [states:SendTaskSuccess, states:SendTaskFailure]
+              Resource: "*"   # task-token actions take no resource ARN
+            - Effect: Allow
+              Action: polly:SynthesizeSpeech
+              Resource: "*"
+      Events:
+        GetReferrals:
+          Type: HttpApi
+          Properties: { ApiId: !Ref KavachApi, Method: GET, Path: /referrals }
+        ReplyReferral:
+          Type: HttpApi
+          Properties: { ApiId: !Ref KavachApi, Method: POST, Path: "/referrals/{id}/reply" }
+
+  WatchlistFn:
+    Type: AWS::Serverless::Function
+    Properties:
+      Description: GET /watchlist and the 6 PM IST cold-night check - forecast, scoring, route, reasons (owner A)
+      CodeUri: backend/functions/watchlist/
+      Timeout: 30
+      Environment:
+        Variables:
+          WA_SEND_FN: !Ref WaSendFn
+      Policies:
+        - DynamoDBCrudPolicy: { TableName: !Ref WatchListsTable }
+        - DynamoDBReadPolicy: { TableName: !Ref PeopleTable }
+        - DynamoDBReadPolicy: { TableName: !Ref VisitsTable }
+        - DynamoDBReadPolicy: { TableName: !Ref StaffTable }
+        - LambdaInvokePolicy: { FunctionName: !Ref WaSendFn }
+      Events:
+        GetWatchlist:
+          Type: HttpApi
+          Properties: { ApiId: !Ref KavachApi, Method: GET, Path: /watchlist }
+        NightlyColdCheck:
+          Type: ScheduleV2
+          Properties:
+            Description: Cold-night check for every village at 6 PM IST
+            ScheduleExpression: cron(0 18 * * ? *)
+            ScheduleExpressionTimezone: Asia/Kolkata
+
+  EmergencyFn:
+    Type: AWS::Serverless::Function
+    Properties:
+      Description: POST /emergency, POST /emergency/{id}/called - alerts, state helpline numbers (owner B)
+      CodeUri: backend/functions/emergency/
+      Environment:
+        Variables:
+          WA_SEND_FN: !Ref WaSendFn
+      Policies:
+        - DynamoDBCrudPolicy: { TableName: !Ref ReferralsTable }
+        - DynamoDBReadPolicy: { TableName: !Ref StaffTable }
+        - DynamoDBReadPolicy: { TableName: !Ref PeopleTable }
+        - LambdaInvokePolicy: { FunctionName: !Ref WaSendFn }
+      Events:
+        StartEmergency:
+          Type: HttpApi
+          Properties: { ApiId: !Ref KavachApi, Method: POST, Path: /emergency }
+        Called108:
+          Type: HttpApi
+          Properties: { ApiId: !Ref KavachApi, Method: POST, Path: "/emergency/{id}/called" }
+
+  WaSendFn:
+    Type: AWS::Serverless::Function
+    Properties:
+      Description: send_whatsapp() - every WhatsApp send; internal only, never public (owner B)
+      CodeUri: backend/functions/wa_send/
+      Timeout: 15
+      Environment:
+        Variables:
+          WA_PARAM_PREFIX: !Ref WaParamPrefix
+      Policies:
+        - DynamoDBCrudPolicy: { TableName: !Ref ReferralsTable }
+        - DynamoDBReadPolicy: { TableName: !Ref StaffTable }
+        - DynamoDBReadPolicy: { TableName: !Ref PeopleTable }
+        - Statement:
+            - Effect: Allow
+              Action: [ssm:GetParameter, ssm:GetParameters]
+              Resource: !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${WaParamPrefix}/*
+
+  WaWebhookFn:
+    Type: AWS::Serverless::Function
+    Properties:
+      Description: GET/POST /whatsapp/webhook - verify handshake, button taps -> SendTaskSuccess (owner B)
+      CodeUri: backend/functions/wa_webhook/
+      Environment:
+        Variables:
+          WA_PARAM_PREFIX: !Ref WaParamPrefix
+      Policies:
+        - DynamoDBCrudPolicy: { TableName: !Ref WaEventsTable }
+        - DynamoDBCrudPolicy: { TableName: !Ref ReferralsTable }
+        - DynamoDBReadPolicy: { TableName: !Ref StaffTable }
+        - Statement:
+            - Effect: Allow
+              Action: [ssm:GetParameter, ssm:GetParameters]
+              Resource: !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${WaParamPrefix}/*
+            - Effect: Allow
+              Action: [states:SendTaskSuccess, states:SendTaskFailure]
+              Resource: "*"   # task-token actions take no resource ARN
+      Events:
+        Verify:
+          Type: HttpApi
+          Properties: { ApiId: !Ref KavachApi, Method: GET, Path: /whatsapp/webhook }
+        Incoming:
+          Type: HttpApi
+          Properties: { ApiId: !Ref KavachApi, Method: POST, Path: /whatsapp/webhook }
+
+  # ------------------------------------------------------ Step Functions
+
+  ReferralFlow:
+    Type: AWS::Serverless::StateMachine
+    Properties:
+      Name: !Sub ${AWS::StackName}-ReferralFlow
+      Type: STANDARD
+      DefinitionUri: statemachine/referral.asl.json
+      DefinitionSubstitutions:
+        WaSendFnArn: !GetAtt WaSendFn.Arn
+        ReferralsFnArn: !GetAtt ReferralsFn.Arn
+      Policies:
+        - LambdaInvokePolicy: { FunctionName: !Ref WaSendFn }
+        - LambdaInvokePolicy: { FunctionName: !Ref ReferralsFn }
+
+  # ------------------------------------------------------------ DynamoDB
+
+  PeopleTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub ${AWS::StackName}-People
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - { AttributeName: personId, AttributeType: S }
+      KeySchema:
+        - { AttributeName: personId, KeyType: HASH }
+
+  StaffTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub ${AWS::StackName}-Staff
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - { AttributeName: staffId, AttributeType: S }
+      KeySchema:
+        - { AttributeName: staffId, KeyType: HASH }
+
+  VisitsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub ${AWS::StackName}-Visits
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - { AttributeName: visitId, AttributeType: S }
+        - { AttributeName: personId, AttributeType: S }
+      KeySchema:
+        - { AttributeName: visitId, KeyType: HASH }
+      GlobalSecondaryIndexes:
+        - IndexName: byPerson
+          KeySchema:
+            - { AttributeName: personId, KeyType: HASH }
+          Projection: { ProjectionType: ALL }
+
+  ReferralsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub ${AWS::StackName}-Referrals
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - { AttributeName: referralId, AttributeType: S }
+        - { AttributeName: status, AttributeType: S }
+        - { AttributeName: createdAt, AttributeType: S }
+      KeySchema:
+        - { AttributeName: referralId, KeyType: HASH }
+      GlobalSecondaryIndexes:
+        - IndexName: byStatus
+          KeySchema:
+            - { AttributeName: status, KeyType: HASH }
+            - { AttributeName: createdAt, KeyType: RANGE }
+          Projection: { ProjectionType: ALL }
+
+  WatchListsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub ${AWS::StackName}-WatchLists
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - { AttributeName: villageDate, AttributeType: S }   # "{villageId}#{YYYY-MM-DD}"
+      KeySchema:
+        - { AttributeName: villageDate, KeyType: HASH }
+
+  WaEventsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub ${AWS::StackName}-WaEvents
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - { AttributeName: messageId, AttributeType: S }
+      KeySchema:
+        - { AttributeName: messageId, KeyType: HASH }
+      TimeToLiveSpecification:
+        AttributeName: expiresAt   # epoch seconds, now + 7 days
+        Enabled: true
+
+  # ------------------------------------------------------------- Storage
+
+  AudioBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+
+Outputs:
+  ApiUrl:
+    Description: Base URL for the apps (VITE_API_URL) and the Meta webhook (+ /whatsapp/webhook)
+    Value: !Sub https://${KavachApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}
+  ReferralFlowArn:
+    Value: !Ref ReferralFlow
+  AudioBucketName:
+    Description: Polly Hindi clips
+    Value: !Ref AudioBucket

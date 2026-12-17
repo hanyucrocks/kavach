@@ -1,0 +1,76 @@
+import { Siren } from "lucide-react"
+import { Link, Redirect, Route, Router, Switch, useLocation } from "wouter"
+import { useHashLocation } from "wouter/use-hash-location"
+
+import { DemoBanner } from "@/components/DemoBanner"
+import { KavachMark } from "@/components/KavachMark"
+import { Emergency } from "./screens/Emergency"
+import { Measure } from "./screens/Measure"
+import { Result } from "./screens/Result"
+import { WatchList } from "./screens/WatchList"
+
+// Hash routing: works offline as a PWA and on Amplify without rewrite rules.
+export function App() {
+  return (
+    <Router hook={useHashLocation}>
+      <Shell />
+    </Router>
+  )
+}
+
+function Shell() {
+  const [location] = useLocation()
+  const inEmergency = location.startsWith("/emergency")
+
+  return (
+    <div className="mx-auto flex min-h-dvh max-w-md flex-col bg-background shadow-[0_0_0_1px_var(--border)]">
+      <DemoBanner />
+      {!inEmergency && <Header />}
+      <main className={inEmergency ? "flex flex-1 flex-col" : "flex-1 pb-28"}>
+        <Switch>
+          <Route path="/" component={WatchList} />
+          <Route path="/measure/:personId" component={Measure} />
+          <Route path="/result/:personId" component={Result} />
+          <Route path="/emergency" component={Emergency} />
+          <Route>
+            <Redirect to="/" />
+          </Route>
+        </Switch>
+      </main>
+      {!inEmergency && <EmergencyBar />}
+    </div>
+  )
+}
+
+function Header() {
+  return (
+    <header className="frost-header px-5 pt-5 pb-6 text-primary-foreground">
+      <Link href="/" className="flex items-center gap-3">
+        <KavachMark />
+        <div className="leading-tight">
+          <div className="flex items-baseline gap-2">
+            <span className="hindi text-2xl font-bold">कवच</span>
+            <span className="text-lg font-semibold tracking-tight text-frost/80">Kavach</span>
+          </div>
+          <p className="text-xs text-frost/70">ASHA · Rampur village (demo)</p>
+        </div>
+      </Link>
+    </header>
+  )
+}
+
+/** Always on screen (plan section 9): the call comes first. */
+function EmergencyBar() {
+  return (
+    <div className="fixed inset-x-0 bottom-0 z-20 mx-auto max-w-md bg-gradient-to-t from-background via-background/95 to-transparent px-4 pt-6 pb-[max(1rem,env(safe-area-inset-bottom))]">
+      <Link
+        href="/emergency"
+        className="flex h-14 items-center justify-center gap-2.5 rounded-2xl bg-triage-emergency text-lg font-bold text-white shadow-lg shadow-triage-emergency/30 transition active:scale-[0.98]"
+      >
+        <Siren className="size-6" aria-hidden="true" />
+        <span className="hindi">आपातकाल</span>
+        <span className="font-semibold opacity-80">· EMERGENCY</span>
+      </Link>
+    </div>
+  )
+}

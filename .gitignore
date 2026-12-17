@@ -1,0 +1,17 @@
+.claude/settings.local.json
+
+# SAM / Python
+.aws-sam/
+__pycache__/
+*.pyc
+.venv/
+
+# Frontend
+node_modules/
+frontend/dist/
+frontend/dev-dist/
+
+# Env and OS
+.env
+.env.local
+.DS_Store

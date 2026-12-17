@@ -1,0 +1,150 @@
+{
+  "Comment": "Kavach ReferralFlow (plan section 8). One execution per RED or YELLOW case. Input: {referralId, triage, timers: {slaS, followUpWaitS}}. visitsFn sets the timers from DEMO_MODE: demo 60 / 120 s; real 7200 (RED) or 43200 (YELLOW) / 172800 s.",
+  "StartAt": "NotifyCHO",
+  "States": {
+    "NotifyCHO": {
+      "Comment": "waSendFn saves the task token on the referral (status PENDING_CHO) and sends kavach_case_alert with payloads {referralId}:BRING|HOME|ESC. Resumes when waWebhookFn or the dashboard calls SendTaskSuccess with {decision}.",
+      "Type": "Task",
+      "Resource": "arn:aws:states:::lambda:invoke.waitForTaskToken",
+      "Parameters": {
+        "FunctionName": "${WaSendFnArn}",
+        "Payload": {
+          "action": "case_alert",
+          "referralId.$": "$.referralId",
+          "triage.$": "$.triage",
+          "taskToken.$": "$$.Task.Token"
+        }
+      },
+      "TimeoutSecondsPath": "$.timers.slaS",
+      "ResultPath": "$.cho",
+      "Retry": [
+        {
+          "ErrorEquals": ["Lambda.ServiceException", "Lambda.AWSLambdaException", "Lambda.SdkClientException", "Lambda.TooManyRequestsException"],
+          "IntervalSeconds": 2,
+          "MaxAttempts": 3,
+          "BackoffRate": 2
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": ["States.Timeout"],
+          "ResultPath": "$.slaTimeout",
+          "Next": "SlaEscalate"
+        }
+      ],
+      "Next": "RouteDecision"
+    },
+    "RouteDecision": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "And": [
+            { "Variable": "$.cho.decision", "IsPresent": true },
+            { "Variable": "$.cho.decision", "StringEquals": "ESC" }
+          ],
+          "Next": "EscalateToDoctor"
+        }
+      ],
+      "Default": "RecordAdvice"
+    },
+    "EscalateToDoctor": {
+      "Comment": "Escalate to an eSanjeevani doctor (logged).",
+      "Type": "Task",
+      "Resource": "arn:aws:states:::lambda:invoke",
+      "Parameters": {
+        "FunctionName": "${ReferralsFnArn}",
+        "Payload": {
+          "action": "log_escalation",
+          "referralId.$": "$.referralId"
+        }
+      },
+      "ResultPath": null,
+      "Retry": [
+        {
+          "ErrorEquals": ["Lambda.ServiceException", "Lambda.AWSLambdaException", "Lambda.SdkClientException", "Lambda.TooManyRequestsException"],
+          "IntervalSeconds": 2,
+          "MaxAttempts": 3,
+          "BackoffRate": 2
+        }
+      ],
+      "Next": "RecordAdvice"
+    },
+    "SlaEscalate": {
+      "Comment": "No CHO reply within the SLA: WhatsApp alert to the block officer.",
+      "Type": "Task",
+      "Resource": "arn:aws:states:::lambda:invoke",
+      "Parameters": {
+        "FunctionName": "${WaSendFnArn}",
+        "Payload": {
+          "action": "sla_escalation",
+          "referralId.$": "$.referralId",
+          "triage.$": "$.triage"
+        }
+      },
+      "ResultPath": null,
+      "Retry": [
+        {
+          "ErrorEquals": ["Lambda.ServiceException", "Lambda.AWSLambdaException", "Lambda.SdkClientException", "Lambda.TooManyRequestsException"],
+          "IntervalSeconds": 2,
+          "MaxAttempts": 3,
+          "BackoffRate": 2
+        }
+      ],
+      "Next": "RecordAdvice"
+    },
+    "RecordAdvice": {
+      "Comment": "Record the CHO's decision (absent after an SLA timeout); WhatsApp reply and Hindi audio to the ASHA.",
+      "Type": "Task",
+      "Resource": "arn:aws:states:::lambda:invoke",
+      "Parameters": {
+        "FunctionName": "${ReferralsFnArn}",
+        "Payload": {
+          "action": "record_advice",
+          "execution.$": "$"
+        }
+      },
+      "ResultPath": null,
+      "Retry": [
+        {
+          "ErrorEquals": ["Lambda.ServiceException", "Lambda.AWSLambdaException", "Lambda.SdkClientException", "Lambda.TooManyRequestsException"],
+          "IntervalSeconds": 2,
+          "MaxAttempts": 3,
+          "BackoffRate": 2
+        }
+      ],
+      "Next": "WaitFollowUp"
+    },
+    "WaitFollowUp": {
+      "Comment": "48 h (demo mode: 2 min).",
+      "Type": "Wait",
+      "SecondsPath": "$.timers.followUpWaitS",
+      "Next": "FollowUpDue"
+    },
+    "FollowUpDue": {
+      "Comment": "kavach_followup reminder to the ASHA.",
+      "Type": "Task",
+      "Resource": "arn:aws:states:::lambda:invoke",
+      "Parameters": {
+        "FunctionName": "${WaSendFnArn}",
+        "Payload": {
+          "action": "followup",
+          "referralId.$": "$.referralId"
+        }
+      },
+      "ResultPath": null,
+      "Retry": [
+        {
+          "ErrorEquals": ["Lambda.ServiceException", "Lambda.AWSLambdaException", "Lambda.SdkClientException", "Lambda.TooManyRequestsException"],
+          "IntervalSeconds": 2,
+          "MaxAttempts": 3,
+          "BackoffRate": 2
+        }
+      ],
+      "Next": "AwaitRecheck"
+    },
+    "AwaitRecheck": {
+      "Comment": "The case closes when visitsFn saves the recheck visit.",
+      "Type": "Succeed"
+    }
+  }
+}
