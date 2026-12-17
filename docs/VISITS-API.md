@@ -1,0 +1,82 @@
+# `POST /visits`: the hand-off from the Measure screen to the Result screen
+
+- **Status:** proposed by B, Thu 17 Dec. It goes into SPEC §1 with the D2 `spec:` commit, once A agrees.
+- **Built in:** visitsFn on `b/api` ([app.py](../backend/functions/visits/app.py), `validate_visit()`).
+
+A's Measure screen builds this body. B's Result screen sends it, or queues it when offline, and shows the response.
+
+## Request
+
+```jsonc
+{
+  "visitId": "V-01JF6Q8ZK3M2",       // made on the phone, "V-" + 6–64 letters, digits or dashes; reused on every retry
+  "personId": "P-001",
+  "ashaId": "S-ASHA-01",
+  "ts": "2026-12-18T07:40:00+05:30",  // when the ASHA saved it, ISO-8601
+  "outcome": "SEEN",                  // SEEN | UNREACHABLE (default SEEN)
+
+  // SEEN only
+  "dangerSigns": ["chest_indrawing"], // sign ids from backend/functions/visits/triage_rules.json; [] if none
+  "measurement": { ...CaptureOutcome },  // A's type, frontend/src/asha/capture/outcome.ts, unchanged; null if no count
+  "clientTriage": "RED",              // optional: the app's offline triage, only logged if it differs
+
+  // UNREACHABLE only
+  "attemptNote": "nobody_home",       // nobody_home | refused | other
+  "caregiverAsked": false
+}
+```
+
+`measurement` is `CaptureOutcome` as it stands. The server checks the following:
+
+- `method` is `camera` or `tap`.
+- `breathsPerMin` is 1 to 150, and so is `manualBpm` when given.
+- `quality` is `PASS`, `REFUSED` or `NOT_USED`.
+- `verification` is `UNVERIFIED`, `CONFIRMED`, `DISAGREED` or `MANUAL`.
+- `refusals[]` holds only the three refusal reasons.
+- `confidence` is 0 to 1.
+- A camera count needs `consentAt`.
+
+It keeps `estimates` and `algoVersion` as they come.
+
+## Response
+
+`201` for a new visit. `200` with `"duplicate": true` when the same `visitId` comes again (a queue retry); the body is the stored result.
+
+```jsonc
+{
+  "ok": true,
+  "visitId": "V-01JF6Q8ZK3M2",
+  "outcome": "SEEN",
+  "triage": "RED",                  // EMERGENCY | RED | YELLOW | GREEN; null for UNREACHABLE
+  "reasons": ["sign:chest_indrawing"],
+  "countForTriage": 58,             // max(breathsPerMin, manualBpm), as countForTriage() in outcome.ts
+  "referralId": "R-01JF6Q8ZK3M2",   // set on RED or YELLOW: ReferralFlow has started (once per visit)
+  "openEmergency": false,           // true on EMERGENCY: the app opens emergency mode and calls POST /emergency
+  "rulesVersion": "draft-2026-12-17",
+  "duplicate": false
+}
+```
+
+The server recomputes triage from the person's stored `ageGroup`, so the app never sends `ageGroup` here.
+
+## Errors
+
+The body is `{"ok": false, "reason", "detail"}`.
+
+| Code | Reason | Cause |
+|---|---|---|
+| 400 | `bad_request` | A field is missing or out of range. `detail` names the field |
+| 404 | `person_not_found` | |
+| 409 | `conflict` | The `visitId` was already used for a different person |
+
+## Values
+
+- `ageGroup`: `lt2m`, `2to12m`, `1to5y`, `60to74y`, `75plus`.
+- Sign ids: `triage_rules.json`, the same file the app mirrors for offline triage.
+
+## Not built yet
+
+These come with the v2 P1b items (PLAN-CHANGES rows 29 and 30). Don't rely on them yet:
+
+- **A follow-up visit:** `referralId` and `careReceived` (with `notCompletedReason`), which close a referral as `COMPLETED` or `NOT_COMPLETED`.
+- **The readiness check:** `readiness {shelter, warmBedding, heating, outdoorExposure, caregiver}` and `supportNeeded[]`.
