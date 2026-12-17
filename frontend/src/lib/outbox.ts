@@ -57,6 +57,8 @@ export interface VisitResult {
   countForTriage: number | null
   referralId: string | null
   openEmergency: boolean
+  /** The camera count alone raised the triage: saved, but no referral until a hand count confirms it. */
+  handCountNeeded?: boolean
   rulesVersion: string
   duplicate: boolean
 }
@@ -69,7 +71,7 @@ export interface OutboxEntry {
   ageGroup: string
   body: VisitBody
   /** Triage worked out on the phone, shown at once; the server's replaces it once sent. */
-  local: { triage: TriageLevel | null; reasons: string[]; countForTriage: number | null }
+  local: { triage: TriageLevel | null; reasons: string[]; countForTriage: number | null; handCountNeeded?: boolean }
   state: EntryState
   attempts: number
   nextTryAt: number
@@ -152,6 +154,15 @@ function enqueue(entry: OutboxEntry): string {
   return entry.visitId
 }
 
+/**
+ * v2 §6: a camera count is never the only evidence for a referral. Same rule as visitsFn's
+ * hand_count_needed(): an unconfirmed camera count, no sign, and a RED or YELLOW result.
+ */
+export function handCountNeeded(m: Measurement | null | undefined, signs: string[], triage: TriageLevel): boolean {
+  return !!m && m.method === "camera" && m.verification === "UNVERIFIED" && m.manualBpm === undefined
+    && signs.length === 0 && (triage === "RED" || triage === "YELLOW")
+}
+
 /** The count triage uses: the higher of the camera and hand counts (the safer side). */
 export function countForTriage(m: Measurement | null | undefined): number | null {
   if (!m) return null
@@ -183,7 +194,7 @@ export function saveVisit(input: {
   }
   enqueue({
     visitId, personId: input.personId, ageGroup: input.ageGroup, body,
-    local: { ...local, countForTriage: count },
+    local: { ...local, countForTriage: count, handCountNeeded: handCountNeeded(input.measurement, body.dangerSigns ?? [], local.triage) },
     state: "queued", attempts: 0, nextTryAt: 0, savedAt: Date.now(),
   })
   return { visitId, triage: local.triage }

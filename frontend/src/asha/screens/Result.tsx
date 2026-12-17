@@ -105,7 +105,11 @@ function Seen({ entry }: { entry: OutboxEntry }) {
         <span className="text-xs opacity-70">(soon)</span>
       </Button>
 
-      {(triage === "RED" || triage === "YELLOW") && <CaseCard entry={entry} />}
+      {(server?.handCountNeeded ?? entry.local.handCountNeeded) ? (
+        <HandCountNeeded personId={entry.personId} />
+      ) : (
+        (triage === "RED" || triage === "YELLOW") && <CaseCard entry={entry} />
+      )}
       {triage === "GREEN" && <HomeCare />}
 
       <SyncStatus entry={entry} />
@@ -175,6 +179,24 @@ function CaseCard({ entry }: { entry: OutboxEntry }) {
           <span className="hindi">CHO के जवाब का इंतज़ार</span>
         </p>
       )}
+    </Card>
+  )
+}
+
+/** The camera count alone raised the triage: no referral until a hand count confirms it (v2 §6). */
+function HandCountNeeded({ personId }: { personId: string }) {
+  return (
+    <Card className="gap-2 rounded-2xl border-triage-yellow px-4">
+      <p className="hindi text-lg font-semibold">60 सेकंड हाथ से साँसें गिनें</p>
+      <p className="hindi text-sm">
+        कैमरे की गिनती अकेले केस भेजने के लिए काफ़ी नहीं है। हाथ से गिनकर दोबारा सहेजें, तब केस CHO को जाएगा।
+      </p>
+      <p className="text-xs text-muted-foreground">
+        A camera count alone never sends a case. Count by hand for 60 s and save again; then the case goes to the CHO.
+      </p>
+      <Link href={`/measure/${personId}`} className={cn(buttonVariants({ size: "lg" }), "w-full")}>
+        <span className="hindi">हाथ से गिनें</span> · Count by hand
+      </Link>
     </Card>
   )
 }

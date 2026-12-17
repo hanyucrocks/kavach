@@ -9,6 +9,8 @@
 //   YELLOW     fast breathing for age, no danger sign
 //   GREEN      otherwise
 // Danger signs always override the count. A count alone never gives EMERGENCY.
+// A visit is never refused for its signs: one from another age band, or one this rules file
+// doesn't know, still counts as at least RED (PR #6 review; same as the server).
 
 export type TriageLevel = "EMERGENCY" | "RED" | "YELLOW" | "GREEN"
 export type Band = "infant" | "child" | "elder"
@@ -36,10 +38,6 @@ export interface TriageOutcome {
 
 export function makeTriage(rules: TriageRules) {
   const emergencyIds = new Set(rules.emergencySigns.signs.map((s) => s.id))
-  const dangerIds = Object.fromEntries(
-    Object.entries(rules.dangerSigns).map(([band, g]) => [band, new Set(g.signs.map((s) => s.id))]),
-  ) as Record<Band, Set<string>>
-
   function bandOf(ageGroup: string): Band {
     const g = rules.ageGroups[ageGroup]
     if (!g) throw new Error(`unknown ageGroup ${ageGroup}`)
@@ -51,16 +49,16 @@ export function makeTriage(rules: TriageRules) {
     return { emergency: rules.emergencySigns.signs, danger: rules.dangerSigns[bandOf(ageGroup)].signs }
   }
 
+  /** Throws only for an unknown age group. */
   function triage(ageGroup: string, bpm: number | null, signs: string[]): TriageOutcome {
     const band = bandOf(ageGroup)
     const unique = [...new Set(signs)]
-    const unknown = unique.filter((s) => !emergencyIds.has(s) && !dangerIds[band].has(s))
-    if (unknown.length) throw new Error(`signs not valid for ${ageGroup}: ${unknown.join(", ")}`)
 
     const emergency = unique.filter((s) => emergencyIds.has(s))
     if (emergency.length) return { triage: "EMERGENCY", reasons: emergency.map((s) => `sign:${s}`) }
 
-    const reasons = unique.filter((s) => dangerIds[band].has(s)).map((s) => `sign:${s}`)
+    // Every other sign is a danger sign: this band's, another band's, or one we don't know.
+    const reasons = unique.filter((s) => !emergencyIds.has(s)).map((s) => `sign:${s}`)
     const fast = bpm !== null && bpm >= rules.ageGroups[ageGroup].fastBpm
     if (fast && rules.fastIsRed.bands.includes(band)) reasons.push("rule:infant_fast_breathing")
     const vf = rules.veryFastRed

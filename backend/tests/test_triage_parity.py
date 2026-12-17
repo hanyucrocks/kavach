@@ -17,13 +17,17 @@ sys.path.insert(0, str(ROOT / "backend" / "functions" / "visits"))
 
 import triage as t  # noqa: E402
 
+ALL_SIGNS = t.EMERGENCY_IDS | set().union(*t.DANGER_IDS.values())
+
 
 def _cases():
     rng = random.Random(7)
     out = []
     for _ in range(3000):
         ag = rng.choice(list(t.AGE_GROUPS))
-        signs = rng.sample(sorted(t.valid_signs(ag)), rng.choice([0, 0, 0, 1, 1, 2, 3]))
+        # Mostly this band's signs, sometimes another band's or an unknown one (never refused).
+        pool = sorted(t.valid_signs(ag)) * 4 + sorted(ALL_SIGNS) + ["future_sign"]
+        signs = list(dict.fromkeys(rng.sample(pool, rng.choice([0, 0, 0, 1, 1, 2, 3]))))
         out.append((ag, rng.choice([None, rng.randint(1, 150)]), signs))
     for ag, g in t.AGE_GROUPS.items():
         for bpm in (None, g["fastBpm"] - 1, g["fastBpm"], 70, 71):
