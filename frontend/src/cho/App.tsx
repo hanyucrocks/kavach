@@ -1,5 +1,5 @@
-import { Clock, Inbox, MessageCircle, OctagonAlert } from "lucide-react"
-import type { ReactNode } from "react"
+import { AlarmClock, Clock, Inbox, Loader2, MessageCircle, OctagonAlert, RefreshCw } from "lucide-react"
+import { useEffect, useState, type ReactNode } from "react"
 
 import { DemoBanner } from "@/components/DemoBanner"
 import { KavachMark } from "@/components/KavachMark"
@@ -7,94 +7,296 @@ import { TriageBadge } from "@/components/TriageBadge"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import type { Triage } from "@/lib/api-types"
+import {
+  mayAnswer, minutesSince, sendReply, STAFF_NAME, useBlockLists, VIEWER_ID, type Viewer,
+} from "@/lib/block"
 import { demoQueue } from "@/lib/demo"
+import { ADVICE, type ChoDecision, type ReferralStatus, type ReferralView } from "@/lib/referrals"
+import { cn } from "@/lib/utils"
 
-// Read-only CHO dashboard (GET /referrals?status=PENDING_CHO). Static demo rows for now.
-// The reply buttons are the backup for WhatsApp (POST /referrals/{id}/reply).
+// Block view (v2 §1 feature 8, PLAN-CHANGES row 31): the referral lists for the CHO and the
+// block officer. The CHO answers on WhatsApp; the buttons here are the backup and use the same
+// path (referralsFn apply_decision). No login yet (D1): "Viewing as" picks the demo staff member.
+
+const SECTIONS: { status: ReferralStatus; title: string; hint: string }[] = [
+  { status: "ESCALATED_SLA", title: "No reply in time", hint: "The block officer was alerted. The CHO or the officer can still answer." },
+  { status: "PENDING_CHO", title: "Waiting for the CHO", hint: "Sorted by triage, then the longest wait." },
+  { status: "ADVISED", title: "Advised", hint: "The ASHA has the reply. Follow-up after 48 h (demo: 2 min)." },
+  { status: "FOLLOW_UP_DUE", title: "Follow-up due", hint: "The ASHA was reminded to recheck." },
+]
+
+const AGE_EN: Record<string, string> = {
+  lt2m: "< 2 months", "2to12m": "2–12 months", "1to5y": "1–5 years", "60to74y": "60–74", "75plus": "75+",
+}
+
+const BUTTONS: { decision: ChoDecision; hi: string; en: string; variant: "default" | "outline" | "destructive" }[] = [
+  { decision: "BRING", hi: "आज लाएँ", en: "Bring today", variant: "default" },
+  { decision: "HOME", hi: "घर पर देखभाल", en: "Home care", variant: "outline" },
+  { decision: "ESC", hi: "डॉक्टर को भेजें", en: "Send to doctor", variant: "destructive" },
+]
+
 export function App() {
-  const red = demoQueue.filter((r) => r.triage === "RED").length
-  const oldest = Math.max(...demoQueue.map((r) => r.waitingMin))
+  const { lists: live, loadedAt, error, offline, reload } = useBlockLists()
+  const lists = offline ? SAMPLE : live
+  const [viewer, setViewer] = useState<Viewer>("CHO")
+  const now = useNow(30_000)
+
+  const waiting = lists.PENDING_CHO ?? []
+  const escalated = lists.ESCALATED_SLA ?? []
+  const open = [...waiting, ...escalated]
+  const red = open.filter((r) => r.triage === "RED").length
+  const oldest = Math.max(0, ...open.map((r) => minutesSince(r.createdAt, now) ?? 0))
 
   return (
     <div className="min-h-dvh bg-background">
       <DemoBanner />
       <header className="frost-header text-primary-foreground">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-6 py-5">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-6 py-5">
           <div className="flex items-center gap-3">
             <KavachMark className="size-10" />
             <div className="leading-tight">
               <p className="text-xl font-bold tracking-tight">
                 Kavach <span className="hindi font-semibold text-frost/80">कवच</span>
               </p>
-              <p className="text-sm text-frost/70">CHO dashboard · Rampur health centre (demo)</p>
+              <p className="text-sm text-frost/70">Block view · Rampur health centre (demo)</p>
             </div>
           </div>
-          <span className="hidden items-center gap-2 rounded-full bg-white/10 px-3 py-1.5 text-sm sm:flex">
-            <MessageCircle className="size-4" aria-hidden="true" />
-            Replies come from WhatsApp; buttons here are the backup
-          </span>
+          <div className="flex items-center gap-3">
+            <span className="hidden items-center gap-2 rounded-full bg-white/10 px-3 py-1.5 text-sm lg:flex">
+              <MessageCircle className="size-4" aria-hidden="true" />
+              Replies come from WhatsApp; buttons here are the backup
+            </span>
+            <ViewerSwitch viewer={viewer} onChange={setViewer} />
+          </div>
         </div>
       </header>
 
       <main className="mx-auto max-w-6xl space-y-6 px-6 py-6">
-        <div className="grid gap-4 sm:grid-cols-3">
-          <Stat icon={<Inbox className="size-5" />} label="Waiting for your reply" value={String(demoQueue.length)} />
-          <Stat icon={<OctagonAlert className="size-5 text-triage-red" />} label="RED cases" value={String(red)} />
-          <Stat icon={<Clock className="size-5" />} label="Longest wait" value={`${oldest} min`} />
+        <Freshness offline={offline} error={error} loadedAt={loadedAt} now={now} onReload={reload} />
+
+        <div className="grid gap-4 sm:grid-cols-4">
+          <Stat icon={<Inbox className="size-5" />} label="Waiting for the CHO" value={String(waiting.length)} />
+          <Stat icon={<AlarmClock className="size-5 text-triage-yellow" />} label="No reply in time" value={String(escalated.length)} />
+          <Stat icon={<OctagonAlert className="size-5 text-triage-red" />} label="Open RED cases" value={String(red)} />
+          <Stat icon={<Clock className="size-5" />} label="Longest open wait" value={`${oldest} min`} />
         </div>
 
-        <Card className="gap-0 rounded-2xl py-0">
-          <div className="flex items-center justify-between border-b px-5 py-4">
-            <h1 className="text-base font-semibold">Pending cases</h1>
-            <span className="text-sm text-muted-foreground">Sorted by triage, then wait time</span>
-          </div>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead className="pl-5">Triage</TableHead>
-                <TableHead>Patient</TableHead>
-                <TableHead>Age group</TableHead>
-                <TableHead className="text-right">Breaths/min</TableHead>
-                <TableHead className="text-right">Waiting</TableHead>
-                <TableHead>ASHA</TableHead>
-                <TableHead className="pr-5 text-right">Reply</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {demoQueue.map((r) => (
-                <TableRow key={r.referralId}>
-                  <TableCell className="pl-5">
-                    <TriageBadge triage={r.triage} size="sm" />
-                  </TableCell>
-                  <TableCell>
-                    <p className="font-medium">{r.firstName}</p>
-                    <p className="text-xs text-muted-foreground">
-                      {r.household} · {r.referralId}
-                    </p>
-                  </TableCell>
-                  <TableCell>{r.ageGroup}</TableCell>
-                  <TableCell className="text-right font-semibold tabular-nums">{r.breathsPerMin ?? "—"}</TableCell>
-                  <TableCell className="text-right tabular-nums">{r.waitingMin} min</TableCell>
-                  <TableCell>{r.asha}</TableCell>
-                  <TableCell className="pr-5">
-                    <div className="flex justify-end gap-1.5">
-                      <Button size="sm" disabled>
-                        Aaj laayein
-                      </Button>
-                      <Button size="sm" variant="outline" disabled>
-                        Ghar par dekhbhaal
-                      </Button>
-                      <Button size="sm" variant="destructive" disabled>
-                        Escalate
-                      </Button>
-                    </div>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </Card>
+        {SECTIONS.map((s) => (
+          <Section
+            key={s.status}
+            {...s}
+            rows={lists[s.status] ?? []}
+            viewer={viewer}
+            now={now}
+            readOnly={offline}
+            onAnswered={reload}
+          />
+        ))}
+
+        <p className="text-center text-xs text-muted-foreground">
+          Counting aid, not a diagnosis. Rules from published guidelines, not reviewed by a clinician. Demo data only.
+        </p>
       </main>
+    </div>
+  )
+}
+
+function Section({
+  status, title, hint, rows, viewer, now, readOnly, onAnswered,
+}: {
+  status: ReferralStatus
+  title: string
+  hint: string
+  rows: ReferralView[]
+  viewer: Viewer
+  now: number
+  readOnly: boolean
+  onAnswered: () => void
+}) {
+  // The server lists by createdAt; open lists show RED first, then the longest wait.
+  const sorted = status === "PENDING_CHO" || status === "ESCALATED_SLA"
+    ? [...rows].sort((a, b) => triageRank(a.triage) - triageRank(b.triage) || a.createdAt.localeCompare(b.createdAt))
+    : [...rows].sort((a, b) => (b.choActionAt ?? b.createdAt).localeCompare(a.choActionAt ?? a.createdAt))
+  const answerable = status === "PENDING_CHO" || status === "ESCALATED_SLA"
+
+  if (sorted.length === 0 && !answerable) return null
+
+  return (
+    <Card className={cn("gap-0 rounded-2xl py-0", status === "ESCALATED_SLA" && sorted.length > 0 && "border-triage-yellow")}>
+      <div className="flex flex-wrap items-baseline justify-between gap-2 border-b px-5 py-4">
+        <h2 className="text-base font-semibold">
+          {title} <span className="text-muted-foreground tabular-nums">({sorted.length})</span>
+        </h2>
+        <span className="text-sm text-muted-foreground">{hint}</span>
+      </div>
+      {sorted.length === 0 ? (
+        <p className="px-5 py-6 text-sm text-muted-foreground">Nothing here.</p>
+      ) : (
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead className="pl-5">Triage</TableHead>
+              <TableHead>Patient</TableHead>
+              <TableHead>Age group</TableHead>
+              <TableHead className="text-right">Breaths/min</TableHead>
+              <TableHead className="text-right">{answerable ? "Waiting" : "Answered"}</TableHead>
+              <TableHead>ASHA</TableHead>
+              <TableHead className="pr-5 text-right">{answerable ? "Reply" : "Decision"}</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {sorted.map((r) => (
+              <Row key={r.referralId} r={r} viewer={viewer} now={now} readOnly={readOnly} onAnswered={onAnswered} />
+            ))}
+          </TableBody>
+        </Table>
+      )}
+    </Card>
+  )
+}
+
+function Row({
+  r, viewer, now, readOnly, onAnswered,
+}: {
+  r: ReferralView
+  viewer: Viewer
+  now: number
+  readOnly: boolean
+  onAnswered: () => void
+}) {
+  const [busy, setBusy] = useState<ChoDecision>()
+  const [msg, setMsg] = useState<string>()
+  const answerable = r.status === "PENDING_CHO" || r.status === "ESCALATED_SLA"
+  const allowed = mayAnswer(viewer, r.status)
+  const wait = minutesSince(r.createdAt, now)
+  const overdue = r.status === "PENDING_CHO" && r.slaDueAt !== undefined && Date.parse(r.slaDueAt) < now
+  const p = r.person ?? {}
+
+  const answer = async (decision: ChoDecision) => {
+    setBusy(decision)
+    setMsg(undefined)
+    const out = await sendReply(r.referralId, decision, VIEWER_ID[viewer])
+    setBusy(undefined)
+    if (out.ok) onAnswered()
+    else setMsg(REPLY_ERRORS[out.reason] ?? `Not sent (${out.reason}).`)
+  }
+
+  return (
+    <TableRow>
+      <TableCell className="pl-5 align-top">
+        <TriageBadge triage={(r.triage as Triage) ?? "YELLOW"} size="sm" />
+      </TableCell>
+      <TableCell className="align-top">
+        <p className="font-medium">{p.firstName ?? "—"}</p>
+        <p className="text-xs text-muted-foreground">
+          {p.householdId ?? "—"} · {r.referralId.slice(0, 12)}
+        </p>
+      </TableCell>
+      <TableCell className="align-top">{AGE_EN[p.ageGroup ?? ""] ?? p.ageGroup ?? "—"}</TableCell>
+      <TableCell className="text-right align-top">
+        <p className="font-semibold tabular-nums">{r.countForTriage ?? r.breathsPerMin ?? "—"}</p>
+        <p className="text-xs text-muted-foreground">{methodNote(r)}</p>
+      </TableCell>
+      <TableCell className="text-right align-top tabular-nums">
+        {answerable ? (
+          <span className={cn(overdue && "font-semibold text-triage-red")}>
+            {wait ?? "—"} min{overdue ? " · late" : ""}
+          </span>
+        ) : (
+          <span>{minutesSince(r.choActionAt, now) ?? "—"} min ago</span>
+        )}
+      </TableCell>
+      <TableCell className="align-top">{STAFF_NAME[r.ashaId ?? ""] ?? r.ashaId ?? "—"}</TableCell>
+      <TableCell className="pr-5 align-top">
+        {answerable ? (
+          <div className="flex flex-col items-end gap-1">
+            <div className="flex flex-wrap justify-end gap-1.5">
+              {BUTTONS.map((b) => (
+                <Button
+                  key={b.decision}
+                  size="sm"
+                  variant={b.variant}
+                  disabled={readOnly || !allowed || busy !== undefined}
+                  onClick={() => answer(b.decision)}
+                  title={b.en}
+                >
+                  {busy === b.decision && <Loader2 className="animate-spin" aria-hidden="true" />}
+                  <span className="hindi">{b.hi}</span>
+                </Button>
+              ))}
+            </div>
+            {!allowed && !readOnly && <p className="text-xs text-muted-foreground">Only the CHO answers while the case waits.</p>}
+            {msg && <p className="text-xs text-triage-red">{msg}</p>}
+          </div>
+        ) : (
+          r.choAction && (
+            <div className="text-right">
+              <p className="hindi text-sm font-medium">{ADVICE[r.choAction].hi}</p>
+              <p className="text-xs text-muted-foreground">
+                by {STAFF_NAME[r.choActorId ?? ""] ?? r.choActorId ?? "—"} · {r.choVia === "dashboard" ? "dashboard" : "WhatsApp"}
+              </p>
+            </div>
+          )
+        )}
+      </TableCell>
+    </TableRow>
+  )
+}
+
+const REPLY_ERRORS: Record<string, string> = {
+  already_answered: "Already answered, perhaps on WhatsApp. The list will refresh.",
+  not_allowed: "You can't answer this case.",
+  offline: "No connection. Try again.",
+}
+
+function ViewerSwitch({ viewer, onChange }: { viewer: Viewer; onChange: (v: Viewer) => void }) {
+  return (
+    <div role="radiogroup" aria-label="Viewing as" className="flex rounded-full bg-white/10 p-1 text-sm">
+      {(["CHO", "BLOCK"] as Viewer[]).map((v) => (
+        <button
+          key={v}
+          type="button"
+          role="radio"
+          aria-checked={viewer === v}
+          onClick={() => onChange(v)}
+          className={cn("rounded-full px-3 py-1", viewer === v ? "bg-white text-navy" : "text-frost/80")}
+        >
+          {v === "CHO" ? "CHO" : "Block officer"}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+function Freshness({
+  offline, error, loadedAt, now, onReload,
+}: {
+  offline: boolean
+  error?: string
+  loadedAt?: number
+  now: number
+  onReload: () => void
+}) {
+  if (offline) {
+    return (
+      <p className="rounded-xl bg-triage-yellow-soft px-4 py-2 text-sm">
+        Sample rows: the API URL isn't set (VITE_API_URL), so nothing is live and the buttons are off.
+      </p>
+    )
+  }
+  return (
+    <div className="flex items-center justify-between gap-3 text-sm text-muted-foreground">
+      <span>
+        {error
+          ? <span className="text-triage-red">Couldn't refresh ({error}). Showing the last lists.</span>
+          : loadedAt
+            ? `Updated ${Math.max(0, Math.round((now - loadedAt) / 1000))} s ago · refreshes every 15 s`
+            : "Loading…"}
+      </span>
+      <Button size="sm" variant="ghost" onClick={onReload}>
+        <RefreshCw aria-hidden="true" /> Refresh
+      </Button>
     </div>
   )
 }
@@ -109,4 +311,37 @@ function Stat({ icon, label, value }: { icon: ReactNode; label: string; value: s
       </div>
     </Card>
   )
+}
+
+function useNow(everyMs: number): number {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), everyMs)
+    return () => clearInterval(t)
+  }, [everyMs])
+  return now
+}
+
+function triageRank(t: string): number {
+  return { EMERGENCY: 0, RED: 1, YELLOW: 2, GREEN: 3 }[t] ?? 9
+}
+
+function methodNote(r: ReferralView): string {
+  if (r.method === "tap") return "hand count"
+  if (r.method === "camera" && r.manualBpm !== undefined) return `camera ${r.breathsPerMin} · hand ${r.manualBpm}`
+  if (r.method === "camera") return "camera"
+  return ""
+}
+
+/** Shown only when VITE_API_URL isn't set, so the layout can still be reviewed. */
+const SAMPLE: Record<string, ReferralView[]> = {
+  PENDING_CHO: demoQueue.map((d) => ({
+    referralId: d.referralId,
+    status: "PENDING_CHO",
+    triage: d.triage,
+    createdAt: new Date(Date.now() - d.waitingMin * 60_000).toISOString(),
+    countForTriage: d.breathsPerMin ?? undefined,
+    ashaId: "S-ASHA-01",
+    person: { firstName: d.firstName, householdId: d.household, ageGroup: d.ageGroup },
+  })),
 }

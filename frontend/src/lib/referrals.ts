@@ -19,6 +19,16 @@ export interface ReferralView {
   choVia?: "whatsapp" | "dashboard"
   replySentAt?: string
   escalatedAt?: string
+  ashaId?: string
+  choActorId?: string
+  pathway?: string
+  countForTriage?: number
+  breathsPerMin?: number
+  manualBpm?: number
+  method?: "camera" | "tap"
+  verification?: string
+  /** First name and household code for the block view (behind the dashboard). */
+  person?: { firstName?: string; householdId?: string; ageGroup?: string; village?: string; villageName?: string }
 }
 
 /** The advice the ASHA gets for each button: the same words as the WhatsApp reply (docs/TEMPLATES.md). */
