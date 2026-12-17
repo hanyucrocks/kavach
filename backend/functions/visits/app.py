@@ -220,6 +220,7 @@ def _ensure_referral(visit: dict, person: dict) -> str:
         "ashaId": visit["ashaId"],
         "triage": tri,
         "status": "PENDING_CHO",
+        "statusHistory": [{"status": "PENDING_CHO", "at": created, "actorId": visit["ashaId"]}],
         "createdAt": created,
         "slaDueAt": sla_due,
     }

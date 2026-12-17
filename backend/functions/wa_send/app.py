@@ -6,8 +6,9 @@ Owner: Member B. Contract: docs/SPEC.md §4, template text: docs/TEMPLATES.md.
 Actions (event["action"]):
   case_alert      ReferralFlow NotifyCHO (waitForTaskToken). Saves the task token on the referral,
                   then sends kavach_case_alert to the CHO with payloads {referralId}:BRING|HOME|ESC.
-  sla_escalation  ReferralFlow SlaEscalate. kavach_sla_escalation to the block officer.
-  followup        ReferralFlow FollowUpDue. kavach_followup to the ASHA.
+  sla_escalation  ReferralFlow SlaEscalate. PENDING_CHO -> ESCALATED_SLA, kavach_sla_escalation to the
+                  block officer (skipped if the CHO answered first).
+  followup        ReferralFlow FollowUpDue. ADVISED -> FOLLOW_UP_DUE, kavach_followup to the ASHA.
   cho_reply       From referralsFn record_advice. kavach_cho_reply to the ASHA.
   text            Free-form text to one staff member (testing inside the 24-hour window).
 
@@ -33,9 +34,13 @@ DEMO_MODE = os.environ.get("DEMO_MODE", "true").lower() != "false"
 GRAPH = "https://graph.facebook.com/" + os.environ.get("WA_GRAPH_VERSION", "v23.0")
 LANG = "hi"
 
-# Referral status values: proposed in PLAN-CHANGES row 28 (SPEC §6 item 3), pending A's OK.
+# Referral status values: v2 draft §8 and PLAN-CHANGES row 28 (SPEC §6 item 3), pending A's OK.
 STATUS_PENDING = "PENDING_CHO"
-STATUS_ESCALATED = "ESCALATED"
+STATUS_ADVISED = "ADVISED"
+STATUS_ESCALATED = "ESCALATED_SLA"
+STATUS_FOLLOW_UP = "FOLLOW_UP_DUE"
+SYSTEM = "system"
+HISTORY_SET = "statusHistory = list_append(if_not_exists(statusHistory, :empty), :h)"
 
 ACTIONS = ("BRING", "HOME", "ESC")
 
@@ -255,6 +260,27 @@ def _count(referral: dict) -> str:
     return str(int(c)) if c is not None else "-"
 
 
+def _history(status: str) -> dict:
+    return {":h": [{"status": status, "at": _now(), "actorId": SYSTEM}], ":empty": []}
+
+
+def _move(referral_id: str, from_status: str, to_status: str, extra: str = "") -> bool:
+    """Conditional status change with a history entry; False if the referral had moved on."""
+    try:
+        _table("REFERRALS_TABLE").update_item(
+            Key={"referralId": referral_id},
+            UpdateExpression=f"SET #s = :to, {HISTORY_SET}{extra}",
+            ConditionExpression="#s = :from",
+            ExpressionAttributeNames={"#s": "status"},
+            ExpressionAttributeValues={":to": to_status, ":from": from_status, ":n": _now(), **_history(to_status)},
+        )
+        return True
+    except ClientError as e:
+        if e.response["Error"]["Code"] != "ConditionalCheckFailedException":
+            raise
+        return False
+
+
 def _note_sent(referral_id: str, message_id: str, extra: dict | None = None) -> None:
     sets, values = ["waMessageIds = list_append(if_not_exists(waMessageIds, :empty), :m)"], \
         {":m": [message_id], ":empty": []}
@@ -277,12 +303,20 @@ def case_alert(event: dict) -> dict:
     cho = _staff_by_role("CHO", referral.get("village"))
 
     # Save the token first: the dashboard reply works even if WhatsApp fails.
-    _table("REFERRALS_TABLE").update_item(
-        Key={"referralId": referral_id},
-        UpdateExpression="SET taskToken = :t, choId = :c, #s = :s, notifiedAt = :n",
-        ExpressionAttributeNames={"#s": "status"},
-        ExpressionAttributeValues={":t": token, ":c": cho.get("staffId", ""), ":s": STATUS_PENDING, ":n": _now()},
-    )
+    # Only while the referral waits (visitsFn creates it PENDING_CHO).
+    try:
+        _table("REFERRALS_TABLE").update_item(
+            Key={"referralId": referral_id},
+            UpdateExpression="SET taskToken = :t, choId = :c, notifiedAt = :n",
+            ConditionExpression="#s = :pending",
+            ExpressionAttributeNames={"#s": "status"},
+            ExpressionAttributeValues={":t": token, ":c": cho.get("staffId", ""), ":n": _now(),
+                                       ":pending": STATUS_PENDING},
+        )
+    except ClientError as e:
+        if e.response["Error"]["Code"] != "ConditionalCheckFailedException":
+            raise
+        return {"ok": False, "reason": "not_waiting"}
     tri = event.get("triage") or referral.get("triage")
     params = [_who(person), AGE_HI.get(person.get("ageGroup"), person.get("ageGroup", "-")),
               _count(referral), TRIAGE_HI.get(tri, tri), _asha_label(referral, person)]
@@ -299,19 +333,10 @@ def sla_escalation(event: dict) -> dict:
     officer = _staff_by_role("BLOCK")
     tri = event.get("triage") or referral.get("triage")
 
-    # The token timed out: clear it so a late tap is refused, and mark the escalation.
-    # Conditional, so a reply that landed in the same second isn't overwritten.
-    try:
-        _table("REFERRALS_TABLE").update_item(
-            Key={"referralId": referral_id},
-            UpdateExpression="SET #s = :s, escalatedAt = :n REMOVE taskToken",
-            ConditionExpression="#s = :pending",
-            ExpressionAttributeNames={"#s": "status"},
-            ExpressionAttributeValues={":s": STATUS_ESCALATED, ":n": _now(), ":pending": STATUS_PENDING},
-        )
-    except ClientError as e:
-        if e.response["Error"]["Code"] != "ConditionalCheckFailedException":
-            raise
+    # The token timed out: clear it and mark the escalation. Conditional, so a CHO reply that
+    # landed in the same second wins and the block officer isn't alerted for nothing.
+    if not _move(referral_id, STATUS_PENDING, STATUS_ESCALATED, ", escalatedAt = :n REMOVE taskToken"):
+        return {"ok": True, "skipped": "already_answered"}
 
     params = [_who(person), TRIAGE_HI.get(tri, tri), _count(referral),
               SLA_HI[DEMO_MODE].get(tri, "-"), _asha_label(referral, person)]
@@ -324,6 +349,8 @@ def followup(event: dict) -> dict:
     referral = _referral(event["referralId"])
     person = _person(referral["personId"])
     asha = _staff(referral.get("ashaId"))
+    # ADVISED -> FOLLOW_UP_DUE. An escalated case nobody answered stays ESCALATED_SLA on the block view.
+    _move(referral["referralId"], STATUS_ADVISED, STATUS_FOLLOW_UP)
     msg_id = send_whatsapp(asha.get("waPhone"), template="kavach_followup", params=[_who(person)])
     _note_sent(referral["referralId"], msg_id, {"followUpSentAt": _now()})
     return {"ok": True, "messageId": msg_id}

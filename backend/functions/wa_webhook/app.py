@@ -7,9 +7,9 @@ POST  Check X-Hub-Signature-256 against the app secret. Then, for each incoming 
         - skip message ids already in WaEvents (Meta retries);
         - a button tap, as `button.payload` (template quick reply) or
           `interactive.button_reply.id` (free-form reply button), shaped {referralId}:{BRING|HOME|ESC};
-        - accept it only if the sender is the referral's CHO and the referral is still waiting;
-        - claim the referral (conditional write, so a double tap or the dashboard can't win twice),
-          then SendTaskSuccess(token, {"decision": ...}).
+        - find which staff member sent it, by WhatsApp number;
+        - hand {referralId, decision, actorId} to referralsFn apply_decision, which checks the sender
+          may answer, claims the referral once and calls SendTaskSuccess (same path as the dashboard).
       Any signed POST gets 200, even if a message is refused, so Meta doesn't retry it forever.
 
 Privacy: never log bodies, phone numbers or message text. Logs carry outcome and counts only.
@@ -30,13 +30,9 @@ FN = "waWebhookFn"
 TAP = re.compile(r"^(R-[A-Za-z0-9-]{1,80}):(BRING|HOME|ESC)$")
 DEDUP_TTL_S = 7 * 24 * 3600
 
-# Proposed in PLAN-CHANGES row 28 (SPEC §6 item 3), pending A's OK.
-STATUS_PENDING = "PENDING_CHO"
-STATUS_ADVISED = "ADVISED"
-
 _ddb = boto3.resource("dynamodb")
 _ssm = boto3.client("ssm")
-_sfn = boto3.client("stepfunctions")
+_lambda = boto3.client("lambda")
 _secrets: dict | None = None
 
 
@@ -136,46 +132,41 @@ def first_time(message_id: str) -> bool:
         raise
 
 
+def staff_by_phone(sender: str) -> str | None:
+    """The staffId whose WhatsApp number sent this. Staff is a handful of rows: a scan is fine."""
+    want = digits(sender)
+    if not want:
+        return None
+    table, kwargs = _table("STAFF_TABLE"), {"ProjectionExpression": "staffId, waPhone"}
+    while True:
+        page = table.scan(**kwargs)
+        for s in page.get("Items", []):
+            if digits(s.get("waPhone")) == want:
+                return s["staffId"]
+        if "LastEvaluatedKey" not in page:
+            return None
+        kwargs["ExclusiveStartKey"] = page["LastEvaluatedKey"]
+
+
 def handle_tap(payload: str, sender: str) -> str:
-    """Returns an outcome word for the log."""
+    """Returns an outcome word for the log. referralsFn decides whether this person may answer
+    (the referral's CHO while it waits; the CHO or block officer once escalated) and records it."""
     m = TAP.match(payload or "")
     if not m:
         return "bad_payload"
     referral_id, decision = m.groups()
-    referrals = _table("REFERRALS_TABLE")
-    ref = referrals.get_item(Key={"referralId": referral_id}).get("Item")
-    if not ref:
-        return "no_referral"
-    if ref.get("status") != STATUS_PENDING or not ref.get("taskToken"):
-        return "not_waiting"  # answered already, or the SLA passed
-
-    cho = _table("STAFF_TABLE").get_item(Key={"staffId": ref.get("choId") or "-"}).get("Item") or {}
-    if not cho or digits(cho.get("waPhone")) != digits(sender):
-        return "not_the_cho"
-
-    token = ref["taskToken"]
-    try:  # claim it: only one tap (or the dashboard) wins
-        referrals.update_item(
-            Key={"referralId": referral_id},
-            UpdateExpression="SET #s = :adv, choAction = :d, choActionAt = :n, choVia = :via REMOVE taskToken",
-            ConditionExpression="#s = :pending AND taskToken = :t",
-            ExpressionAttributeNames={"#s": "status"},
-            ExpressionAttributeValues={":adv": STATUS_ADVISED, ":d": decision, ":n": _now(),
-                                       ":via": "whatsapp", ":pending": STATUS_PENDING, ":t": token},
-        )
-    except ClientError as e:
-        if e.response["Error"]["Code"] == "ConditionalCheckFailedException":
-            return "lost_race"
-        raise
-
-    try:
-        _sfn.send_task_success(taskToken=token, output=json.dumps({"decision": decision}))
-    except ClientError as e:
-        code = e.response["Error"]["Code"]
-        if code in ("TaskTimedOut", "TaskDoesNotExist", "InvalidToken"):
-            return "token_expired"
-        raise
-    return "accepted"
+    actor = staff_by_phone(sender)
+    if not actor:
+        return "unknown_sender"
+    res = _lambda.invoke(
+        FunctionName=os.environ["REFERRALS_FN"],
+        Payload=json.dumps({"action": "apply_decision", "referralId": referral_id, "decision": decision,
+                            "actorId": actor, "via": "whatsapp"}).encode(),
+    )
+    out = json.loads(res["Payload"].read() or b"{}")
+    if res.get("FunctionError"):
+        return "referrals_error"
+    return "accepted" if out.get("ok") else out.get("reason", "refused")
 
 
 def incoming(event) -> dict:
