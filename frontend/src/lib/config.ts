@@ -6,3 +6,12 @@ export const API_URL = (import.meta.env.VITE_API_URL ?? "").replace(/\/+$/, "")
  * the demo ASHA from the seed data.
  */
 export const ASHA_ID = import.meta.env.VITE_ASHA_ID || "S-ASHA-01"
+
+/** The ASHA's state, for the helpline numbers (102 is 104 in Rajasthan). The seed data's state by default. */
+export const ASHA_STATE = import.meta.env.VITE_ASHA_STATE || "Uttar Pradesh"
+
+/**
+ * Demo mode only: the number the emergency buttons really dial, a team phone. Set it in
+ * frontend/.env.local, never in the repo. Unset, demo buttons record the call but dial nothing.
+ */
+export const DEMO_DIAL = (import.meta.env.VITE_DEMO_DIAL ?? "").replace(/[^\d+]/g, "")

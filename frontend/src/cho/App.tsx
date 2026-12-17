@@ -1,4 +1,4 @@
-import { AlarmClock, Clock, Inbox, Loader2, MessageCircle, OctagonAlert, RefreshCw } from "lucide-react"
+import { AlarmClock, Clock, Inbox, Loader2, MessageCircle, OctagonAlert, Phone, RefreshCw, Siren } from "lucide-react"
 import { useEffect, useState, type ReactNode } from "react"
 
 import { DemoBanner } from "@/components/DemoBanner"
@@ -20,6 +20,7 @@ import { cn } from "@/lib/utils"
 // path (referralsFn apply_decision). No login yet (D1): "Viewing as" picks the demo staff member.
 
 const SECTIONS: { status: ReferralStatus; title: string; hint: string }[] = [
+  { status: "EMERGENCY_OPEN", title: "Open emergencies", hint: "Ambulance called. Closes when the ASHA answers \"Reached hospital?\"." },
   { status: "ESCALATED_SLA", title: "No reply in time", hint: "The block officer was alerted. The CHO or the officer can still answer." },
   { status: "PENDING_CHO", title: "Waiting for the CHO", hint: "Sorted by triage, then the longest wait." },
   { status: "ADVISED", title: "Advised", hint: "The ASHA has the reply. Follow-up after 48 h (demo: 2 min)." },
@@ -42,6 +43,7 @@ export function App() {
   const [viewer, setViewer] = useState<Viewer>("CHO")
   const now = useNow(30_000)
 
+  const emergencies = lists.EMERGENCY_OPEN ?? []
   const waiting = lists.PENDING_CHO ?? []
   const escalated = lists.ESCALATED_SLA ?? []
   const open = [...waiting, ...escalated]
@@ -75,7 +77,8 @@ export function App() {
       <main className="mx-auto max-w-6xl space-y-6 px-6 py-6">
         <Freshness offline={offline} error={error} loadedAt={loadedAt} now={now} onReload={reload} />
 
-        <div className="grid gap-4 sm:grid-cols-4">
+        <div className="grid gap-4 sm:grid-cols-3 lg:grid-cols-5">
+          <Stat icon={<Siren className="size-5 text-triage-emergency" />} label="Open emergencies" value={String(emergencies.length)} />
           <Stat icon={<Inbox className="size-5" />} label="Waiting for the CHO" value={String(waiting.length)} />
           <Stat icon={<AlarmClock className="size-5 text-triage-yellow" />} label="No reply in time" value={String(escalated.length)} />
           <Stat icon={<OctagonAlert className="size-5 text-triage-red" />} label="Open RED cases" value={String(red)} />
@@ -115,7 +118,7 @@ function Section({
   onAnswered: () => void
 }) {
   // The server lists by createdAt; open lists show RED first, then the longest wait.
-  const sorted = status === "PENDING_CHO" || status === "ESCALATED_SLA"
+  const sorted = status === "PENDING_CHO" || status === "ESCALATED_SLA" || status === "EMERGENCY_OPEN"
     ? [...rows].sort((a, b) => triageRank(a.triage) - triageRank(b.triage) || a.createdAt.localeCompare(b.createdAt))
     : [...rows].sort((a, b) => (b.choActionAt ?? b.createdAt).localeCompare(a.choActionAt ?? a.createdAt))
   const answerable = status === "PENDING_CHO" || status === "ESCALATED_SLA"
@@ -140,9 +143,11 @@ function Section({
               <TableHead>Patient</TableHead>
               <TableHead>Age group</TableHead>
               <TableHead className="text-right">Breaths/min</TableHead>
-              <TableHead className="text-right">{answerable ? "Waiting" : "Answered"}</TableHead>
+              <TableHead className="text-right">{answerable || status === "EMERGENCY_OPEN" ? "Waiting" : "Answered"}</TableHead>
               <TableHead>ASHA</TableHead>
-              <TableHead className="pr-5 text-right">{answerable ? "Reply" : "Decision"}</TableHead>
+              <TableHead className="pr-5 text-right">
+                {answerable ? "Reply" : status === "EMERGENCY_OPEN" ? "Calls" : "Decision"}
+              </TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -199,7 +204,7 @@ function Row({
         <p className="text-xs text-muted-foreground">{methodNote(r)}</p>
       </TableCell>
       <TableCell className="text-right align-top tabular-nums">
-        {answerable ? (
+        {answerable || r.status === "EMERGENCY_OPEN" ? (
           <span className={cn(overdue && "font-semibold text-triage-red")}>
             {wait ?? "—"} min{overdue ? " · late" : ""}
           </span>
@@ -229,6 +234,15 @@ function Row({
             {!allowed && !readOnly && <p className="text-xs text-muted-foreground">Only the CHO answers while the case waits.</p>}
             {msg && <p className="text-xs text-triage-red">{msg}</p>}
           </div>
+        ) : r.status === "EMERGENCY_OPEN" ? (
+          <ul className="text-right text-sm">
+            {(r.calls ?? []).map((c, i) => (
+              <li key={i} className="flex items-center justify-end gap-1.5">
+                <Phone className="size-3.5" aria-hidden="true" />
+                {c.line} at {istClock(c.at)}
+              </li>
+            ))}
+          </ul>
         ) : (
           r.choAction && (
             <div className="text-right">
@@ -320,6 +334,11 @@ function useNow(everyMs: number): number {
     return () => clearInterval(t)
   }, [everyMs])
   return now
+}
+
+function istClock(iso: string): string {
+  const t = Date.parse(iso)
+  return Number.isNaN(t) ? "—" : new Date(t).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Asia/Kolkata" })
 }
 
 function triageRank(t: string): number {

@@ -2,6 +2,7 @@
 
 They understand only the expressions Kavach's functions use; anything else fails loudly.
 """
+import copy
 import importlib.util
 import io
 import json
@@ -84,7 +85,7 @@ class FakeTable:
     # -- reads
     def get_item(self, Key):
         row = self.rows.get(Key[self.key])
-        return {"Item": json.loads(json.dumps(row))} if row else {}
+        return {"Item": copy.deepcopy(row)} if row else {}
 
     def scan(self, FilterExpression=None, ProjectionExpression=None, **_):
         rows = list(self.rows.values())
@@ -93,9 +94,13 @@ class FakeTable:
             rows = [r for r in rows if r.get(field) == value]
         return {"Items": [dict(r) for r in rows]}
 
-    def query(self, IndexName, KeyConditionExpression, **_):
+    def query(self, IndexName, KeyConditionExpression, FilterExpression=None, **_):
         field, value = _cond_attr(KeyConditionExpression)
-        return {"Items": [dict(r) for r in self.rows.values() if r.get(field) == value]}
+        rows = [r for r in self.rows.values() if r.get(field) == value]
+        if FilterExpression is not None:
+            f_field, f_value = _cond_attr(FilterExpression)
+            rows = [r for r in rows if r.get(f_field) == f_value]
+        return {"Items": [dict(r) for r in rows]}
 
     # -- writes
     def put_item(self, Item, ConditionExpression=None):
@@ -117,7 +122,11 @@ class FakeTable:
             field, expr = (s.strip() for s in clause.split(" = ", 1))
             field = names.get(field, field)
             m = re.fullmatch(r"list_append\(if_not_exists\((\w+), (:\w+)\), (:\w+)\)", expr)
-            row[field] = (row.get(m.group(1), values[m.group(2)]) + values[m.group(3)]) if m else values[expr]
+            if m:
+                row[field] = row.get(m.group(1), values[m.group(2)]) + values[m.group(3)]
+                continue
+            m = re.fullmatch(r"if_not_exists\((\w+), (:\w+)\)", expr)
+            row[field] = row.get(m.group(1), values[m.group(2)]) if m else values[expr]
         for field in _split_top(remove_part, ","):
             row.pop(names.get(field, field), None)
         return {"Attributes": dict(row)} if ReturnValues else {}
