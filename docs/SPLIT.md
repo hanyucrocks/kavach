@@ -65,6 +65,8 @@ Syncs: 15 minutes at 9 AM and 6 PM daily. Every checkpoint in the plan's schedul
 | A | `backend/functions/measure/`, `backend/functions/watchlist/`, `frontend/src/asha/capture/`, `validation/` |
 | B | Everything else: `template.yaml`, `samconfig.toml`, `statemachine/`, the other five functions, `frontend/` screens and components |
 | Both, together only | `docs/SPEC.md`, `frontend/src/lib/api-types.ts` |
+| Each, own file only | Your own brief, `docs/roles/A.md` or `docs/roles/B.md` |
+| Either, by adding rows | `docs/PLAN-CHANGES.md`. A new row starts as `proposed`; its status changes only when both agree |
 
 If A needs a change in `template.yaml` (numpy for measureFn, more memory), ask B or open a small pull request.
 
