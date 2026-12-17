@@ -67,6 +67,6 @@ Times are IST, from plan §13 (p.16). "A missed checkpoint means switching to it
 
 ## What you need from B
 
-- The deployed stack and its `ApiUrl`.
-- Agreement on rows 1–3 of PLAN-CHANGES.
-- For B to run the deploys, or AWS access set up for B.
+- ~~The deployed stack and its `ApiUrl`.~~ Done on Thu 17, in Sydney: `https://tipjvbajgi.execute-api.ap-southeast-2.amazonaws.com`. `/measure` goes live after `a/measure` merges and B redeploys.
+- Agreement on PLAN-CHANGES rows 1, 2 and 9–16. Row 13 replaces row 3.
+- A budget alert on the AWS account (row 16).
