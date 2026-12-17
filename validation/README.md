@@ -18,7 +18,12 @@ The plan calls for 6 adult clips at metronome rates of 15, 25, 35 and 45 breaths
 
 - **Metronome:** set it to twice the breath rate, so 30 clicks for 15 breaths/min. Breathe in on one click and out on the next.
 - **Pose:** the person lies on their back. Clothes with some pattern or folds work best. A completely plain shirt gives the tracker nothing to follow.
-- **Framing:** hold the phone by hand about 50 cm above the tummy, the way an ASHA would. Keep part of something still in frame: the bed, the floor, a pillow. Frame the torso only, with no face.
+- **Framing:**
+  - Stand or sit at the person's side. Hold the phone upright (portrait) about 50 cm from the tummy, tilted about 45° down. Don't film from straight overhead.
+  - The counter measures up-and-down movement in the picture. From the side, the tummy rising shows as clear up-and-down movement. From above, it only shows as a slight zoom.
+  - Keep the tummy's upper edge, where it meets the background, and something still in frame: the bed, the wall, a pillow.
+  - Frame the torso only, with no face.
+  - Hold the phone by hand, the way an ASHA would. If you're recording alone, rest it on a stack of books for now and note that in `--notes`.
 - **Length:** at least 65 seconds. The first 2 s and the last 1 s are trimmed off to drop the taps on the record button.
 - **Format:**
   - Use 30 fps.
