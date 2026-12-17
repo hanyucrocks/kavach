@@ -104,16 +104,24 @@ def extract_signal(video: Path, tummy: Box, background: Box) -> tuple[float, np.
     cap.release()
     if len(times) < 2:
         raise RuntimeError(f"no frames decoded from {video}")
+    return finish_signal(times, tum, bg, nominal_fps)
 
-    t = np.asarray(times)
+
+def finish_signal(times, tum, bg, nominal_fps: float, trim_start_s: float = TRIM_START_S, trim_end_s: float = TRIM_END_S):
+    """(fps, tummy - background, background): resampled to even spacing, then trimmed.
+
+    The phone runs the same steps (finishSignal in frontend/src/asha/capture/motion.ts),
+    with no end trim because nobody taps a stop button there.
+    """
+    t = np.asarray(times, dtype=float)
     if t[-1] > t[0] and np.all(np.diff(t) > 0):  # real timestamps: resample onto an even grid
         fps = (len(t) - 1) / (t[-1] - t[0])
         grid = t[0] + np.arange(len(t)) / fps
         tum, bg = np.interp(grid, t, tum), np.interp(grid, t, bg)
     else:
         fps = nominal_fps
-    tum, bg = np.asarray(tum), np.asarray(bg)
-    lo, hi = int(TRIM_START_S * fps), len(tum) - int(TRIM_END_S * fps)
+    tum, bg = np.asarray(tum, dtype=float), np.asarray(bg, dtype=float)
+    lo, hi = int(trim_start_s * fps), len(tum) - int(trim_end_s * fps)
     if hi - lo < fps * 10:  # too short to trim: keep it all and let the gate decide
         lo, hi = 0, len(tum)
     return float(fps), tum[lo:hi] - bg[lo:hi], bg[lo:hi]
