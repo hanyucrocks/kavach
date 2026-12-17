@@ -1,1 +1,2 @@
-# numpy / scipy go here once measureFn has logic
+numpy>=2.2,<3
+scipy>=1.15,<2
