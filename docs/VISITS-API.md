@@ -52,6 +52,7 @@ It keeps `estimates` and `algoVersion` as they come.
   "countForTriage": 58,             // max(breathsPerMin, manualBpm), as countForTriage() in outcome.ts
   "referralId": "R-01JF6Q8ZK3M2",   // set on RED or YELLOW: ReferralFlow has started (once per visit)
   "openEmergency": false,           // true on EMERGENCY: the app opens emergency mode and calls POST /emergency
+  "handCountNeeded": false,         // true: see "Hand-count backstop" below
   "rulesVersion": "draft-2026-12-17",
   "duplicate": false
 }
@@ -59,15 +60,34 @@ It keeps `estimates` and `algoVersion` as they come.
 
 The server recomputes triage from the person's stored `ageGroup`, so the app never sends `ageGroup` here.
 
+**Times.** `ts` needs a time-zone offset (`+05:30` or `Z`). The server stores every time in UTC, so times compare correctly.
+
+**Signs never cause a refusal** (PR #6 review). These cases still count as at least RED, and the server logs their ids:
+
+- a sign from another age band, for example when the phone's copy of the age group is stale;
+- a sign id the rules file doesn't know.
+
+An emergency sign is always EMERGENCY.
+
+**Hand-count backstop** (v2 §6: a camera count is never the only evidence for a referral). The backstop applies when all of these hold:
+
+- the count comes from the camera;
+- `verification` is `UNVERIFIED`;
+- no sign is ticked;
+- the count alone raises the triage to RED or YELLOW.
+
+The visit is still saved (`referralHeld: "hand_count_needed"`), but no referral starts. The response has `handCountNeeded: true` and `referralId: null`. The app should take the 60 s hand count before saving, as the capture README says. If it didn't, the Result screen asks for the count, and a new visit that includes it starts the referral.
+
 ## Errors
 
 The body is `{"ok": false, "reason", "detail"}`.
 
 | Code | Reason | Cause |
 |---|---|---|
-| 400 | `bad_request` | A field is missing or out of range. `detail` names the field |
+| 400 | `bad_request` | A field is missing or out of range, or `ts` has no offset. `detail` names the field |
 | 404 | `person_not_found` | |
 | 409 | `conflict` | The `visitId` was already used for a different person |
+| 500 | `bad_person_data` | The person's stored `ageGroup` isn't in the rules. This is a server-data bug, so the phone keeps the visit and retries |
 
 ## Values
 

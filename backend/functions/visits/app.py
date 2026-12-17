@@ -95,13 +95,17 @@ def _body(event) -> dict:
 
 
 def _iso(value, field: str) -> str:
+    """An ISO-8601 time with an offset, returned in UTC. Stored times are all UTC, so they
+    compare correctly as strings (a +05:30 time and a +00:00 time don't)."""
     if not isinstance(value, str):
         raise BadRequest(f"{field} must be an ISO-8601 time")
     try:
-        datetime.fromisoformat(value.replace("Z", "+00:00"))
+        t = datetime.fromisoformat(value.replace("Z", "+00:00"))
     except ValueError:
         raise BadRequest(f"{field} must be an ISO-8601 time") from None
-    return value
+    if t.tzinfo is None:
+        raise BadRequest(f"{field} needs a time-zone offset, e.g. +05:30")
+    return t.astimezone(timezone.utc).isoformat(timespec="seconds")
 
 
 def _now() -> str:
@@ -203,6 +207,17 @@ def validate_visit(data: dict) -> dict:
     return visit
 
 
+def hand_count_needed(visit: dict) -> bool:
+    """v2 §6: a camera count is never the only evidence for a referral. True when an unconfirmed
+    camera count, with no sign ticked, is all that raises this visit to RED or YELLOW. The visit is
+    still saved (nothing is lost); it just starts no referral until a hand count confirms it."""
+    return (visit.get("method") == "camera"
+            and visit.get("verification") == "UNVERIFIED"
+            and visit.get("manualBpm") is None
+            and not visit.get("dangerSigns")
+            and visit.get("triage") in ("RED", "YELLOW"))
+
+
 def _ensure_referral(visit: dict, person: dict) -> str:
     """Creates the Referral and starts ReferralFlow. Safe to repeat for the same visit."""
     referral_id = "R-" + visit["visitId"][2:]
@@ -274,6 +289,8 @@ def _result(visit: dict, referral_id: str | None, duplicate: bool) -> dict:
         "referralId": referral_id,
         # EMERGENCY goes through POST /emergency: the app opens emergency mode straight away.
         "openEmergency": tri == "EMERGENCY",
+        # The app asks for a 60 s hand count and saves a new visit with it.
+        "handCountNeeded": visit.get("referralHeld") == "hand_count_needed",
         "rulesVersion": rules.RULES["version"],
         "duplicate": duplicate,
     }
@@ -291,10 +308,18 @@ def post_visit(event) -> dict:
         count = max(visit.get("breathsPerMin", 0), visit.get("manualBpm", 0)) or None
         try:
             tri, reasons = rules.triage(person["ageGroup"], count, visit["dangerSigns"])
-        except rules.TriageError as e:
-            raise BadRequest(str(e)) from None
+        except rules.TriageError:
+            # The person's stored ageGroup is unknown: server data, so a real bug.
+            _log(route="POST /visits", error="unknown_age_group")
+            raise BadRequest("the person's age group is not in the rules", status=500, reason="bad_person_data") from None
+        unexpected = rules.unexpected_signs(person["ageGroup"], visit["dangerSigns"])
+        if unexpected:
+            # Counted as danger signs anyway (at least RED). Sign ids only, no PII.
+            _log(route="POST /visits", warning="sign_band_mismatch", signs=unexpected)
         visit.update(triage=tri, triageReasons=reasons, countForTriage=count,
                      rulesVersion=rules.RULES["version"])
+        if hand_count_needed(visit):
+            visit["referralHeld"] = "hand_count_needed"
         client_tri = data.get("clientTriage")
         if client_tri and client_tri != tri:
             _log(route="POST /visits", warning="client_triage_differs", client=client_tri, server=tri)
@@ -313,7 +338,8 @@ def post_visit(event) -> dict:
             raise BadRequest("visitId already used for another person", status=409, reason="conflict") from None
         visit = stored
 
-    referral_id = _ensure_referral(visit, person) if visit.get("triage") in ("RED", "YELLOW") else None
+    starts_referral = visit.get("triage") in ("RED", "YELLOW") and not visit.get("referralHeld")
+    referral_id = _ensure_referral(visit, person) if starts_referral else None
     if visit["outcome"] == "SEEN":
         _update_person(visit)
 

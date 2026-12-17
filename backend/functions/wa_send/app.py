@@ -50,7 +50,7 @@ TRIAGE_HI = {
     "EMERGENCY": "🚨 आपातकाल (EMERGENCY)",
     "RED": "🔴 गंभीर (RED)",
     "YELLOW": "🟡 जल्द देखें (YELLOW)",
-    "GREEN": "🟢 सामान्य (GREEN)",
+    "GREEN": "🟢 घर पर देखभाल (GREEN)",  # "home care", not "normal": no verdict on the patient
 }
 AGE_HI = {
     "lt2m": "2 महीने से कम",

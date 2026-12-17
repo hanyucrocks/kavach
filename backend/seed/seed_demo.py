@@ -20,11 +20,11 @@ from decimal import Decimal
 VILLAGE = "DEMO-RAMPUR"
 VILLAGE_NAME = "Rampur (demo village)"
 CENTRE = (26.8500, 80.9500)  # an arbitrary point; houses scatter about 1 km around it
-RECORDED = "2026-12-17T08:00:00+05:30"
+RECORDED = "2026-12-17T02:30:00+00:00"  # 08:00 IST; every stored time is UTC
 
 STAFF = [
     {"staffId": "S-ASHA-01", "role": "ASHA", "name": "Meena", "village": VILLAGE, "env": "SEED_WA_ASHA", "availableMin": 180},
-    {"staffId": "S-CHO-01", "role": "CHO", "name": "Dr. Anjali (CHO)", "village": VILLAGE, "env": "SEED_WA_CHO"},
+    {"staffId": "S-CHO-01", "role": "CHO", "name": "Anjali (CHO)", "village": VILLAGE, "env": "SEED_WA_CHO"},
     {"staffId": "S-BLOCK-01", "role": "BLOCK", "name": "Block officer", "block": "DEMO-BLOCK", "env": "SEED_WA_BLOCK"},
 ]
 
