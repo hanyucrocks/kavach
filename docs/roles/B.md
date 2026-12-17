@@ -55,7 +55,7 @@ The skeleton was committed Thu 08:52, so don't rebuild any of this.
 2. **AWS:**
    - Get an AWS login from A (an IAM Identity Center user), or agree that A runs the deploys.
    - Install the AWS CLI, the SAM CLI and Docker.
-   - Deploy: `sam build && sam deploy`. This creates stack `kavach-dev` in ap-south-1 with `DemoMode=true`.
+   - Deploy: `sam build && sam deploy`. This creates stack `kavach-dev` in ap-southeast-2 (Sydney: the AWS account only allows that region) with `DemoMode=true`.
    - Only you deploy, and only this one stack. A second stack would also run the 6 PM schedule and send every WhatsApp message twice.
 3. **Meta:**
    - Get a system-user permanent token.

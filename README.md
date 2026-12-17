@@ -38,7 +38,7 @@ Open `https://localhost:5173` for the ASHA app and `https://localhost:5173/cho/`
 ```sh
 uvx cfn-lint template.yaml
 sam build
-sam deploy    # stack kavach-dev, ap-south-1, DemoMode=true; deployed by Member B only (see SPLIT)
+sam deploy    # stack kavach-dev, ap-southeast-2 (Sydney), DemoMode=true; deployed by Member B only (see SPLIT)
 ```
 
 The WhatsApp secrets go in Parameter Store, never in the repo: `/kavach/wa/token`, `/kavach/wa/phone_number_id`, `/kavach/wa/app_secret`, `/kavach/wa/verify_token`.
