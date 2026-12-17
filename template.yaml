@@ -100,6 +100,7 @@ Resources:
         - DynamoDBCrudPolicy: { TableName: !Ref ReferralsTable }
         - DynamoDBReadPolicy: { TableName: !Ref PeopleTable }
         - DynamoDBReadPolicy: { TableName: !Ref VisitsTable }
+        - DynamoDBReadPolicy: { TableName: !Ref StaffTable }
         - LambdaInvokePolicy: { FunctionName: !Ref WaSendFn }
         - S3CrudPolicy: { BucketName: !Ref AudioBucket }
         - Statement:
@@ -185,22 +186,20 @@ Resources:
   WaWebhookFn:
     Type: AWS::Serverless::Function
     Properties:
-      Description: GET/POST /whatsapp/webhook - verify handshake, button taps -> SendTaskSuccess (owner B)
+      Description: GET/POST /whatsapp/webhook - verify handshake, button taps -> referralsFn apply_decision (owner B)
       CodeUri: backend/functions/wa_webhook/
       Environment:
         Variables:
           WA_PARAM_PREFIX: !Ref WaParamPrefix
+          REFERRALS_FN: !Ref ReferralsFn
       Policies:
         - DynamoDBCrudPolicy: { TableName: !Ref WaEventsTable }
-        - DynamoDBCrudPolicy: { TableName: !Ref ReferralsTable }
         - DynamoDBReadPolicy: { TableName: !Ref StaffTable }
+        - LambdaInvokePolicy: { FunctionName: !Ref ReferralsFn }
         - Statement:
             - Effect: Allow
               Action: [ssm:GetParameter, ssm:GetParameters]
               Resource: !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${WaParamPrefix}/*
-            - Effect: Allow
-              Action: [states:SendTaskSuccess, states:SendTaskFailure]
-              Resource: "*"   # task-token actions take no resource ARN
       Events:
         Verify:
           Type: HttpApi
