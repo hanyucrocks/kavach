@@ -1,6 +1,21 @@
 # Kavach: rules for AI coding assistants
 
+## Start of every session
+
+1. **Work out whose assistant you are.** Kavach has two members.
+   - **Member A:** signals, watch list, content.
+   - **Member B:** cloud, app, WhatsApp.
+
+   Check these in order:
+   - The branch prefix: `a/…` means A, `b/…` means B.
+   - The GitHub login from `gh api user -q .login`. `BHUMI255` means B. The repo owner (`gh repo view --json owner -q .owner.login`) means A.
+   - If you still can't tell, ask the user once.
+2. **Read that member's brief:** [docs/roles/A.md](docs/roles/A.md) or [docs/roles/B.md](docs/roles/B.md). It gives their role, the files they own, what to do and by when, and what they are waiting for from the other member. Default to that member's files and tasks.
+3. **Run the `plan-check` skill** before starting a task, before each commit or merge, at the 9 AM and 6 PM syncs and checkpoints, and whenever asked "what's next". The plan, [docs/kavach-plan.pdf](docs/kavach-plan.pdf), is the source of truth. Departures and proposed improvements go in [docs/PLAN-CHANGES.md](docs/PLAN-CHANGES.md).
+
 Read [docs/SPEC.md](docs/SPEC.md) (the contract) and [docs/SPLIT.md](docs/SPLIT.md) (who owns what) before changing anything.
+
+## Rules
 
 - **The contract is frozen.** Don't change shapes in `docs/SPEC.md` or `frontend/src/lib/api-types.ts` unless both teammates agreed. If something is marked TBD, ask; don't invent it.
 - **Stay in your owner's files.** See "Who edits what" in SPLIT.md.
