@@ -1,22 +1,401 @@
-"""waSendFn: send_whatsapp() for every WhatsApp send; invoked by Step Functions, watchlistFn, emergencyFn and referralsFn, never public.
+"""waSendFn: send_whatsapp() for every WhatsApp send. Internal only: invoked by Step Functions,
+referralsFn, emergencyFn and watchlistFn, never through the API.
 
-Owner: Member B. Contract: docs/SPEC.md. Stub - no logic yet.
+Owner: Member B. Contract: docs/SPEC.md §4, template text: docs/TEMPLATES.md.
+
+Actions (event["action"]):
+  case_alert      ReferralFlow NotifyCHO (waitForTaskToken). Saves the task token on the referral,
+                  then sends kavach_case_alert to the CHO with payloads {referralId}:BRING|HOME|ESC.
+  sla_escalation  ReferralFlow SlaEscalate. PENDING_CHO -> ESCALATED_SLA, kavach_sla_escalation to the
+                  block officer (skipped if the CHO answered first).
+  followup        ReferralFlow FollowUpDue. ADVISED -> FOLLOW_UP_DUE, kavach_followup to the ASHA.
+  cho_reply       From referralsFn record_advice. kavach_cho_reply to the ASHA.
+  text            Free-form text to one staff member (testing inside the 24-hour window).
+
+A failed send never raises: the referral keeps its token, so the CHO dashboard reply still works
+(plan §15 fallback). If a template isn't approved yet, the same text goes as a free-form message,
+which Meta delivers inside the recipient's 24-hour window (plan §13 Thu 18:00 fallback).
+
+Privacy: never log phone numbers, names or message text. Logs carry action, template, outcome.
 """
 import json
+import os
+import re
+import urllib.error
+import urllib.request
+from datetime import datetime, timezone
+
+import boto3
+from boto3.dynamodb.conditions import Attr
+from botocore.exceptions import ClientError
 
 FN = "waSendFn"
+DEMO_MODE = os.environ.get("DEMO_MODE", "true").lower() != "false"
+GRAPH = "https://graph.facebook.com/" + os.environ.get("WA_GRAPH_VERSION", "v23.0")
+LANG = "hi"
 
+# Referral status values: v2 draft §8 and PLAN-CHANGES row 28 (SPEC §6 item 3), pending A's OK.
+STATUS_PENDING = "PENDING_CHO"
+STATUS_ADVISED = "ADVISED"
+STATUS_ESCALATED = "ESCALATED_SLA"
+STATUS_FOLLOW_UP = "FOLLOW_UP_DUE"
+SYSTEM = "system"
+HISTORY_SET = "statusHistory = list_append(if_not_exists(statusHistory, :empty), :h)"
+
+ACTIONS = ("BRING", "HOME", "ESC")
+
+# --- Hindi values for the template variables. RED and the advice lines come from TEMPLATES.md;
+# the other triage and age labels are B's drafts, for A to check.
+TRIAGE_HI = {
+    "EMERGENCY": "🚨 आपातकाल (EMERGENCY)",
+    "RED": "🔴 गंभीर (RED)",
+    "YELLOW": "🟡 जल्द देखें (YELLOW)",
+    "GREEN": "🟢 घर पर देखभाल (GREEN)",  # "home care", not "normal": no verdict on the patient
+}
+AGE_HI = {
+    "lt2m": "2 महीने से कम",
+    "2to12m": "2 से 12 महीने",
+    "1to5y": "1 से 5 साल",
+    "60to74y": "60 से 74 साल",
+    "75plus": "75 साल या अधिक",
+}
+ADVICE_HI = {
+    "BRING": "आज ही उप-स्वास्थ्य केंद्र लाएँ।",
+    "HOME": "घर पर देखभाल करें, 48 घंटे बाद फिर से जाँच होगी।",
+    "ESC": "केस डॉक्टर को भेजा गया है, उनके जवाब का इंतज़ार करें।",
+}
+BUTTONS_HI = {"BRING": "आज लाएँ", "HOME": "घर पर देखभाल", "ESC": "डॉक्टर को भेजें"}
+SLA_HI = {True: {"RED": "1 मिनट", "YELLOW": "1 मिनट"}, False: {"RED": "2 घंटे", "YELLOW": "12 घंटे"}}
+FOOTER_HI = "साँस गिनने में मदद, यह निदान नहीं है"
+
+# Template bodies exactly as submitted (docs/TEMPLATES.md), used for the free-form fallback.
+BODIES = {
+    "kavach_case_alert": (
+        "नया केस (आशा की जाँच से):\n{1}, उम्र {2}\nसाँस: {3}/मिनट\nस्थिति: {4}\nआशा: {5}\n"
+        "कृपया नीचे दिए किसी एक बटन से सलाह भेजें।"
+    ),
+    "kavach_cho_reply": "CHO का जवाब आ गया है।\n{1} के लिए सलाह: {2}\nपूरी जानकारी ऐप में देखें।",
+    "kavach_followup": "आज {1} का फ़ॉलो-अप है।\nघर जाकर साँस दोबारा गिनें और ऐप में दर्ज करें।",
+    "kavach_sla_escalation": (
+        "समय पर जवाब नहीं मिला।\n{1} का केस ({2}, साँस {3}/मिनट) CHO को भेजा गया था, पर {4} में जवाब नहीं आया।\n"
+        "आशा: {5}\nकृपया आज ही देखें।"
+    ),
+}
+
+# Meta error codes that mean "this template can't be used yet": fall back to free-form.
+TEMPLATE_NOT_READY = {132000, 132001, 132015, 132016}
+
+_ddb = boto3.resource("dynamodb")
+_ssm = boto3.client("ssm")
+_secrets: dict | None = None
+
+
+class SendError(Exception):
+    def __init__(self, code: int | None, kind: str):
+        super().__init__(kind)
+        self.code, self.kind = code, kind
+
+
+# ---------------------------------------------------------------- helpers
+
+def _log(**fields):
+    print(json.dumps({"fn": FN, **fields}))
+
+
+def _table(env: str):
+    return _ddb.Table(os.environ[env])
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def _wa_config() -> dict | None:
+    """token and phone_number_id from Parameter Store, cached while the Lambda is warm."""
+    global _secrets
+    if _secrets is None:
+        prefix = os.environ.get("WA_PARAM_PREFIX", "/kavach/wa")
+        names = [f"{prefix}/token", f"{prefix}/phone_number_id"]
+        res = _ssm.get_parameters(Names=names, WithDecryption=True)
+        found = {p["Name"].rsplit("/", 1)[1]: p["Value"] for p in res["Parameters"]}
+        if len(found) < 2:
+            return None  # not cached: picks the values up once they are created
+        _secrets = found
+    return _secrets
+
+
+def clean(value) -> str:
+    """Meta refuses variable values with newlines, tabs or more than 4 spaces in a row."""
+    s = re.sub(r"[\r\n\t]+", " ", str(value))
+    s = re.sub(r" {4,}", "   ", s).strip()
+    return s[:1000] or "-"
+
+
+def digits(phone) -> str:
+    return re.sub(r"\D", "", str(phone or ""))
+
+
+def render(template: str, params: list[str]) -> str:
+    text = BODIES[template]
+    for i, p in enumerate(params, start=1):
+        text = text.replace("{%d}" % i, p)
+    return text
+
+
+# ---------------------------------------------------------------- the one sender
+
+def _post(payload: dict) -> str:
+    cfg = _wa_config()
+    if not cfg:
+        raise SendError(None, "wa_not_configured")
+    req = urllib.request.Request(
+        f"{GRAPH}/{cfg['phone_number_id']}/messages",
+        data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+        headers={"Authorization": f"Bearer {cfg['token']}", "Content-Type": "application/json"},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=8) as r:
+            return json.load(r)["messages"][0]["id"]
+    except urllib.error.HTTPError as e:
+        try:
+            err = json.load(e).get("error", {})
+        except (ValueError, AttributeError):
+            err = {}
+        raise SendError(err.get("code"), "meta_error") from None
+    except (urllib.error.URLError, TimeoutError):
+        raise SendError(None, "network") from None
+
+
+def send_whatsapp(to: str, *, template: str | None = None, params: list | None = None,
+                  buttons: list[tuple[str, str]] | None = None, text: str | None = None) -> str:
+    """Every WhatsApp send in Kavach goes through here. Returns Meta's message id.
+
+    template + params (+ buttons as [(payload, title)]): an approved template. If Meta says the
+    template isn't usable yet, the rendered body goes free-form instead (interactive reply buttons
+    when there are buttons), which arrives only inside the recipient's 24-hour window.
+    text: a plain free-form message.
+    """
+    to = digits(to)
+    if not to:
+        raise SendError(None, "no_phone")
+    base = {"messaging_product": "whatsapp", "recipient_type": "individual", "to": to}
+
+    if template is None:
+        return _post({**base, "type": "text", "text": {"body": text or ""}})
+
+    params = [clean(p) for p in (params or [])]
+    components = [{"type": "body", "parameters": [{"type": "text", "text": p} for p in params]}]
+    for i, (payload, _title) in enumerate(buttons or []):
+        components.append({"type": "button", "sub_type": "quick_reply", "index": str(i),
+                           "parameters": [{"type": "payload", "payload": payload}]})
+    try:
+        return _post({**base, "type": "template",
+                      "template": {"name": template, "language": {"code": LANG}, "components": components}})
+    except SendError as e:
+        if e.code not in TEMPLATE_NOT_READY:
+            raise
+        _log(template=template, fallback="freeform", code=e.code)
+
+    body = render(template, params)
+    if buttons:
+        return _post({**base, "type": "interactive", "interactive": {
+            "type": "button",
+            "body": {"text": body},
+            "footer": {"text": FOOTER_HI},
+            "action": {"buttons": [{"type": "reply", "reply": {"id": p, "title": t[:20]}} for p, t in buttons]},
+        }})
+    return _post({**base, "type": "text", "text": {"body": body}})
+
+
+# ---------------------------------------------------------------- lookups
+
+def _referral(referral_id: str) -> dict:
+    item = _table("REFERRALS_TABLE").get_item(Key={"referralId": referral_id}).get("Item")
+    if not item:
+        raise LookupError("referral_not_found")
+    return item
+
+
+def _person(person_id: str) -> dict:
+    return _table("PEOPLE_TABLE").get_item(Key={"personId": person_id}).get("Item") or {}
+
+
+def _staff(staff_id: str | None) -> dict:
+    if not staff_id:
+        return {}
+    return _table("STAFF_TABLE").get_item(Key={"staffId": staff_id}).get("Item") or {}
+
+
+def _staff_by_role(role: str, village: str | None = None) -> dict:
+    """The CHO for a village, or the block officer. Staff is a handful of rows: a scan is fine."""
+    table, kwargs, found = _table("STAFF_TABLE"), {"FilterExpression": Attr("role").eq(role)}, []
+    while True:
+        page = table.scan(**kwargs)
+        found += page.get("Items", [])
+        if "LastEvaluatedKey" not in page:
+            break
+        kwargs["ExclusiveStartKey"] = page["LastEvaluatedKey"]
+    if village:
+        found = [s for s in found if s.get("village") == village] or found
+    found.sort(key=lambda s: s["staffId"])
+    return found[0] if found else {}
+
+
+def _who(person: dict) -> str:
+    """First name and household code: all a message may say about the patient."""
+    code = person.get("householdId")
+    return f"{person.get('firstName', '?')} ({code})" if code else person.get("firstName", "?")
+
+
+def _asha_label(referral: dict, person: dict) -> str:
+    asha = _staff(referral.get("ashaId"))
+    first = (asha.get("name") or "ASHA").split()[0]
+    place = person.get("villageName") or person.get("village") or ""
+    return f"{first}, {place}" if place else first
+
+
+def _count(referral: dict) -> str:
+    c = referral.get("countForTriage", referral.get("breathsPerMin"))
+    return str(int(c)) if c is not None else "-"
+
+
+def _history(status: str) -> dict:
+    return {":h": [{"status": status, "at": _now(), "actorId": SYSTEM}], ":empty": []}
+
+
+def _move(referral_id: str, from_status: str, to_status: str, extra: str = "") -> bool:
+    """Conditional status change with a history entry; False if the referral had moved on."""
+    try:
+        _table("REFERRALS_TABLE").update_item(
+            Key={"referralId": referral_id},
+            UpdateExpression=f"SET #s = :to, {HISTORY_SET}{extra}",
+            ConditionExpression="#s = :from",
+            ExpressionAttributeNames={"#s": "status"},
+            ExpressionAttributeValues={":to": to_status, ":from": from_status, ":n": _now(), **_history(to_status)},
+        )
+        return True
+    except ClientError as e:
+        if e.response["Error"]["Code"] != "ConditionalCheckFailedException":
+            raise
+        return False
+
+
+def _note_sent(referral_id: str, message_id: str, extra: dict | None = None) -> None:
+    sets, values = ["waMessageIds = list_append(if_not_exists(waMessageIds, :empty), :m)"], \
+        {":m": [message_id], ":empty": []}
+    for i, (k, v) in enumerate((extra or {}).items()):
+        sets.append(f"{k} = :x{i}")
+        values[f":x{i}"] = v
+    _table("REFERRALS_TABLE").update_item(
+        Key={"referralId": referral_id},
+        UpdateExpression="SET " + ", ".join(sets),
+        ExpressionAttributeValues=values,
+    )
+
+
+# ---------------------------------------------------------------- actions
+
+def case_alert(event: dict) -> dict:
+    referral_id, token = event["referralId"], event["taskToken"]
+    referral = _referral(referral_id)
+    person = _person(referral["personId"])
+    cho = _staff_by_role("CHO", referral.get("village"))
+
+    # Save the token first: the dashboard reply works even if WhatsApp fails.
+    # Only while the referral waits (visitsFn creates it PENDING_CHO).
+    try:
+        _table("REFERRALS_TABLE").update_item(
+            Key={"referralId": referral_id},
+            UpdateExpression="SET taskToken = :t, choId = :c, notifiedAt = :n",
+            ConditionExpression="#s = :pending",
+            ExpressionAttributeNames={"#s": "status"},
+            ExpressionAttributeValues={":t": token, ":c": cho.get("staffId", ""), ":n": _now(),
+                                       ":pending": STATUS_PENDING},
+        )
+    except ClientError as e:
+        if e.response["Error"]["Code"] != "ConditionalCheckFailedException":
+            raise
+        return {"ok": False, "reason": "not_waiting"}
+    tri = event.get("triage") or referral.get("triage")
+    params = [_who(person), AGE_HI.get(person.get("ageGroup"), person.get("ageGroup", "-")),
+              _count(referral), TRIAGE_HI.get(tri, tri), _asha_label(referral, person)]
+    buttons = [(f"{referral_id}:{a}", BUTTONS_HI[a]) for a in ACTIONS]
+    msg_id = send_whatsapp(cho.get("waPhone"), template="kavach_case_alert", params=params, buttons=buttons)
+    _note_sent(referral_id, msg_id)
+    return {"ok": True, "messageId": msg_id}
+
+
+def sla_escalation(event: dict) -> dict:
+    referral_id = event["referralId"]
+    referral = _referral(referral_id)
+    person = _person(referral["personId"])
+    officer = _staff_by_role("BLOCK")
+    tri = event.get("triage") or referral.get("triage")
+
+    # The token timed out: clear it and mark the escalation. Conditional, so a CHO reply that
+    # landed in the same second wins and the block officer isn't alerted for nothing.
+    if not _move(referral_id, STATUS_PENDING, STATUS_ESCALATED, ", escalatedAt = :n REMOVE taskToken"):
+        return {"ok": True, "skipped": "already_answered"}
+
+    params = [_who(person), TRIAGE_HI.get(tri, tri), _count(referral),
+              SLA_HI[DEMO_MODE].get(tri, "-"), _asha_label(referral, person)]
+    msg_id = send_whatsapp(officer.get("waPhone"), template="kavach_sla_escalation", params=params)
+    _note_sent(referral_id, msg_id)
+    return {"ok": True, "messageId": msg_id}
+
+
+def followup(event: dict) -> dict:
+    referral = _referral(event["referralId"])
+    person = _person(referral["personId"])
+    asha = _staff(referral.get("ashaId"))
+    # ADVISED -> FOLLOW_UP_DUE. An escalated case nobody answered stays ESCALATED_SLA on the block view.
+    _move(referral["referralId"], STATUS_ADVISED, STATUS_FOLLOW_UP)
+    msg_id = send_whatsapp(asha.get("waPhone"), template="kavach_followup", params=[_who(person)])
+    _note_sent(referral["referralId"], msg_id, {"followUpSentAt": _now()})
+    return {"ok": True, "messageId": msg_id}
+
+
+def cho_reply(event: dict) -> dict:
+    decision = event.get("decision")
+    referral = _referral(event["referralId"])
+    person = _person(referral["personId"])
+    asha = _staff(referral.get("ashaId"))
+    advice = ADVICE_HI.get(decision) or clean(event.get("advice") or "-")
+    msg_id = send_whatsapp(asha.get("waPhone"), template="kavach_cho_reply", params=[_who(person), advice])
+    _note_sent(referral["referralId"], msg_id, {"replySentAt": _now()})
+    return {"ok": True, "messageId": msg_id}
+
+
+def text(event: dict) -> dict:
+    staff = _staff(event.get("staffId"))
+    msg_id = send_whatsapp(staff.get("waPhone"), text=str(event.get("text") or "Kavach test"))
+    return {"ok": True, "messageId": msg_id}
+
+
+HANDLERS = {"case_alert": case_alert, "sla_escalation": sla_escalation, "followup": followup,
+            "cho_reply": cho_reply, "text": text}
+
+
+# ---------------------------------------------------------------- entry
 
 def handler(event, context):
-    route = event.get("routeKey")  # set by API Gateway; None when invoked directly
-    # Log the route and action only: bodies can carry names and phone numbers.
-    print(json.dumps({"fn": FN, "route": route, "action": event.get("action")}))
-
-    body = {"ok": False, "reason": "not_implemented", "fn": FN}
-    if route is None:
-        return body
-    return {
-        "statusCode": 501,
-        "headers": {"content-type": "application/json"},
-        "body": json.dumps(body),
-    }
+    action = event.get("action")
+    if event.get("routeKey") is not None:  # never public; refuse if ever wired to the API
+        _log(action=action, error="public_call")
+        return {"statusCode": 404, "body": ""}
+    fn = HANDLERS.get(action)
+    if fn is None:
+        _log(action=action, error="unknown_action")
+        return {"ok": False, "reason": "unknown_action"}
+    try:
+        result = fn(event)
+        _log(action=action, ok=True)
+        return result
+    except SendError as e:
+        # Don't fail the execution: the token is saved and the dashboard is the backup.
+        _log(action=action, ok=False, reason=e.kind, code=e.code)
+        return {"ok": False, "reason": e.kind, "code": e.code}
+    except LookupError as e:
+        _log(action=action, ok=False, reason=str(e))
+        return {"ok": False, "reason": str(e)}
