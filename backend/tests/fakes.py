@@ -55,6 +55,15 @@ class FakeTable:
     def _check(self, row, cond, names, values):
         if not cond:
             return
+        alternatives = _split_top(cond, " OR ")
+        if len(alternatives) > 1:
+            for alt in alternatives:
+                try:
+                    self._check(row, alt, names, values)
+                    return
+                except ClientError:
+                    continue
+            raise client_error("ConditionalCheckFailedException")
         for term in _split_top(cond, " AND "):
             m = re.fullmatch(r"attribute_(not_)?exists\((\S+)\)", term)
             if m:
@@ -63,11 +72,13 @@ class FakeTable:
                 if exists == bool(m.group(1)):
                     raise client_error("ConditionalCheckFailedException")
                 continue
-            m = re.fullmatch(r"(\S+) = (:\w+)", term)
+            m = re.fullmatch(r"(\S+) (=|<=) (:\w+)", term)
             if not m:
                 raise NotImplementedError(term)
-            field = names.get(m.group(1), m.group(1))
-            if row is None or row.get(field) != values[m.group(2)]:
+            field, op, val = names.get(m.group(1), m.group(1)), m.group(2), values[m.group(3)]
+            have = None if row is None else row.get(field)
+            ok = have == val if op == "=" else (have is not None and have <= val)
+            if not ok:
                 raise client_error("ConditionalCheckFailedException")
 
     # -- reads
@@ -90,6 +101,9 @@ class FakeTable:
     def put_item(self, Item, ConditionExpression=None):
         self._check(self.rows.get(Item[self.key]), ConditionExpression, {}, {})
         self.rows[Item[self.key]] = dict(Item)
+
+    def delete_item(self, Key):
+        self.rows.pop(Key[self.key], None)
 
     def update_item(self, Key, UpdateExpression, ExpressionAttributeValues=None, ConditionExpression=None,
                     ExpressionAttributeNames=None, ReturnValues=None):
@@ -135,7 +149,12 @@ class FakeSsm:
 
 class FakeSfn:
     def __init__(self, error: str | None = None):
-        self.calls, self.error = [], error
+        self.calls, self.error, self.started = [], error, {}
+
+    def start_execution(self, stateMachineArn, name, input):
+        if name in self.started:
+            raise client_error("ExecutionAlreadyExists", "StartExecution")
+        self.started[name] = json.loads(input)
 
     def send_task_success(self, taskToken, output):
         if self.error:

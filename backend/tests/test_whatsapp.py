@@ -317,3 +317,26 @@ def test_asha_list(world):
 def test_log_escalation(world):
     assert referrals.handler({"action": "log_escalation", "referralId": "R-abc123"}, None) == {"ok": True}
     assert "doctorEscalatedAt" in world.ref()
+
+
+def test_failed_tap_is_retried_not_lost(world, monkeypatch):
+    # PR #6 review: if referralsFn fails, the id must be forgotten and Meta asked to retry.
+    notify(world)
+    real = referrals.apply_decision
+
+    def boom(*a, **k):
+        raise RuntimeError("dynamodb hiccup")
+
+    monkeypatch.setattr(referrals, "apply_decision", boom)
+    assert tap("w1", "R-abc123:BRING")["statusCode"] == 500
+    assert "w1" not in world.tables["WAEVENTS_TABLE"].rows and world.sfn.calls == []
+
+    monkeypatch.setattr(referrals, "apply_decision", real)
+    assert tap("w1", "R-abc123:BRING")["statusCode"] == 200  # Meta's retry of the same message
+    assert world.sfn.calls == [("TT", {"decision": "BRING"})]
+
+
+def test_refused_tap_is_not_retried(world):
+    notify(world)
+    assert tap("w1", "R-abc123:BRING", sender=ASHA_PHONE)["statusCode"] == 200  # not the CHO: final
+    assert "w1" in world.tables["WAEVENTS_TABLE"].rows

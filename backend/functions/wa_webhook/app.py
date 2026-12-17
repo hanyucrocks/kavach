@@ -10,7 +10,9 @@ POST  Check X-Hub-Signature-256 against the app secret. Then, for each incoming 
         - find which staff member sent it, by WhatsApp number;
         - hand {referralId, decision, actorId} to referralsFn apply_decision, which checks the sender
           may answer, claims the referral once and calls SendTaskSuccess (same path as the dashboard).
-      Any signed POST gets 200, even if a message is refused, so Meta doesn't retry it forever.
+      A signed POST gets 200 even if a message is refused (not the CHO, already answered), so Meta
+      doesn't retry those forever. If handling failed (referralsFn error), the id is forgotten and
+      the answer is 500, so Meta retries and the CHO's tap isn't lost.
 
 Privacy: never log bodies, phone numbers or message text. Logs carry outcome and counts only.
 """
@@ -148,6 +150,16 @@ def staff_by_phone(sender: str) -> str | None:
         kwargs["ExclusiveStartKey"] = page["LastEvaluatedKey"]
 
 
+def forget(message_id: str | None) -> None:
+    """Removes a message id from WaEvents, so Meta's retry of it is processed."""
+    if not message_id:
+        return
+    try:
+        _table("WAEVENTS_TABLE").delete_item(Key={"messageId": message_id})
+    except ClientError:
+        pass  # worst case the retry is skipped as a duplicate; the dashboard button is the backup
+
+
 def handle_tap(payload: str, sender: str) -> str:
     """Returns an outcome word for the log. referralsFn decides whether this person may answer
     (the referral's CHO while it waits; the CHO or block officer once escalated) and records it."""
@@ -183,17 +195,26 @@ def incoming(event) -> dict:
         return _resp(200, "ok")
 
     outcomes: dict[str, int] = {}
+    retry = False
     for msg in messages_of(payload):
+        msg_id = msg.get("id")
         try:
-            if not msg.get("id") or not first_time(msg["id"]):
+            if not msg_id or not first_time(msg_id):
                 outcome = "duplicate"
             else:
                 tap = tap_of(msg)
                 outcome = handle_tap(tap, msg.get("from")) if tap is not None else f"msg_{msg.get('type')}"
-        except Exception as e:  # one bad message must not make Meta retry the whole batch
+        except Exception as e:  # noqa: BLE001 - handled below: forget the id so Meta's retry is processed
             outcome = f"error_{type(e).__name__}"
+        if outcome.startswith("error_") or outcome == "referrals_error":
+            # Don't lose the CHO's answer: un-record the id and ask Meta to retry. The other
+            # messages in this batch are already recorded, so the retry skips them.
+            forget(msg_id)
+            retry = True
         outcomes[outcome] = outcomes.get(outcome, 0) + 1
-    _log(route="POST", outcomes=outcomes)
+    _log(route="POST", outcomes=outcomes, retry=retry)
+    if retry:
+        return _resp(500, "retry")
     return _resp(200, "ok")
 
 

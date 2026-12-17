@@ -53,9 +53,19 @@ def test_count_alone_never_gives_emergency():
     assert t.triage("lt2m", 140, [])[0] == "RED"
 
 
-def test_sign_from_another_band_is_rejected():
-    with pytest.raises(t.TriageError):
-        t.triage("1to5y", 30, ["shivering"])
+def test_sign_from_another_band_is_at_least_red():
+    # PR #6 review: a stale ageGroup on the phone must never lose a ticked danger sign.
+    assert t.triage("1to5y", 30, ["shivering"]) == ("RED", ["sign:shivering"])
+    assert t.unexpected_signs("1to5y", ["shivering", "chest_indrawing"]) == ["shivering"]
+
+
+def test_unknown_sign_is_at_least_red():
+    # A sign this rules file doesn't know (an older or newer app build) still counts.
+    assert t.triage("75plus", 12, ["new_sign_v2"]) == ("RED", ["sign:new_sign_v2"])
+
+
+def test_emergency_sign_from_any_band_is_still_emergency():
+    assert t.triage("2to12m", None, ["shivering", "cannot_wake"])[0] == "EMERGENCY"
 
 
 def test_unknown_age_group_is_rejected():
@@ -108,9 +118,16 @@ def test_unreachable_needs_attempt_note():
     assert v["caregiverAsked"] is True and "dangerSigns" not in v
 
 
+def test_times_are_stored_in_utc():
+    # PR #6 review: mixed offsets compared as strings let an older visit win.
+    assert app.validate_visit(body(ts="2026-12-18T07:00:00+05:30"))["ts"] == "2026-12-18T01:30:00+00:00"
+    assert app.validate_visit(body(ts="2026-12-18T01:30:00Z"))["ts"] == "2026-12-18T01:30:00+00:00"
+
+
 @pytest.mark.parametrize("over", [
     {"visitId": "123"},
     {"ts": "yesterday"},
+    {"ts": "2026-12-18T07:00:00"},                            # no offset
     {"outcome": "MAYBE"},
     {"measurement": {**CAMERA, "consentAt": None}},           # camera without consent
     {"measurement": {**CAMERA, "breathsPerMin": 0}},
