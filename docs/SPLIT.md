@@ -81,8 +81,9 @@ If A needs a change in `template.yaml` (numpy for measureFn, more memory), ask B
 
 ## AWS
 
-- One stack, `kavach-dev` in ap-south-1, deployed by B from `main`. The WhatsApp webhook points at it.
+- One stack, `kavach-dev` in ap-southeast-2 (Sydney), deployed by B from `main`. The WhatsApp webhook points at it. ApiUrl: `https://tipjvbajgi.execute-api.ap-southeast-2.amazonaws.com`.
+- The AWS account is B's. It belongs to an AWS Organization whose policy allows only ap-southeast-2 (PLAN-CHANGES row 14). That also puts it on the Paid plan, with usage paid from its $100 in credits, so B keeps a budget alert on it (row 16).
 - No personal stacks: a second stack would also run the 6 PM schedule and send duplicate WhatsApp messages.
 - A develops measureFn and watchlistFn locally against recorded clips and sample data. No AWS is needed for that; the code reaches AWS through `main`.
 - `DemoMode` stays `true` for all testing and filming.
-- B needs access to the AWS account. Set up an IAM Identity Center user for B, or A runs the deploys.
+- A needs no AWS access. To debug measureFn or watchlistFn in the cloud, ask B for the CloudWatch log lines.
