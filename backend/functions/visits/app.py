@@ -1,22 +1,342 @@
-"""visitsFn: GET /people and POST /visits - saves the visit and triage; starts ReferralFlow on RED or YELLOW.
+"""visitsFn: GET /people and POST /visits.
 
-Owner: Member B. Contract: docs/SPEC.md. Stub - no logic yet.
+Owner: Member B. Contract: docs/SPEC.md §1, plus the POST /visits body proposed for the
+D2 spec: commit (docs/PLAN-UPDATE.md §10, PLAN-CHANGES row 13).
+
+POST /visits saves one visit, recomputes triage on the server from the person's stored
+ageGroup and the shared rules file, and on RED or YELLOW creates a Referral and starts
+ReferralFlow. Every write is idempotent on the client-made visitId, so the phone's
+send-when-online queue can retry safely.
+
+Privacy: never log request bodies, names or phone numbers. Logs carry route, outcome,
+triage and flags only.
 """
+import base64
 import json
+import os
+import re
+from datetime import datetime, timedelta, timezone
+from decimal import Decimal
+
+import boto3
+from boto3.dynamodb.conditions import Attr
+from botocore.exceptions import ClientError
+
+import triage as rules
 
 FN = "visitsFn"
+DEMO_MODE = os.environ.get("DEMO_MODE", "true").lower() != "false"
+
+VISIT_ID = re.compile(r"^V-[A-Za-z0-9-]{6,64}$")
+OUTCOMES = {"SEEN", "UNREACHABLE"}
+ATTEMPT_NOTES = {"nobody_home", "refused", "other"}
+METHODS = {"camera", "tap"}
+QUALITIES = {"PASS", "REFUSED", "NOT_USED"}
+VERIFICATIONS = {"UNVERIFIED", "CONFIRMED", "DISAGREED", "MANUAL"}
+REFUSALS = {"phone_moving", "person_moving", "weak_signal"}
+MAX_BPM = 150
+
+# ReferralFlow timers (SPEC §5 and the state machine's Comment): demo 60 s SLA, 120 s follow-up wait.
+TIMERS = {
+    True: {"RED": {"slaS": 60, "followUpWaitS": 120}, "YELLOW": {"slaS": 60, "followUpWaitS": 120}},
+    False: {"RED": {"slaS": 7200, "followUpWaitS": 172800}, "YELLOW": {"slaS": 43200, "followUpWaitS": 172800}},
+}
+
+_ddb = boto3.resource("dynamodb")
+_sfn = boto3.client("stepfunctions")
+
+
+class BadRequest(Exception):
+    def __init__(self, detail: str, status: int = 400, reason: str = "bad_request"):
+        super().__init__(detail)
+        self.detail, self.status, self.reason = detail, status, reason
+
+
+# ---------------------------------------------------------------- helpers
+
+def _table(env: str):
+    return _ddb.Table(os.environ[env])
+
+
+def _plain(o):
+    if isinstance(o, Decimal):
+        return int(o) if o == o.to_integral_value() else float(o)
+    raise TypeError(type(o).__name__)
+
+
+def _resp(status: int, body: dict) -> dict:
+    return {
+        "statusCode": status,
+        "headers": {"content-type": "application/json"},
+        "body": json.dumps(body, default=_plain, ensure_ascii=False),
+    }
+
+
+def _to_ddb(value):
+    """Floats to Decimal, as DynamoDB needs."""
+    return json.loads(json.dumps(value), parse_float=Decimal)
+
+
+def _from_ddb(value):
+    return json.loads(json.dumps(value, default=_plain))
+
+
+def _body(event) -> dict:
+    raw = event.get("body") or ""
+    if event.get("isBase64Encoded"):
+        raw = base64.b64decode(raw).decode("utf-8")
+    try:
+        data = json.loads(raw or "{}")
+    except json.JSONDecodeError:
+        raise BadRequest("body is not JSON") from None
+    if not isinstance(data, dict):
+        raise BadRequest("body must be a JSON object")
+    return data
+
+
+def _iso(value, field: str) -> str:
+    if not isinstance(value, str):
+        raise BadRequest(f"{field} must be an ISO-8601 time")
+    try:
+        datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        raise BadRequest(f"{field} must be an ISO-8601 time") from None
+    return value
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def _log(**fields):
+    print(json.dumps({"fn": FN, **fields}))
+
+
+def _is_num(v) -> bool:
+    return isinstance(v, (int, float)) and not isinstance(v, bool)
+
+
+# ---------------------------------------------------------------- GET /people
+
+def get_people(event) -> dict:
+    village = (event.get("queryStringParameters") or {}).get("village")
+    if not village:
+        raise BadRequest("village is required")
+    table = _table("PEOPLE_TABLE")
+    items, kwargs = [], {"FilterExpression": Attr("village").eq(village)}
+    while True:
+        page = table.scan(**kwargs)
+        items += page.get("Items", [])
+        if "LastEvaluatedKey" not in page:
+            break
+        kwargs["ExclusiveStartKey"] = page["LastEvaluatedKey"]
+    items.sort(key=lambda p: (p.get("householdId", ""), p["personId"]))
+    _log(route="GET /people", count=len(items))
+    return _resp(200, {"ok": True, "village": village, "people": items})
+
+
+# ---------------------------------------------------------------- POST /visits
+
+def validate_measurement(m) -> dict | None:
+    """Checks A's CaptureOutcome (frontend/src/asha/capture/outcome.ts) and keeps its fields."""
+    if m is None:
+        return None
+    if not isinstance(m, dict):
+        raise BadRequest("measurement must be an object or null")
+    if m.get("method") not in METHODS:
+        raise BadRequest("measurement.method must be camera or tap")
+    if not _is_num(m.get("breathsPerMin")) or not 0 < m["breathsPerMin"] <= MAX_BPM:
+        raise BadRequest(f"measurement.breathsPerMin must be a number from 1 to {MAX_BPM}")
+    if m.get("manualBpm") is not None and (not _is_num(m["manualBpm"]) or not 0 < m["manualBpm"] <= MAX_BPM):
+        raise BadRequest(f"measurement.manualBpm must be a number from 1 to {MAX_BPM}")
+    if m.get("quality") not in QUALITIES:
+        raise BadRequest("measurement.quality must be PASS, REFUSED or NOT_USED")
+    if m.get("verification") not in VERIFICATIONS:
+        raise BadRequest("measurement.verification must be UNVERIFIED, CONFIRMED, DISAGREED or MANUAL")
+    refusals = m.get("refusals", [])
+    if not isinstance(refusals, list) or any(r not in REFUSALS for r in refusals):
+        raise BadRequest("measurement.refusals must list refusal reasons")
+    if m["method"] == "camera" and not m.get("consentAt"):
+        raise BadRequest("a camera count needs consentAt")
+    if m.get("consentAt") is not None:
+        _iso(m["consentAt"], "measurement.consentAt")
+    conf = m.get("confidence")
+    if conf is not None and (not _is_num(conf) or not 0 <= conf <= 1):
+        raise BadRequest("measurement.confidence must be between 0 and 1")
+    keep = ("method", "breathsPerMin", "manualBpm", "confidence", "estimates", "consentAt",
+            "quality", "verification", "algoVersion")
+    out = {k: m[k] for k in keep if m.get(k) is not None}
+    out["refusals"] = refusals
+    return out
+
+
+def validate_visit(data: dict) -> dict:
+    visit_id = data.get("visitId")
+    if not isinstance(visit_id, str) or not VISIT_ID.match(visit_id):
+        raise BadRequest("visitId must be V- followed by 6 to 64 letters, digits or dashes, made on the phone")
+    for f in ("personId", "ashaId"):
+        if not isinstance(data.get(f), str) or not data[f]:
+            raise BadRequest(f"{f} is required")
+    outcome = data.get("outcome", "SEEN")
+    if outcome not in OUTCOMES:
+        raise BadRequest("outcome must be SEEN or UNREACHABLE")
+    visit = {
+        "visitId": visit_id,
+        "personId": data["personId"],
+        "ashaId": data["ashaId"],
+        "ts": _iso(data.get("ts"), "ts"),
+        "outcome": outcome,
+    }
+    if outcome == "UNREACHABLE":
+        if data.get("attemptNote") not in ATTEMPT_NOTES:
+            raise BadRequest("attemptNote must be nobody_home, refused or other")
+        visit["attemptNote"] = data["attemptNote"]
+        visit["caregiverAsked"] = bool(data.get("caregiverAsked", False))
+        return visit
+    signs = data.get("dangerSigns", [])
+    if not isinstance(signs, list) or not all(isinstance(s, str) for s in signs):
+        raise BadRequest("dangerSigns must be a list of sign ids")
+    visit["dangerSigns"] = list(dict.fromkeys(signs))
+    m = validate_measurement(data.get("measurement"))
+    if m:
+        visit.update(m)
+    return visit
+
+
+def _ensure_referral(visit: dict, person: dict) -> str:
+    """Creates the Referral and starts ReferralFlow. Safe to repeat for the same visit."""
+    referral_id = "R-" + visit["visitId"][2:]
+    tri = visit["triage"]
+    timers = TIMERS[DEMO_MODE][tri]
+    created = visit["receivedAt"]
+    sla_due = (datetime.fromisoformat(created) + timedelta(seconds=timers["slaS"])).isoformat(timespec="seconds")
+    item = {
+        "referralId": referral_id,
+        "kind": "CASE",
+        "visitId": visit["visitId"],
+        "personId": visit["personId"],
+        "householdId": person.get("householdId"),
+        "village": person.get("village"),
+        "ashaId": visit["ashaId"],
+        "triage": tri,
+        "status": "PENDING_CHO",
+        "createdAt": created,
+        "slaDueAt": sla_due,
+    }
+    for f in ("countForTriage", "breathsPerMin", "manualBpm", "method", "verification"):
+        if visit.get(f) is not None:
+            item[f] = visit[f]
+    try:
+        _table("REFERRALS_TABLE").put_item(
+            Item=_to_ddb({k: v for k, v in item.items() if v is not None}),
+            ConditionExpression="attribute_not_exists(referralId)",
+        )
+    except ClientError as e:
+        if e.response["Error"]["Code"] != "ConditionalCheckFailedException":
+            raise
+    try:
+        # Execution name = visitId (PLAN-UPDATE §10), so a retry can't start a second flow.
+        _sfn.start_execution(
+            stateMachineArn=os.environ["REFERRAL_FLOW_ARN"],
+            name=visit["visitId"],
+            input=json.dumps({"referralId": referral_id, "triage": tri, "timers": timers}),
+        )
+    except ClientError as e:
+        if e.response["Error"]["Code"] != "ExecutionAlreadyExists":
+            raise
+    return referral_id
+
+
+def _update_person(visit: dict) -> None:
+    """Latest SEEN visit wins; an older visit synced late doesn't overwrite a newer one."""
+    try:
+        _table("PEOPLE_TABLE").update_item(
+            Key={"personId": visit["personId"]},
+            UpdateExpression="SET lastVisitAt = :t, lastTriage = :tri",
+            ConditionExpression="attribute_not_exists(lastVisitAt) OR lastVisitAt <= :t",
+            ExpressionAttributeValues={":t": visit["ts"], ":tri": visit["triage"]},
+        )
+    except ClientError as e:
+        if e.response["Error"]["Code"] != "ConditionalCheckFailedException":
+            raise
+
+
+def _result(visit: dict, referral_id: str | None, duplicate: bool) -> dict:
+    tri = visit.get("triage")
+    return {
+        "ok": True,
+        "visitId": visit["visitId"],
+        "outcome": visit["outcome"],
+        "triage": tri,
+        "reasons": visit.get("triageReasons", []),
+        "countForTriage": visit.get("countForTriage"),
+        "referralId": referral_id,
+        # EMERGENCY goes through POST /emergency: the app opens emergency mode straight away.
+        "openEmergency": tri == "EMERGENCY",
+        "rulesVersion": rules.RULES["version"],
+        "duplicate": duplicate,
+    }
+
+
+def post_visit(event) -> dict:
+    data = _body(event)
+    visit = validate_visit(data)
+
+    person = _table("PEOPLE_TABLE").get_item(Key={"personId": visit["personId"]}).get("Item")
+    if not person:
+        raise BadRequest("person not found", status=404, reason="person_not_found")
+
+    if visit["outcome"] == "SEEN":
+        count = max(visit.get("breathsPerMin", 0), visit.get("manualBpm", 0)) or None
+        try:
+            tri, reasons = rules.triage(person["ageGroup"], count, visit["dangerSigns"])
+        except rules.TriageError as e:
+            raise BadRequest(str(e)) from None
+        visit.update(triage=tri, triageReasons=reasons, countForTriage=count,
+                     rulesVersion=rules.RULES["version"])
+        client_tri = data.get("clientTriage")
+        if client_tri and client_tri != tri:
+            _log(route="POST /visits", warning="client_triage_differs", client=client_tri, server=tri)
+    visit["receivedAt"] = _now()
+
+    visits = _table("VISITS_TABLE")
+    duplicate = False
+    try:
+        visits.put_item(Item=_to_ddb(visit), ConditionExpression="attribute_not_exists(visitId)")
+    except ClientError as e:
+        if e.response["Error"]["Code"] != "ConditionalCheckFailedException":
+            raise
+        duplicate = True
+        stored = _from_ddb(visits.get_item(Key={"visitId": visit["visitId"]})["Item"])
+        if stored["personId"] != visit["personId"]:
+            raise BadRequest("visitId already used for another person", status=409, reason="conflict") from None
+        visit = stored
+
+    referral_id = _ensure_referral(visit, person) if visit.get("triage") in ("RED", "YELLOW") else None
+    if visit["outcome"] == "SEEN":
+        _update_person(visit)
+
+    _log(route="POST /visits", outcome=visit["outcome"], triage=visit.get("triage"),
+         referral=bool(referral_id), duplicate=duplicate)
+    return _resp(200 if duplicate else 201, _result(visit, referral_id, duplicate))
+
+
+# ---------------------------------------------------------------- entry
+
+ROUTES = {"GET /people": get_people, "POST /visits": post_visit}
 
 
 def handler(event, context):
-    route = event.get("routeKey")  # set by API Gateway; None when invoked directly
-    # Log the route and action only: bodies can carry names and phone numbers.
-    print(json.dumps({"fn": FN, "route": route, "action": event.get("action")}))
-
-    body = {"ok": False, "reason": "not_implemented", "fn": FN}
-    if route is None:
-        return body
-    return {
-        "statusCode": 501,
-        "headers": {"content-type": "application/json"},
-        "body": json.dumps(body),
-    }
+    route = event.get("routeKey")
+    fn = ROUTES.get(route)
+    if fn is None:
+        _log(route=route, error="no_route")
+        return _resp(404, {"ok": False, "reason": "not_found"})
+    try:
+        return fn(event)
+    except BadRequest as e:
+        _log(route=route, error=e.reason)
+        return _resp(e.status, {"ok": False, "reason": e.reason, "detail": e.detail})
+    except Exception as e:  # never echo internals or the body
+        _log(route=route, error="internal", kind=type(e).__name__)
+        return _resp(500, {"ok": False, "reason": "internal_error"})

@@ -1,0 +1,69 @@
+{
+  "_about": "Kavach triage rules: one file read by visitsFn and mirrored by the app for offline triage. Source: docs/SPEC-TRIAGE-DRAFT.md (PLAN-CHANGES row 13). Rules from published guidelines (SAANS 2025, F-IMNCI 2023, Delhi DGHS cold-wave advisory, NICE CRB-65); not reviewed by a clinician. A counting aid, not a diagnosis.",
+  "version": "draft-2026-12-17",
+  "ageGroups": {
+    "lt2m":    { "band": "infant", "fastBpm": 60, "source": "SAANS; F-IMNCI Chart 3.1" },
+    "2to12m":  { "band": "child",  "fastBpm": 50, "source": "SAANS; F-IMNCI Chart 3.1" },
+    "1to5y":   { "band": "child",  "fastBpm": 40, "source": "SAANS; F-IMNCI Chart 3.1" },
+    "60to74y": { "band": "elder",  "fastBpm": 30, "source": "NICE CG191 CRB-65" },
+    "75plus":  { "band": "elder",  "fastBpm": 30, "source": "NICE CG191 CRB-65" }
+  },
+  "fastIsRed": {
+    "bands": ["infant"],
+    "source": "SAANS: a young infant with fast breathing is 'possible serious bacterial infection', refer urgently"
+  },
+  "veryFastRed": {
+    "bands": ["infant", "child"],
+    "aboveBpm": 70,
+    "source": "F-IMNCI Chart 3.2. RED, not EMERGENCY: a camera count alone never opens emergency mode"
+  },
+  "emergencySigns": {
+    "bands": ["infant", "child", "elder"],
+    "source": "F-IMNCI Chart 2.1; Delhi DGHS (severe hypothermia)",
+    "signs": [
+      { "id": "not_breathing",     "en": "Not breathing, gasping, or airway blocked", "hi": "साँस नहीं ले रहा / हाँफ रहा" },
+      { "id": "struggling",        "en": "Struggling to breathe",                      "hi": "साँस लेने में बहुत तकलीफ़" },
+      { "id": "blue_lips",         "en": "Blue lips or tongue",                        "hi": "होंठ या जीभ नीले" },
+      { "id": "cannot_wake",       "en": "Cannot be woken",                            "hi": "जगाने पर नहीं जागता" },
+      { "id": "fitting_now",       "en": "Fitting now",                                "hi": "अभी दौरा पड़ रहा है" },
+      { "id": "cold_unresponsive", "en": "Very cold and unresponsive, or no pulse or breathing felt", "hi": "बहुत ठंडा और कोई प्रतिक्रिया नहीं" }
+    ]
+  },
+  "dangerSigns": {
+    "infant": {
+      "source": "SAANS 'possible serious bacterial infection'",
+      "signs": [
+        { "id": "cannot_feed",           "en": "Not able to feed",                   "hi": "दूध नहीं पी पा रहा" },
+        { "id": "convulsions",           "en": "Convulsions in this illness",        "hi": "दौरे / झटके" },
+        { "id": "severe_indrawing",      "en": "Severe chest indrawing",             "hi": "छाती बहुत ज़्यादा अंदर धँसना" },
+        { "id": "hot_to_touch",          "en": "Hot to touch (37.5 °C or more)",     "hi": "छूने पर गरम" },
+        { "id": "cold_to_touch",         "en": "Cold to touch (below 35.5 °C)",      "hi": "छूने पर ठंडा" },
+        { "id": "moves_only_stimulated", "en": "Moves only when stimulated, or not at all", "hi": "छूने पर ही हिलता है, या बिल्कुल नहीं" }
+      ]
+    },
+    "child": {
+      "source": "SAANS general danger signs and chest indrawing; stridor from F-IMNCI Chart 3.2",
+      "signs": [
+        { "id": "cannot_drink",      "en": "Not able to drink or breastfeed", "hi": "पी नहीं पा रहा / स्तनपान नहीं कर पा रहा" },
+        { "id": "vomits_everything", "en": "Vomits everything",               "hi": "सब कुछ उल्टी कर देता है" },
+        { "id": "convulsions",       "en": "Convulsions in this illness",     "hi": "दौरे / झटके" },
+        { "id": "lethargic",         "en": "Very drowsy (lethargic)",         "hi": "बहुत सुस्त" },
+        { "id": "grunting",          "en": "Grunting or groaning with each breath", "hi": "साँस के साथ घुरघुराहट या कराहना" },
+        { "id": "chest_indrawing",   "en": "Chest indrawing",                 "hi": "छाती अंदर धँसना" },
+        { "id": "stridor",           "en": "Harsh sound when breathing in, while calm", "hi": "शांत होने पर भी साँस लेते समय कर्कश आवाज़" }
+      ]
+    },
+    "elder": {
+      "source": "Delhi DGHS hypothermia signs",
+      "signs": [
+        { "id": "shivering",      "en": "Shivering",                   "hi": "कंपकंपी" },
+        { "id": "confusion",      "en": "Confusion",                   "hi": "उलझन" },
+        { "id": "slurred_speech", "en": "Slurred speech",              "hi": "लड़खड़ाती बोली" },
+        { "id": "drowsy",         "en": "Drowsiness",                  "hi": "सुस्ती" },
+        { "id": "memory_loss",    "en": "Memory loss",                 "hi": "याददाश्त खोना" },
+        { "id": "fumbling_hands", "en": "Fumbling hands",              "hi": "हाथों से चीज़ें ठीक से न पकड़ पाना" },
+        { "id": "exhausted",      "en": "Exhaustion, feeling very tired in the cold", "hi": "ठंड में बहुत ज़्यादा थकान" }
+      ]
+    }
+  }
+}
