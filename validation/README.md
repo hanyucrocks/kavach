@@ -17,16 +17,16 @@ uv run pytest -q # 36 tests on synthetic signals and a synthetic video; all shou
 
 ## 1. Record the clips
 
-Protocol from plan v2 §14 (PLAN-CHANGES row 12):
+Protocol from plan v2 §14 (PLAN-CHANGES rows 12 and 43):
 
-- **Who:** the two team members. One breathes while the other holds the phone. Vary the conditions instead of the people: lying and reclining, t-shirt and sweater, daylight and dim light with the torch.
+- **Who:** A breathes. A family volunteer, who isn't filmed, holds the phone and counts by hand (row 43). A wears earphones for the metronome, so the volunteer counts the tummy, not the tones. Any reading taken without the volunteer (phone on a stand) is reported separately, because a phone on a stand doesn't shake. Vary the conditions instead of the people: lying and reclining, t-shirt and sweater, daylight and dim light with the torch.
 - **Rates:** 12, 16, 20, 25, 30, 35, 40, 45 per minute, in 4 sets of 8. Breathe shallowly at the higher rates, rest between takes, and stop if dizzy. Child-range rates (30–70) only on a hand-under-blanket rig. Add 3 shaken clips. 40 are planned; stop at 30+.
-- **Truth:** the metronome rate, cross-checked by one 60 s hand count from the member who isn't breathing. Record it with `--hand` (step 2) or `extract.py hand` (below). `run.py` flags any clip where the two differ by more than 3/min, because that clip's truth is doubtful.
+- **Truth:** the metronome rate, cross-checked by the volunteer's 60 s hand count. Record it with `--hand` (step 2) or `extract.py hand` (below). `run.py` flags any clip where the two differ by more than 3/min, because that clip's truth is doubtful.
 - **Two ways to record:**
   - **On the phone, through the capture module (preferred).** Use the dev page (see [capture/README.md](../frontend/src/asha/capture/README.md)). **Save signal** downloads `p<HHMMSS>_<rate>.json`; copy it into `signals/`. This tests the real phone path, and these readings are what the go/no-go counts. Then record the hand count with `uv run extract.py hand p093015_25 24`. No video exists for these, so skip steps 2 and 3's extraction.
   - **As a video**, using the rest of this section. Use it for the blanket rig, or to keep a clip for re-tuning.
 - **Metronome:** `uv run metronome.py <rate>`, or set any metronome to twice the breath rate, so 30 clicks for 15 breaths/min. Breathe in on one click and out on the next.
-- **Pose:** the person lies on their back. Clothes with some pattern or folds work best. A completely plain shirt gives the tracker nothing to follow.
+- **Pose:** the person lies on their back. The tracker follows the line where the tummy meets the background, so that line needs contrast: a plain dark shirt against a light wall works. A plain shirt against a background of the same shade gives it nothing to follow; then use clothes with some pattern or folds.
 - **Framing:**
   - Stand or sit at the person's side. Hold the phone upright (portrait) about 50 cm from the tummy, tilted about 45° down. Don't film from straight overhead.
   - The counter measures up-and-down movement in the picture. From the side, the tummy rising shows as clear up-and-down movement. From above, it only shows as a slight zoom.
