@@ -1,28 +1,121 @@
 # Kavach
 
-A winter shield for children and elders, run from the ASHA worker's phone. Winter Hacks 2026.
+**A winter shield for children and elders, run from the ASHA worker's phone.**
+Built in four days for Winter Hacks 2026 (AWS).
 
-## Docs
+> Tonight drops to 5 °C. At 6 PM the ASHA gets a WhatsApp list of the homes to check first, and why. Next morning her phone camera counts each patient's breaths in 60 seconds, a danger-sign checklist sets the triage, and the case reaches the CHO on WhatsApp. One tap sends the advice back to her in Hindi, and Kavach follows the case until care is confirmed. A home nobody answered is never marked safe.
 
-- [docs/SPEC.md](docs/SPEC.md): the frozen contract (API, tables, triage rules, WhatsApp templates, demo mode). Source of truth.
-- [docs/SPLIT.md](docs/SPLIT.md): who builds what, hand-offs, git and AWS rules.
-- [docs/kavach-plan.pdf](docs/kavach-plan.pdf): the full plan.
+**Try it:** [ASHA app](https://main.d147n7se5ruzje.amplifyapp.com) · [CHO dashboard](https://main.d147n7se5ruzje.amplifyapp.com/cho/). The hosted app is in demo mode, with demo data only.
 
-## Layout
+Kavach is a **counting aid, not a diagnosis**. In demo mode it never dials 108, 102 or 112: the emergency buttons ring a team phone, and a DEMO banner stays on screen.
 
-| Path | What |
+## Why it matters
+
+- **A seasonal killer.** Pneumonia causes 16.31% of deaths in Indian children under five ([NCDC, SAANS 2025][saans]). Every November to February, the government's SAANS campaign sends ASHAs on home visits, and India has more than 10.40 lakh ASHAs ([factsheet][ashas]). Cold-wave advisories name the elderly and young children among the most vulnerable ([NCDC][coldwave]).
+- **Counting breaths by eye is unreliable.** In a systematic review, health workers' counts were within ±3 breaths/min of the reference only 47% of the time (median) ([review][hw]). Automated counters haven't fixed it: in a trial of four devices, none agreed well with the reference ([trial][devices]).
+- **The first mile is where cases get lost.** The cold-night list, the visit and the referral are three separate steps, and silence between them is easily read as "all fine". Kavach links them and treats silence as a status of its own.
+
+## What it does
+
+1. **6 PM: the cold-night watch list.** On a night forecast at 10 °C or colder, `watchlistFn` ranks the ASHA's homes. Urgent cases come first (recent fast breathing, a danger sign, an open referral). Then come the most vulnerable homes she can walk to in the time she has. Each home shows its reasons, and she gets the list on WhatsApp.
+2. **The visit.** The phone camera counts breaths for 60 seconds while she ticks a danger-sign checklist. The triage is worked out on the phone, so it works offline, and again in the cloud. **Any danger sign means at least RED**, whatever the count. When the camera count alone would send a case onward, she first counts by hand for 60 seconds. The higher count is used, and the CHO sees both.
+3. **The referral.** A RED or YELLOW case starts a Step Functions workflow. The CHO gets the case on WhatsApp with reply buttons, and one tap sends the advice back to the ASHA in Hindi. If nobody answers in time, the case escalates. Every referral ends as `COMPLETED` or `NOT_COMPLETED`, with a reason.
+4. **Emergency.** One button shows the ambulance numbers, alerts the CHO and the block officer once, and asks "Reached hospital?" two hours later.
+5. **Nothing goes quiet.** Every listed home ends `VERIFIED`, or stays visible as `UNVERIFIED` or `UNREACHABLE`. A home that hasn't been reached is never marked safe.
+
+## The camera breath count
+
+**On the phone.** The ASHA taps the edge of the tummy. For each frame, the app averages each row of a tummy box, and of a still background box, into a brightness profile. It then finds how far each profile moved, using normalised cross-correlation. The tummy's movement minus the background's movement cancels out hand shake. Only that series of numbers is sent: **no video leaves the phone.**
+
+**In the cloud** (`measureFn`). The signal is band-passed to 12–90 breaths/min and counted two independent ways, by the FFT peak and by counting peaks. A quality gate then has to pass: the two estimates agree within 3/min, the two halves of the minute agree, the background was still, and there is one clear peak. If any check fails, the app gets no number, only a plain instruction such as "Rest your elbow and hold it still". After two refusals, the ASHA counts by hand.
+
+**Validation set 1** (Fri 18 Dec; [protocol](validation/README.md), [session log](validation/session-log.md)):
+
+| Within the metronome's rate | Kavach, set 1 | Health workers by eye ([review][hw], median) |
+|---|---|---|
+| ±2 breaths/min | 100% (8 of 8) | 39% |
+| ±3 breaths/min | 100% | 47% |
+| ±5 breaths/min | 100% | 67% |
+
+- **Error:** 0.5 breaths/min on average, 1 at worst, across 8 counted readings from 12 to 45 breaths/min.
+- **The gate:** it refused 4 of 12 saved readings (33%). Counting attempts that weren't saved, it refused 7 of 15 (47%). It refused 1 of 1 deliberately shaken reading.
+- **Plan check:** the Fri 12:00 go/no-go (within ±3/min) passed.
+- **Limits:**
+  - One adult team member, lying down and breathing to a metronome, with the phone hand-held by a volunteer.
+  - No child is filmed, and this is not a clinical validation.
+  - The health-worker figures come from real patients in other studies, so they are context, not a head-to-head comparison.
+  - Set 1 ran on counter version `camera-v1`. Sets 2 and 3, on `camera-v2`, follow on Saturday.
+
+**Fast-breathing thresholds.** Children: the WHO cut-offs, as used in SAANS and F-IMNCI (60, 50 and 40/min for under 2 months, 2–12 months and 1–5 years). Elders: 30/min, from NICE CG191's CRB-65. With no doctor mentor available, each rule cites a published guideline instead ([SPEC §3](docs/SPEC.md#3-triage-rules-and-thresholds)).
+
+## Built on AWS
+
+```mermaid
+flowchart LR
+  subgraph phone["ASHA's phone: PWA on Amplify Hosting"]
+    app["App: register, watch list,<br/>visit, offline triage"]
+    cam["Camera: motion numbers only"]
+  end
+  dash["CHO dashboard"]
+  api["API Gateway<br/>HTTP API"]
+  app --> api
+  cam --> api
+  dash --> api
+  sched["EventBridge Scheduler<br/>6 PM IST"] --> watchlist
+  meteo["Open-Meteo forecast"] --> watchlist
+  api --> measure["measureFn<br/>counts breaths"]
+  api --> visits["visitsFn<br/>triage"]
+  api --> watchlist["watchlistFn<br/>ranks homes"]
+  api --> referrals["referralsFn"]
+  api --> emergency["emergencyFn"]
+  visits -->|RED or YELLOW| rflow["Step Functions<br/>ReferralFlow"]
+  emergency --> eflow["Step Functions<br/>EmergencyFlow"]
+  rflow --> send["waSendFn"]
+  eflow --> send
+  watchlist --> send
+  send --> wa["WhatsApp Cloud API"]
+  wa -->|CHO taps a button| hook["waWebhookFn"]
+  hook -->|SendTaskSuccess| rflow
+  referrals -->|reply from the dashboard| rflow
+```
+
+| Service | What it does in Kavach |
 |---|---|
-| `template.yaml`, `samconfig.toml` | AWS SAM stack: HTTP API, 7 Lambdas, 6 DynamoDB tables, schedule, audio bucket |
-| `statemachine/referral.asl.json` | ReferralFlow (Step Functions) |
-| `backend/functions/<name>/app.py` | Lambda handlers (Python 3.13, arm64) |
-| `frontend/` | ASHA app (`index.html`) and CHO dashboard (`cho/index.html`): React, Vite, Tailwind, shadcn/ui, PWA |
-| `amplify.yml` | Amplify Hosting build (app root `frontend`) |
+| AWS Amplify Hosting | Serves the ASHA app and the CHO dashboard, an installable PWA |
+| Amazon API Gateway (HTTP API) | One API for the app, the dashboard and the WhatsApp webhook |
+| AWS Lambda (7 functions, Python 3.13 on arm64) | Counting breaths, triage, referrals, the watch list, emergencies, sending WhatsApp, receiving taps |
+| AWS Step Functions | `ReferralFlow` waits for the CHO's tap with a task token, escalates on timeout and follows up. `EmergencyFlow` runs the 2-hour hospital check |
+| Amazon EventBridge Scheduler | Runs the watch list at 6 PM IST every evening |
+| Amazon DynamoDB (6 tables) | People, staff, visits, referrals, watch lists, emergencies |
+| AWS Systems Manager Parameter Store | The WhatsApp token and secrets, never in the repo |
+| Amazon S3 | The bucket for Hindi audio clips (Amazon Polly, in progress) |
+| AWS SAM | The whole stack as code in [`template.yaml`](template.yaml), deployed to ap-southeast-2 (Sydney) |
 
-## Setup
+WhatsApp goes through Meta's WhatsApp Cloud API on its free test number.
 
-Prerequisites: Node 20+, Python 3.13+, Docker, [uv](https://docs.astral.sh/uv/), AWS CLI and SAM CLI (`brew install awscli aws-sam-cli`).
+## Privacy and safety
 
-**Frontend**
+- **No video leaves the phone.** Only the motion numbers do.
+- **WhatsApp messages are minimal.** They carry only a first name, a household code, the triage and the breath count.
+- **No personal data in logs.** Request bodies and phone numbers are never logged.
+- **Secrets stay out of the repo.** They live only in Parameter Store.
+- **Demo mode never dials an emergency number.** There are no links to 108, 102 or 112, and the DEMO banner shows on every screen.
+- **No child is filmed.** The video's patients are adult team members, captioned as a recreated scene.
+
+## Status (Fri 18 Dec)
+
+- ✅ Watch list: scoring, routing, forecast and the once-per-list WhatsApp, with tests.
+- ✅ ASHA app: watch list, visit with the camera count and hand-count check, result with the CHO's reply, emergency screen.
+- ✅ CHO dashboard and block view.
+- ✅ Camera count on a real iPhone (validation set 1).
+- ⏳ Fri 23:00 checkpoint: the full loop on real phones, from the CHO's WhatsApp tap to the reply on the ASHA's phone.
+- ⏳ Sat: validation sets 2 and 3, Hindi audio, real-phone testing of every scenario.
+
+## Run it
+
+You'll need Node 20+, Python 3.13+, Docker, [uv](https://docs.astral.sh/uv/), the AWS CLI and the SAM CLI (`brew install awscli aws-sam-cli`).
+
+**Frontend:**
 
 ```sh
 cd frontend
@@ -31,25 +124,76 @@ cp .env.example .env.local
 npm run dev
 ```
 
-Open `https://localhost:5173` for the ASHA app and `https://localhost:5173/cho/` for the dashboard. To use the camera on a phone, join the same Wi-Fi, open `https://<laptop-ip>:5173` and accept the certificate warning. Phone cameras only work over HTTPS.
+Open `https://localhost:5173` for the ASHA app and `https://localhost:5173/cho/` for the dashboard. To use the camera on a phone, join the same Wi-Fi, open `https://<laptop-ip>:5173` and accept the certificate warning: phone cameras need HTTPS.
 
-**Backend**
+**Backend:**
 
 ```sh
 uvx cfn-lint template.yaml
 sam build
-sam deploy    # stack kavach-dev, ap-southeast-2 (Sydney), DemoMode=true; deployed by Member B only (see SPLIT)
+sam deploy    # stack kavach-dev in ap-southeast-2, DemoMode=true; deployed by Member B only
 ```
 
-The WhatsApp secrets go in Parameter Store, never in the repo: `/kavach/wa/token`, `/kavach/wa/phone_number_id`, `/kavach/wa/app_secret`, `/kavach/wa/verify_token`.
+The WhatsApp secrets go in Parameter Store: `/kavach/wa/token`, `/kavach/wa/phone_number_id`, `/kavach/wa/app_secret` and `/kavach/wa/verify_token`.
 
-## Before merging to main
+**Tests:**
 
 ```sh
-cd frontend && npm run build && npm run lint
-uvx cfn-lint template.yaml
+cd backend && uv run --with pytest --with boto3 pytest -q tests   # API, triage, flows, WhatsApp
+cd validation && uv run pytest -q                                 # counter, extractor, phone parity (Node 23.6+)
+cd frontend && npm run build && npm run lint                      # before merging to main
 ```
+
+## Repository
+
+| Path | What |
+|---|---|
+| `template.yaml`, `samconfig.toml` | The AWS SAM stack |
+| `backend/functions/<name>/app.py` | The Lambda handlers. `backend/tests/` holds the tests and `backend/seed/` the demo data |
+| `statemachine/` | `referral.asl.json` and `emergency.asl.json` (Step Functions) |
+| `frontend/` | The ASHA app and the CHO dashboard (`cho/`): React, Vite, Tailwind, shadcn/ui, PWA. The camera count is in `src/asha/capture/` |
+| `validation/` | The breath-count study: protocol, metronome, extractor, counter runs, session log |
+| `docs/` | The plan, the contract and the run sheets (below) |
+| `amplify.yml` | The Amplify Hosting build |
+
+**Docs:**
+- [Plan v2](docs/kavach-plan-v2.pdf): the source of truth, with its sources in §16.
+- [SPEC](docs/SPEC.md): the API, tables, triage rules and demo mode.
+- [SPLIT](docs/SPLIT.md): who builds what.
+- [PLAN-CHANGES](docs/PLAN-CHANGES.md): every departure from the plan, and why.
+- [E2E](docs/E2E.md): the end-to-end run sheet.
+- [TEMPLATES](docs/TEMPLATES.md): the WhatsApp message templates.
+
+## Team
+
+Two students, one member per half: Member A ([hanyucrocks](https://github.com/hanyucrocks)) on signals, the watch list and content; Member B ([BHUMI255](https://github.com/BHUMI255)) on the cloud, the app and WhatsApp.
 
 ## AI tools used
 
-- Claude Code (Anthropic): extracted the spec from the plan, generated the repo skeleton.
+- **Claude Code (Anthropic)**, used by both members to write and review code, tests and docs. It was also used to draft the contract from the plan and to generate the repo skeleton.
+- **ui-ux-pro-max** design skill (third-party, MIT), used for the watch-list screen's accessibility pass.
+
+## Credits
+
+- **Weather:** forecast data by [Open-Meteo.com](https://open-meteo.com/), under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+- **Messaging:** WhatsApp Cloud API by Meta.
+- **Medical rules:**
+  - WHO fast-breathing cut-offs, as used in F-IMNCI 2023;
+  - NICE CG191 (CRB-65);
+  - SAANS 2025 ([NCDC][saans]);
+  - the Delhi DGHS and [NCDC][coldwave] cold-wave advisories.
+- **Open-source libraries:**
+  - React, Vite, Tailwind CSS, shadcn/ui, Radix UI, tw-animate-css and vite-plugin-pwa (MIT);
+  - lucide (ISC);
+  - wouter (Unlicense);
+  - class-variance-authority (Apache-2.0);
+  - Inter and Noto Sans Devanagari (SIL OFL 1.1);
+  - NumPy and SciPy (BSD-3-Clause);
+  - boto3 (Apache-2.0).
+- **Tools behind the validation study:** OpenCV (Apache-2.0) and Matplotlib (Matplotlib License, PSF-based).
+
+[saans]: https://ncdc.mohfw.gov.in/uploads/pdf/SAANS%202025%20Guidance%20Note.pdf
+[ashas]: https://www.newkerala.com/news/a/over-1040-lakh-ashas-1058-lakh-anganwadi-workers-427.htm
+[coldwave]: https://ncdc.mohfw.gov.in/wp-content/uploads/2024/04/88873217491672207210.pdf
+[hw]: https://core.ac.uk/download/519715371.pdf
+[devices]: https://pmc.ncbi.nlm.nih.gov/articles/PMC6677646
