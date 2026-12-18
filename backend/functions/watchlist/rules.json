@@ -1,0 +1,64 @@
+{
+  "version": "watchlist-v1",
+  "note": "Plan v2 section 7 and PLAN-CHANGES row 20. The points are the team's choice, labelled as such, not clinical weights. Each block says where it comes from.",
+
+  "coldNight": {
+    "maxMinC": 10,
+    "source": "IMD cold-wave reference for the plains (minimum 10 C or lower), as summarised in plan v2 [11]"
+  },
+  "multipliers": {
+    "steps": [
+      { "maxMinC": 4, "x": 1.6 },
+      { "maxMinC": 7, "x": 1.3 },
+      { "maxMinC": 10, "x": 1.0 }
+    ],
+    "source": "team's choice (plan v2 section 7)"
+  },
+
+  "vulnerability": {
+    "age": {
+      "points": { "lt2m": 5, "2to12m": 4, "1to5y": 2, "60to74y": 2, "75plus": 4 },
+      "labels": { "lt2m": "Under 2 months", "2to12m": "Age 2-12 months", "1to5y": "Age 1-5", "60to74y": "Age 60-74", "75plus": "Age 75+" }
+    },
+    "aloneOrNoCaregiver": 3,
+    "chronicBreathing": { "points": 3, "conditions": ["copd", "asthma"] },
+    "heartDisease": { "points": 2, "conditions": ["heart_disease"] },
+    "unsafeHeating": { "points": 2, "source": "DGHS cold-wave advice: no closed-room heating (plan v2 section 7)" },
+    "kutchaOrTemporary": { "points": 2, "shelter": ["kutcha", "temporary"] },
+    "noWarmBedding": 2,
+    "outdoorExposure": 2,
+    "source": "team's choice (plan v2 section 7 scoring table)"
+  },
+
+  "healthNow": {
+    "lookbackDays": 7,
+    "triages": ["EMERGENCY", "RED", "YELLOW"],
+    "openReferralStatuses": ["PENDING_CHO", "ADVISED", "ESCALATED_SLA", "FOLLOW_UP_DUE"],
+    "source": "plan v2 section 7: fast breathing or a danger sign in the last 7 days, an open referral or follow-up due, or a last triage of RED or YELLOW puts a person in tier 1"
+  },
+
+  "uncertainty": {
+    "points": 1,
+    "notSeenDays": 7,
+    "homeRiskFields": ["shelter", "warmBedding", "heating", "outdoorExposure", "caregiver"],
+    "source": "plan v2 section 7: adds a check reason and a few points, never lowers priority (team's choice: 1 point each)"
+  },
+
+  "route": {
+    "budgetMin": 180,
+    "visitMin": 15,
+    "walkKmh": 4,
+    "source": "plan v2 section 7: Staff.availableMin, 180 by default, 15 minutes per visit; straight-line walking at 4 km/h is the team's assumption and the app labels it (row 26)"
+  },
+
+  "escalation": {
+    "tier1Attempts": 2,
+    "unverifiedByHourIst": 12,
+    "source": "plan v2 section 7 (row 22): tier 1 after 2 attempts, or still UNVERIFIED at noon the next day, shows on the block view as unreached, high risk"
+  },
+
+  "whatsapp": {
+    "maxHomes": 10,
+    "source": "team's choice: the kavach_watchlist {{2}} line names at most 10 homes; the app has the full list"
+  }
+}
