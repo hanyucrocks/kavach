@@ -1,0 +1,33 @@
+{
+  "Comment": "Kavach EmergencyFlow (plan v2 §9, E7). One execution per emergency, named after it. Input: {referralId, checkAfterS}. emergencyFn sets checkAfterS from DEMO_MODE: 120 s in demo, 7200 s (2 h) in real use. If the ASHA hasn't answered 'Reached hospital?' by then, waSendFn reminds the CHO and block officer.",
+  "StartAt": "WaitForHospitalCheck",
+  "States": {
+    "WaitForHospitalCheck": {
+      "Type": "Wait",
+      "SecondsPath": "$.checkAfterS",
+      "Next": "HospitalCheck"
+    },
+    "HospitalCheck": {
+      "Comment": "Skipped if the emergency is already COMPLETED or NOT_COMPLETED.",
+      "Type": "Task",
+      "Resource": "arn:aws:states:::lambda:invoke",
+      "Parameters": {
+        "FunctionName": "${WaSendFnArn}",
+        "Payload": {
+          "action": "hospital_check",
+          "referralId.$": "$.referralId"
+        }
+      },
+      "ResultPath": null,
+      "Retry": [
+        {
+          "ErrorEquals": ["Lambda.ServiceException", "Lambda.AWSLambdaException", "Lambda.SdkClientException", "Lambda.TooManyRequestsException"],
+          "IntervalSeconds": 2,
+          "MaxAttempts": 3,
+          "BackoffRate": 2
+        }
+      ],
+      "End": true
+    }
+  }
+}

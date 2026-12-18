@@ -8,6 +8,8 @@ export const DEMO = import.meta.env.VITE_DEMO_MODE !== "false"
 export interface DemoWatchItem {
   personId: string
   kind: "child" | "elder"
+  /** As in the seed data and triage_rules.json: lt2m, 2to12m, 1to5y, 60to74y, 75plus. */
+  ageGroup: string
   name: string
   age: string
   reasons: string[]
@@ -21,9 +23,9 @@ export const demoWatchList = {
   multiplier: 1.3,
   homesTotal: 6,
   items: [
-    { personId: "P-001", kind: "child", name: "Baby of Sunita", age: "6 weeks", reasons: ["Fast breathing Mon"], baseScore: 10, walkMin: 3 },
-    { personId: "P-002", kind: "elder", name: "Ramdeen", age: "82", reasons: ["Lives alone", "COPD"], baseScore: 10, walkMin: 4 },
-    { personId: "P-003", kind: "elder", name: "Kamla Devi", age: "77", reasons: ["Heart disease", "Unseen 9 d"], baseScore: 7, walkMin: 5 },
+    { personId: "P-001", kind: "child", ageGroup: "lt2m", name: "Baby of Sunita", age: "6 weeks", reasons: ["Fast breathing Mon"], baseScore: 10, walkMin: 3 },
+    { personId: "P-002", kind: "elder", ageGroup: "75plus", name: "Ramdeen", age: "82", reasons: ["Lives alone", "COPD"], baseScore: 10, walkMin: 4 },
+    { personId: "P-003", kind: "elder", ageGroup: "75plus", name: "Kamla Devi", age: "77", reasons: ["Heart disease", "Unseen 9 d"], baseScore: 7, walkMin: 5 },
   ] satisfies DemoWatchItem[],
 }
 

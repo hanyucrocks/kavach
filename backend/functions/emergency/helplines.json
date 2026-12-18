@@ -1,0 +1,11 @@
+{
+  "_about": "Emergency numbers by state, read by emergencyFn and bundled into the ASHA app so the dial buttons work offline. Plan v2 §9. In demo mode the app never dials these: it dials VITE_DEMO_DIAL (a team phone) or nothing.",
+  "lines": [
+    { "line": "108", "hi": "एम्बुलेंस", "en": "Ambulance", "source": "NHM: universal ambulance, critical care and trauma (plan [24], [25])" },
+    { "line": "102", "hi": "मरीज़ परिवहन", "en": "Patient transport", "source": "NHM: patient transport, mainly pregnant women and sick children (plan [24], [25])" },
+    { "line": "112", "hi": "आपात सेवा", "en": "Emergency services", "source": "ERSS integrated emergency number (plan [26])" }
+  ],
+  "stateOverrides": {
+    "Rajasthan": { "102": "104" }
+  }
+}

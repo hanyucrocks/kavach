@@ -1,16 +1,19 @@
-import { Siren } from "lucide-react"
+import { CloudUpload, Siren } from "lucide-react"
+import { useEffect } from "react"
 import { Link, Redirect, Route, Router, Switch, useLocation } from "wouter"
 import { useHashLocation } from "wouter/use-hash-location"
 
 import { DemoBanner } from "@/components/DemoBanner"
 import { KavachMark } from "@/components/KavachMark"
-import { Emergency } from "./screens/Emergency"
+import { startOutbox, usePendingCount } from "@/lib/outbox"
+import { Emergency, EmergencyFromVisit, EmergencyStart } from "./screens/Emergency"
 import { Measure } from "./screens/Measure"
 import { Result } from "./screens/Result"
 import { WatchList } from "./screens/WatchList"
 
 // Hash routing: works offline as a PWA and on Amplify without rewrite rules.
 export function App() {
+  useEffect(startOutbox, [])
   return (
     <Router hook={useHashLocation}>
       <Shell />
@@ -30,8 +33,10 @@ function Shell() {
         <Switch>
           <Route path="/" component={WatchList} />
           <Route path="/measure/:personId" component={Measure} />
-          <Route path="/result/:personId" component={Result} />
-          <Route path="/emergency" component={Emergency} />
+          <Route path="/result/:visitId" component={Result} />
+          <Route path="/emergency" component={EmergencyStart} />
+          <Route path="/emergency/visit/:visitId" component={EmergencyFromVisit} />
+          <Route path="/emergency/e/:id" component={Emergency} />
           <Route>
             <Redirect to="/" />
           </Route>
@@ -43,6 +48,7 @@ function Shell() {
 }
 
 function Header() {
+  const pending = usePendingCount()
   return (
     <header className="frost-header px-5 pt-5 pb-6 text-primary-foreground">
       <Link href="/" className="flex items-center gap-3">
@@ -55,6 +61,12 @@ function Header() {
           <p className="text-xs text-frost/70">ASHA · Rampur village (demo)</p>
         </div>
       </Link>
+      {pending > 0 && (
+        <p role="status" className="mt-3 flex items-center gap-2 rounded-full bg-white/10 px-3 py-1 text-xs text-frost">
+          <CloudUpload className="size-4" aria-hidden="true" />
+          <span className="hindi">{pending} जाँच भेजनी बाकी</span> · {pending} waiting to send
+        </p>
+      )}
     </header>
   )
 }
