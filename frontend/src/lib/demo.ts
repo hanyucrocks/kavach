@@ -5,29 +5,13 @@ import type { Triage } from "./api-types"
 /** Demo mode is on unless VITE_DEMO_MODE=false (mirrors the backend's DemoMode). */
 export const DEMO = import.meta.env.VITE_DEMO_MODE !== "false"
 
-export interface DemoWatchItem {
-  personId: string
-  kind: "child" | "elder"
-  /** As in the seed data and triage_rules.json: lt2m, 2to12m, 1to5y, 60to74y, 75plus. */
-  ageGroup: string
-  name: string
-  age: string
-  reasons: string[]
-  baseScore: number
-  walkMin: number
-}
-
-// The example from plan section 7.
-export const demoWatchList = {
-  forecastMinC: 5,
-  multiplier: 1.3,
-  homesTotal: 6,
-  items: [
-    { personId: "P-001", kind: "child", ageGroup: "lt2m", name: "Baby of Sunita", age: "6 weeks", reasons: ["Fast breathing Mon"], baseScore: 10, walkMin: 3 },
-    { personId: "P-002", kind: "elder", ageGroup: "75plus", name: "Ramdeen", age: "82", reasons: ["Lives alone", "COPD"], baseScore: 10, walkMin: 4 },
-    { personId: "P-003", kind: "elder", ageGroup: "75plus", name: "Kamla Devi", age: "77", reasons: ["Heart disease", "Unseen 9 d"], baseScore: 7, walkMin: 5 },
-  ] satisfies DemoWatchItem[],
-}
+/** The seeded people the sample watch list and the screens fall back to before the register loads. */
+export const demoPeople = [
+  { personId: "P-001", householdId: "H-07", firstName: "Baby of Sunita", ageGroup: "lt2m" },
+  { personId: "P-002", householdId: "H-12", firstName: "Ramdeen", ageGroup: "75plus" },
+  { personId: "P-003", householdId: "H-15", firstName: "Kamla Devi", ageGroup: "75plus" },
+  { personId: "P-004", householdId: "H-03", firstName: "Guddu", ageGroup: "1to5y" },
+]
 
 export interface DemoQueueRow {
   referralId: string
@@ -46,7 +30,3 @@ export const demoQueue: DemoQueueRow[] = [
   { referralId: "R-043", firstName: "Ramdeen", household: "H-12", ageGroup: "75+", breathsPerMin: 26, triage: "RED", waitingMin: 6, asha: "Meena" },
   { referralId: "R-039", firstName: "Guddu", household: "H-03", ageGroup: "1–5 years", breathsPerMin: 44, triage: "YELLOW", waitingMin: 41, asha: "Meena" },
 ]
-
-export function demoPerson(personId: string): DemoWatchItem {
-  return demoWatchList.items.find((p) => p.personId === personId) ?? demoWatchList.items[0]
-}

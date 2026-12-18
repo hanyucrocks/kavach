@@ -7,7 +7,7 @@ import { Link, useParams } from "wouter"
 import { TriageBadge } from "@/components/TriageBadge"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
-import { demoPerson } from "@/lib/demo"
+import { usePerson } from "@/lib/people"
 import { retry, useVisit, type OutboxEntry } from "@/lib/outbox"
 import { ADVICE, isAnswered, useReferral } from "@/lib/referrals"
 import { rules } from "@/lib/rules"
@@ -36,7 +36,7 @@ export function Result() {
 }
 
 function Seen({ entry }: { entry: OutboxEntry }) {
-  const person = demoPerson(entry.personId)
+  const person = usePerson(entry.personId)
   const server = entry.result
   const triage = (server?.triage ?? entry.local.triage ?? "GREEN") as TriageLevel
   const reasons = server?.reasons ?? entry.local.reasons
@@ -68,7 +68,7 @@ function Seen({ entry }: { entry: OutboxEntry }) {
           <div className="p-4">
             <p className="text-xs text-muted-foreground">Patient</p>
             <p className="truncate text-base font-semibold">{person.name}</p>
-            <p className="text-xs text-muted-foreground">{person.age} · demo</p>
+            <p className="text-xs text-muted-foreground">{[person.age, person.householdId && `House ${person.householdId}`].filter(Boolean).join(" · ")}</p>
           </div>
         </div>
         {reasons.length > 0 && (
@@ -252,7 +252,7 @@ function SyncStatus({ entry }: { entry: OutboxEntry }) {
 }
 
 function Unreachable({ entry }: { entry: OutboxEntry }) {
-  const person = demoPerson(entry.personId)
+  const person = usePerson(entry.personId)
   return (
     <div className="space-y-4 px-4 pt-6">
       <Card className="gap-1 rounded-2xl px-4">
