@@ -264,7 +264,7 @@ def test_generate_simulated_then_get_in_the_screens_shape(world):
     _, sends = world
     out = app.handler({"action": "generate", "village": "V", "simulateMinC": 5}, None)
     assert out == {"ok": True, "villageDate": "V#2026-12-18", "coldNight": True, "forecastAvailable": True,
-                   "items": 4, "tier1": 1, "uncovered": 0, "sent": True}
+                   "items": 4, "tier1": 1, "uncovered": 0, "sent": True, "send": "sent"}
 
     status, body = get()
     assert status == 200 and body["ok"] is True
@@ -365,15 +365,60 @@ def test_open_meteo_failure_means_forecast_unavailable(monkeypatch):
 def test_a_failed_send_keeps_the_list(world, monkeypatch):
     monkeypatch.setattr(app, "_lambda", FakeLambda({os.environ["WA_SEND_FN"]: lambda e, c: {"ok": False, "reason": "unknown_action"}}))
     out = app.handler({"action": "generate", "village": "V", "simulateMinC": 5}, None)
-    assert out["sent"] is False and out["items"] == 4
-    assert "waSentAt" not in get()[1]["watchlist"]
+    assert out["sent"] is False and out["send"] == "failed:unknown_action" and out["items"] == 4
+    assert "waSentAt" not in get()[1]["watchlist"]  # the claim is released
 
 
 def test_no_forecast_list_is_kept_in_the_app_not_sent(world, monkeypatch):
     _, sends = world
     monkeypatch.setattr(app, "fetch_forecast", lambda at, day, place: {"minC": None, "source": None, "place": place})
     out = app.handler({"action": "generate", "village": "V"}, None)
-    assert out["forecastAvailable"] is False and out["items"] == 1 and out["sent"] is False and sends == []
+    assert out["forecastAvailable"] is False and out["items"] == 1 and out["send"] == "no_forecast" and sends == []
+
+
+def test_a_second_run_sends_no_second_message(world):
+    _, sends = world  # E2E step 3
+    app.handler({"action": "generate", "village": "V", "simulateMinC": 5}, None)
+    again = app.handler({"action": "generate", "village": "V", "simulateMinC": 5}, None)
+    assert again["sent"] is False and again["send"] == "already_sent" and len(sends) == 1
+    assert get()[1]["watchlist"]["waSentAt"]
+
+
+def test_resend_is_a_demo_switch(world):
+    _, sends = world
+    app.handler({"action": "generate", "village": "V", "simulateMinC": 5}, None)
+    out = app.handler({"action": "generate", "village": "V", "simulateMinC": 5, "resend": True}, None)
+    assert out["send"] == "sent" and len(sends) == 2
+
+
+def test_a_failed_send_is_tried_again_on_the_next_run(world, monkeypatch):
+    replies = iter([{"ok": False, "reason": "no_phone"}, {"ok": True}])
+    calls = []
+
+    def wa_send(event, context):
+        calls.append(event)
+        return next(replies)
+
+    monkeypatch.setattr(app, "_lambda", FakeLambda({os.environ["WA_SEND_FN"]: wa_send}))
+    first = app.handler({"action": "generate", "village": "V", "simulateMinC": 5}, None)
+    second = app.handler({"action": "generate", "village": "V", "simulateMinC": 5}, None)
+    assert first["send"] == "failed:no_phone" and second["send"] == "sent" and len(calls) == 2
+
+
+def test_forecast_unavailable_switch_for_scenario_f(world):
+    _, sends = world
+    out = app.handler({"action": "generate", "village": "V", "forecastUnavailable": True}, None)
+    assert out["forecastAvailable"] is False and out["items"] == 1 and out["send"] == "no_forecast"
+    w = get()[1]["watchlist"]
+    assert w["forecast"]["source"] is None and w["forecastMinC"] is None and w["items"][0]["tier"] == 1
+    assert sends == []
+
+
+def test_demo_switches_do_nothing_outside_demo_mode(world, monkeypatch):
+    monkeypatch.setattr(app, "DEMO_MODE", False)
+    monkeypatch.setattr(app, "fetch_forecast", lambda at, day, place: {"minC": 6.0, "source": "Open-Meteo", "place": place})
+    out = app.handler({"action": "generate", "village": "V", "forecastUnavailable": True, "send": False}, None)
+    assert out["forecastAvailable"] is True and out["items"] == 4
 
 
 def test_nightly_makes_a_list_for_every_village(world, monkeypatch):

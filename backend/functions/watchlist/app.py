@@ -11,8 +11,10 @@ Events:
                                    then kavach_watchlist to the village's ASHA through waSendFn.
   {"action": "generate", "village": "DEMO-RAMPUR", ...}
                                    One village, invoked directly. Demo mode only: "simulateMinC": 5
-                                   (labelled "Simulated forecast") and "availableMin": 30 (E2E
-                                   scenario E). "send": false makes the list without WhatsApp.
+                                   (labelled "Simulated forecast"), "availableMin": 30 (E2E scenario
+                                   E), "forecastUnavailable": true (scenario F) and "resend": true.
+                                   "send": false makes the list without WhatsApp. Each list's
+                                   message goes once: a re-run doesn't send it again (E2E step 3).
 
 Privacy: never log names, phone numbers or bodies. Logs carry route, village, counts and flags.
 """
@@ -145,6 +147,11 @@ def fetch_forecast(at: tuple[float, float] | None, for_day: date, place: str) ->
         return {**label, "source": None}
 
 
+def unavailable_forecast(for_day: date, place: str) -> dict:
+    return {"source": None, "fetchedAt": _now().isoformat(timespec="seconds"), "place": place,
+            "simulated": False, "forDate": for_day.isoformat(), "minC": None}
+
+
 def simulated_forecast(min_c: float, for_day: date, place: str) -> dict:
     return {"source": "Simulated forecast", "fetchedAt": _now().isoformat(timespec="seconds"), "place": place,
             "simulated": True, "forDate": for_day.isoformat(), "minC": float(min_c)}
@@ -167,7 +174,8 @@ def _referrals(village: str) -> list[dict]:
         return []
 
 
-def generate(village: str, *, simulate_min_c=None, available_min=None, send: bool = True, now: datetime | None = None) -> dict:
+def generate(village: str, *, simulate_min_c=None, available_min=None, forecast_unavailable: bool = False,
+             send: bool = True, resend: bool = False, now: datetime | None = None) -> dict:
     now = now or _now()
     people = _scan("PEOPLE_TABLE", FilterExpression=Attr("village").eq(village))
     if not people:
@@ -183,11 +191,14 @@ def generate(village: str, *, simulate_min_c=None, available_min=None, send: boo
     start = wl.centre(people)
     place = f"{people[0].get('villageName') or village} centre"
     tomorrow = today + timedelta(days=1)
-    if simulate_min_c is not None and DEMO_MODE:
+    if (forecast_unavailable or simulate_min_c is not None or resend) and not DEMO_MODE:
+        _log(action="generate", warning="demo_switches_ignored")
+        forecast_unavailable, simulate_min_c, resend = False, None, False
+    if forecast_unavailable:  # E2E scenario F: as if Open-Meteo were down
+        forecast = unavailable_forecast(tomorrow, place)
+    elif simulate_min_c is not None:
         forecast = simulated_forecast(simulate_min_c, tomorrow, place)
     else:
-        if simulate_min_c is not None:
-            _log(action="generate", warning="simulation_ignored_outside_demo")
         forecast = fetch_forecast(start, tomorrow, place)
 
     budget = asha.get("availableMin", wl.RULES["route"]["budgetMin"])
@@ -196,45 +207,62 @@ def generate(village: str, *, simulate_min_c=None, available_min=None, send: boo
     lst = wl.build(village, people, visits, referrals, forecast, budget, now,
                    previous=previous, since=(existing or {}).get("since"))
     lst["ashaId"] = asha.get("staffId")
-    if existing and existing.get("waSentAt"):
-        lst["waSentAt"] = existing["waSentAt"]
+    if existing and existing.get("waSentAt") and not resend:
+        lst["waSentAt"] = existing["waSentAt"]  # E2E step 3: a re-run sends no second message
     _table("WATCHLISTS_TABLE").put_item(Item=_to_ddb(lst))
 
-    sent = False
-    if send:
-        sent = _send(lst, people, asha)
-        if sent:
-            lst["waSentAt"] = _now().isoformat(timespec="seconds")
-            _table("WATCHLISTS_TABLE").update_item(
-                Key={"villageDate": lst["villageDate"]}, UpdateExpression="SET waSentAt = :t",
-                ExpressionAttributeValues={":t": lst["waSentAt"]})
+    sent, outcome = (_send(lst, people, asha) if send else (False, "not_asked"))
     tier1 = sum(1 for i in lst["items"] if i["tier"] == 1)
     _log(action="generate", village=village, cold=lst["coldNight"], forecast=lst["forecastAvailable"],
          simulated=bool(forecast.get("simulated")), items=len(lst["items"]), tier1=tier1,
-         uncovered=len(lst["uncovered"]), overrun=lst["route"]["tier1Overrun"], sent=sent)
+         uncovered=len(lst["uncovered"]), overrun=lst["route"]["tier1Overrun"], send=outcome)
     return {"ok": True, "villageDate": lst["villageDate"], "coldNight": lst["coldNight"],
             "forecastAvailable": lst["forecastAvailable"], "items": len(lst["items"]), "tier1": tier1,
-            "uncovered": len(lst["uncovered"]), "sent": sent}
+            "uncovered": len(lst["uncovered"]), "sent": sent, "send": outcome}
 
 
-def _send(lst: dict, people: list[dict], asha: dict) -> bool:
-    """kavach_watchlist to the ASHA: first names and household codes only. Only on a cold night with
-    a forecast, because the message states the temperature; a tier-1-only list waits in the app."""
-    if not (lst["items"] and lst["coldNight"] and asha.get("staffId")):
-        return False
+def _send(lst: dict, people: list[dict], asha: dict) -> tuple[bool, str]:
+    """kavach_watchlist to the ASHA, once per list: first names and household codes only. Only on a
+    cold night with a forecast, because the message states the temperature; a tier-1-only list waits
+    in the app. Returns (sent, outcome)."""
+    if not lst["items"]:
+        return False, "no_homes"
+    if not lst["coldNight"]:
+        return False, "no_forecast" if not lst["forecastAvailable"] else "warm_night"
+    if not asha.get("staffId"):
+        return False, "no_asha"
+    if lst.get("waSentAt"):
+        return False, "already_sent"
+    key, at = lst["villageDate"], _now().isoformat(timespec="seconds")
+    table = _table("WATCHLISTS_TABLE")
+    try:  # claim first, so two runs at once still send one message
+        table.update_item(Key={"villageDate": key}, UpdateExpression="SET waSentAt = :t",
+                          ConditionExpression="attribute_not_exists(waSentAt)", ExpressionAttributeValues={":t": at})
+    except ClientError as e:
+        if e.response["Error"]["Code"] != "ConditionalCheckFailedException":
+            raise
+        return False, "already_sent"
+
     names = {p["personId"]: p.get("firstName") for p in people}
     params = [f"{round(lst['forecastMinC'], 1):g}", wl.homes_line(lst["items"], names), APP_URL or "Kavach"]
-    payload = {"action": "watchlist", "staffId": asha["staffId"], "villageDate": lst["villageDate"],
+    payload = {"action": "watchlist", "staffId": asha["staffId"], "villageDate": key,
                "template": "kavach_watchlist", "params": params}
     try:
         res = _lambda.invoke(FunctionName=os.environ["WA_SEND_FN"], Payload=json.dumps(payload).encode())
         out = json.loads(res["Payload"].read() or b"{}")
+        ok, why = bool(out.get("ok")), str(out.get("reason", "error"))
     except Exception as e:  # noqa: BLE001 - the list is saved; the app shows it either way
-        _log(action="send", ok=False, reason=type(e).__name__)
-        return False
-    if not out.get("ok"):
-        _log(action="send", ok=False, reason=out.get("reason", "error"))
-    return bool(out.get("ok"))
+        ok, why = False, type(e).__name__
+    if ok:
+        lst["waSentAt"] = at
+        return True, "sent"
+    try:  # free the claim, so the next run tries again
+        table.update_item(Key={"villageDate": key}, UpdateExpression="REMOVE waSentAt",
+                          ConditionExpression="waSentAt = :t", ExpressionAttributeValues={":t": at})
+    except ClientError as e:
+        if e.response["Error"]["Code"] != "ConditionalCheckFailedException":
+            raise
+    return False, f"failed:{why}"
 
 
 def nightly() -> dict:
@@ -300,7 +328,8 @@ def handler(event, context):
                 raise BadRequest("village is required")
             return generate(event["village"], simulate_min_c=_num(event.get("simulateMinC"), "simulateMinC"),
                             available_min=_num(event.get("availableMin"), "availableMin"),
-                            send=event.get("send", True) is not False)
+                            forecast_unavailable=event.get("forecastUnavailable") is True,
+                            send=event.get("send", True) is not False, resend=event.get("resend") is True)
         _log(action=action, error="unknown_action")
         return {"ok": False, "reason": "unknown_action"}
     except BadRequest as e:
