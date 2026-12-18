@@ -1,12 +1,20 @@
-import { BellRing, CheckCircle2, Clock, CloudOff, Hospital, Phone, X } from "lucide-react"
+import { BellOff, BellRing, CheckCircle2, Clock, CloudOff, Hospital, Phone, RefreshCw, X } from "lucide-react"
 import { useEffect, useState } from "react"
 import { Link, Redirect, useParams } from "wouter"
 
 import { DEMO_DIAL } from "@/lib/config"
 import { DEMO, demoPerson, demoWatchList } from "@/lib/demo"
 import {
-  answerHospital, CHECK_AFTER_MS, NOT_REACHED_REASONS, openEmergency, recordCall, setPerson, useEmergency,
+  alertState,
+  answerHospital,
+  CHECK_AFTER_MS,
   type Emergency as EmergencyState,
+  NOT_REACHED_REASONS,
+  openEmergency,
+  recordCall,
+  resendAlert,
+  setPerson,
+  useEmergency,
 } from "@/lib/emergency"
 import { dialHref, helplinesFor } from "@/lib/helplines"
 import { useJobs, useVisit } from "@/lib/outbox"
@@ -167,21 +175,46 @@ function PersonLine({ em }: { em: EmergencyState }) {
   )
 }
 
-/** Whether the CHO and block officer have been told. */
+/** Whether the CHO and block officer have been told, and never "alerted" when they weren't. */
 function AlertStatus({ em }: { em: EmergencyState }) {
   const jobs = useJobs()
-  const job = em.startJob ? jobs[em.startJob] : undefined
-  let text = "CHO + block officer are alerted when you call"
-  let Icon = BellRing
-  if (em.calls.length && !em.personId) text = "Choose the patient to alert the CHO"
-  else if (job?.state === "sent") {
-    Icon = CheckCircle2
-    text = job.result?.reused ? "Already reported: CHO and officer know" : "CHO + block officer alerted"
-  } else if (job?.state === "rejected") text = `Alert refused (${job.error}); tell the CHO by phone`
-  else if (job) {
-    Icon = CloudOff
-    text = "Alert saved; sends when online"
+  const { state, retrying, error } = alertState(em, jobs)
+
+  if (state === "not_delivered" || state === "refused") {
+    return (
+      <div className="col-span-2 space-y-2 rounded-xl bg-white p-3 text-base text-triage-emergency" role="alert">
+        <p className="flex items-start gap-2 font-semibold">
+          <BellOff className="mt-0.5 size-5 shrink-0" aria-hidden="true" />
+          <span>
+            <span className="hindi block">अलर्ट नहीं पहुँचा: CHO को अभी फ़ोन करें</span>
+            <span className="block text-sm font-normal">
+              Alert not delivered: call the CHO now{state === "refused" && error ? ` (${error})` : ""}
+            </span>
+          </span>
+        </p>
+        {state === "not_delivered" && (
+          <button
+            type="button"
+            disabled={retrying}
+            onClick={() => resendAlert(em.id, jobs)}
+            className="flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-triage-emergency text-sm font-semibold text-white disabled:opacity-60"
+          >
+            <RefreshCw className={cn("size-4", retrying && "animate-spin")} aria-hidden="true" />
+            <span className="hindi">फिर से भेजें</span> · {retrying ? "Sending…" : "Send the alert again"}
+          </button>
+        )}
+      </div>
+    )
   }
+
+  const shown: Record<string, { text: string; Icon: typeof BellRing }> = {
+    no_call: { text: "CHO + block officer are alerted when you call", Icon: BellRing },
+    no_patient: { text: "Choose the patient to alert the CHO", Icon: BellRing },
+    waiting: { text: "Alert saved; sends when online", Icon: CloudOff },
+    sent: { text: "CHO + block officer alerted", Icon: CheckCircle2 },
+    already_reported: { text: "Already reported: CHO and officer know", Icon: CheckCircle2 },
+  }
+  const { text, Icon } = shown[state]
   return (
     <div className="flex items-center gap-2 rounded-xl bg-white/10 p-3">
       <Icon className="size-5 shrink-0" aria-hidden="true" />

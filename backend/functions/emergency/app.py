@@ -19,7 +19,7 @@ import base64
 import json
 import os
 import re
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from pathlib import Path
 
@@ -161,27 +161,56 @@ def _append_call(emergency_id: str, line: str, at: str) -> None:
     )
 
 
-def _alert_once(emergency_id: str) -> bool:
-    """kavach_emergency to the CHO and block officer, at most once per emergency."""
+# A claim older than this is from a request that died mid-send: the next request may take it over.
+STALE_CLAIM_S = 60
+
+
+def _alert(emergency_id: str) -> bool:
+    """kavach_emergency to the CHO and block officer: sent once, and retried until it is.
+
+    Every request about this emergency (a queue retry, a reused start, a later call) calls this.
+    If the alert went out already (alertSentAt, written by waSendFn), nothing is sent again. If the
+    last try failed (no token, template not approved, nobody to send to), the claim is removed so
+    this request tries again. Returns whether the CHO or the officer has the alert.
+    """
+    table = _table("REFERRALS_TABLE")
+    key = {"referralId": emergency_id}
+    if (table.get_item(Key=key).get("Item") or {}).get("alertSentAt"):
+        return True
+    claim = _now()
+    stale = (datetime.now(timezone.utc) - timedelta(seconds=STALE_CLAIM_S)).isoformat(timespec="seconds")
     try:
-        _table("REFERRALS_TABLE").update_item(
-            Key={"referralId": emergency_id},
+        table.update_item(
+            Key=key,
             UpdateExpression="SET alertQueuedAt = :n",
-            ConditionExpression="attribute_not_exists(alertQueuedAt)",
-            ExpressionAttributeValues={":n": _now()},
+            ConditionExpression="attribute_not_exists(alertQueuedAt) OR alertQueuedAt <= :stale",
+            ExpressionAttributeValues={":n": claim, ":stale": stale},
         )
     except ClientError as e:
-        if e.response["Error"]["Code"] == "ConditionalCheckFailedException":
-            return False
-        raise
+        if e.response["Error"]["Code"] != "ConditionalCheckFailedException":
+            raise
+        # Another request is sending it right now: report what is known.
+        return bool((table.get_item(Key=key).get("Item") or {}).get("alertSentAt"))
+
+    sent, why = False, "error"
     try:
         res = _lambda.invoke(FunctionName=os.environ["WA_SEND_FN"],
                              Payload=json.dumps({"action": "emergency", "referralId": emergency_id}).encode())
         out = json.loads(res["Payload"].read() or b"{}")
-        return bool(out.get("ok"))
+        sent, why = bool(out.get("ok")), out.get("reason", "error")
     except Exception as e:  # noqa: BLE001 - the emergency is saved; the block view still shows it
-        _log(action="alert", send="failed", kind=type(e).__name__)
-        return False
+        why = type(e).__name__
+    if not sent:
+        _log(action="alert", send="failed", reason=why)
+        try:  # free the claim, so the next request about this emergency tries again
+            table.update_item(Key=key, UpdateExpression="REMOVE alertQueuedAt",
+                              ConditionExpression="alertQueuedAt = :n", ExpressionAttributeValues={":n": claim})
+        except ClientError as e:
+            if e.response["Error"]["Code"] != "ConditionalCheckFailedException":
+                raise
+        # A send can succeed for one recipient and still raise for the other.
+        sent = bool((table.get_item(Key=key).get("Item") or {}).get("alertSentAt"))
+    return sent
 
 
 def _start_check(emergency_id: str) -> None:
@@ -214,9 +243,11 @@ def post_emergency(event) -> dict:
 
     table = _table("REFERRALS_TABLE")
     stored = table.get_item(Key={"referralId": emergency_id}).get("Item")
-    if stored:  # the phone's queue retried
-        _log(route="POST /emergency", outcome="duplicate")
-        return _resp(200, _result(stored, reused=False, duplicate=True))
+    if stored:  # the phone's queue retried, or the ASHA tapped "send the alert again"
+        alert_sent = _alert(emergency_id)
+        _start_check(emergency_id)  # in case the first request died before starting it
+        _log(route="POST /emergency", outcome="duplicate", alert=alert_sent)
+        return _resp(200, {**_result(stored, reused=False, duplicate=True), "alertSent": alert_sent})
 
     person = _table("PEOPLE_TABLE").get_item(Key={"personId": data["personId"]}).get("Item")
     if not person:
@@ -225,8 +256,9 @@ def post_emergency(event) -> dict:
     existing = _open_for(data["personId"])
     if existing:  # one open emergency per person: record the call, alert nobody twice
         _append_call(existing["referralId"], line, called_at)
-        _log(route="POST /emergency", outcome="reused")
-        return _resp(200, _result(existing, reused=True))
+        alert_sent = _alert(existing["referralId"])
+        _log(route="POST /emergency", outcome="reused", alert=alert_sent)
+        return _resp(200, {**_result(existing, reused=True), "alertSent": alert_sent})
 
     item = {
         "referralId": emergency_id, "kind": "EMERGENCY", "status": OPEN,
@@ -244,7 +276,7 @@ def post_emergency(event) -> dict:
         if e.response["Error"]["Code"] != "ConditionalCheckFailedException":
             raise
 
-    alert_sent = _alert_once(emergency_id)
+    alert_sent = _alert(emergency_id)
     _start_check(emergency_id)
     staff = _table("STAFF_TABLE").get_item(Key={"staffId": data["ashaId"]}).get("Item") or {}
     _log(route="POST /emergency", outcome="opened", alert=alert_sent)
@@ -257,8 +289,9 @@ def post_called(event) -> dict:
     data = _body(event)
     em = _get(emergency_id)
     _append_call(em["referralId"], _line(data.get("line")), _utc(data.get("calledAt"), "calledAt"))
-    _log(route="POST /emergency/{id}/called", outcome="recorded")
-    return _resp(200, {"ok": True, "emergencyId": em["referralId"]})
+    alert_sent = _alert(em["referralId"])  # a failed first alert is tried again with each call
+    _log(route="POST /emergency/{id}/called", outcome="recorded", alert=alert_sent)
+    return _resp(200, {"ok": True, "emergencyId": em["referralId"], "alertSent": alert_sent})
 
 
 def post_hospital(event) -> dict:
