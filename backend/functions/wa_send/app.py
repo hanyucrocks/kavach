@@ -423,8 +423,11 @@ def emergency(event: dict) -> dict:
     ids, error = _send_each([r.get("waPhone") for r in recipients if r], template="kavach_emergency", params=params)
     for msg_id in ids:
         _note_sent(referral["referralId"], msg_id, {"alertSentAt": _now()})
-    if not ids and error:
-        raise error
+    if not ids:
+        if error:
+            raise error
+        # Nobody has a WhatsApp number: nothing was sent, so emergencyFn must not say "alerted".
+        return {"ok": False, "reason": "no_recipients"}
     return {"ok": True, "messageIds": ids}
 
 

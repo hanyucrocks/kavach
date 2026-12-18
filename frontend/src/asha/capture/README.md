@@ -1,0 +1,76 @@
+# Capture module: the camera breath count on the phone
+
+Owner: Member A. This is the phone half of the breath counter, following plan v2 section 6. measureFn is the cloud half. B wires this module into the Measure and Result screens; nothing outside this folder needs to change for it.
+
+## What it does
+
+1. **Consent.** The family agrees before the camera opens, and the time is kept as `consentAt`. Saying no leads straight to counting by hand.
+2. **Aim.** The ASHA films from the side and taps the top edge of the tummy. That sets the tummy box. The background box is picked automatically: the most textured spot clear of the tummy.
+3. **Preflight.** Before counting starts, the app checks the light and the texture. If something's wrong, it says what to fix: turn the torch on, show the tummy's edge, or keep the bed in the picture. A "start anyway" button is always there.
+4. **Count.**
+   - A 2 s "hold still" lead-in, then 60 s.
+   - A "Camera on · video not saved" indicator shows throughout.
+   - A live wave shows the breathing.
+   - A warning appears if the phone moves.
+   - The camera turns off the moment counting ends.
+5. **POST /measure.** The request is numbers only, about 1,800 of them. A refusal comes back as a plain instruction. After 2 refusals, or with no camera or no internet, the ASHA counts by hand.
+
+Frames are drawn to a small canvas, the two boxes are read back as grey levels, and the frame is dropped. Nothing records, stores or uploads video.
+
+## Using it (B)
+
+```tsx
+import { BreathCapture, TapCounter, countForTriage, withHandCount, type CaptureOutcome } from "@/asha/capture"
+
+<BreathCapture personId={person.personId} ageGroup={person.ageGroup} onDone={(o: CaptureOutcome) => save(o)} />
+```
+
+- **`onDone`** fires once, with a `CaptureOutcome`. Its fields are v2 section 11's Visit additions:
+
+  | Field | Meaning |
+  |---|---|
+  | `method` | `camera` or `tap` |
+  | `breathsPerMin` | The count |
+  | `confidence`, `estimates` | From measureFn |
+  | `consentAt` | When the family agreed to filming |
+  | `quality` | `PASS`, `REFUSED` or `NOT_USED` |
+  | `refusals` | The refusal reasons, in order |
+  | `verification` | `UNVERIFIED`, `CONFIRMED`, `DISAGREED` or `MANUAL` |
+  | `algoVersion` | Which counter produced the number |
+
+- **`measure`** is optional. It defaults to `POST {VITE_API_URL}/measure`; pass your own function to route the call through your API client.
+- **Verification (v2 section 6).** When the camera count alone would raise the triage (no danger sign ticked), show `<TapCounter onDone={(n) => setOutcome(withHandCount(outcome, n))} />`. Then triage on `countForTriage(outcome)`, which is the higher of the two counts. The case card shows both `breathsPerMin` and `manualBpm`.
+- **Copy for your own screens:** `REFUSAL_HELP` and `COPY`.
+
+## Testing on a phone (A)
+
+```sh
+cd frontend && npm run dev          # with VITE_API_URL in .env.local once /measure is deployed
+```
+
+1. Open `https://<laptop-ip>:5173/src/asha/capture/dev.html` on the phone, and accept the certificate warning.
+2. The dev page runs a full reading and shows the outcome. **Save signal** downloads the request body as `p<time>_<rate>.json`.
+3. Copy that file into `validation/signals/` and run `uv run run.py`. Phone readings then join the accuracy table, with the true rate read from the file name.
+
+The dev page is served only by the dev server. The production build doesn't include it.
+
+## Keeping it in step with the validation study
+
+`motion.ts` is a step-for-step port of `validation/extract.py`, so accuracy measured on the recorded clips carries over to phones. `validation/tests/test_capture_parity.py` runs both on the same inputs: grey levels, tracking with re-keying, resampling and trimming. It needs Node 23.6+.
+
+```sh
+cd validation && uv run pytest -q
+```
+
+The preflight thresholds in `preflight.ts` (`DARK_MEAN`, `FLAT_STD`, `SHAKE_PX`) are starting guesses for the signal, not medical thresholds. Tune them on the validation clips, like the constants in `breath.py`.
+
+## Verified so far, and not
+
+- **Verified:**
+  - parity with `extract.py` (4 tests);
+  - `npm run build` and `npm run lint`;
+  - a headless-Chrome run of the dev page with Chrome's fake camera: consent → aim → 62 s recording → real `breath.py` counter → refusal instruction → retry → second refusal → hand count → outcome. There were no console errors, and the camera was off after counting.
+- **Not verified yet:**
+  - a real phone (camera, torch, frame timing on Android and iOS);
+  - a count on a real person. That's the Fri 12:00 go/no-go.
+- **Hindi copy** in `copy.ts` is a draft. Check it in Saturday's UI copy check.

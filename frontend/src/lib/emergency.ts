@@ -8,7 +8,7 @@ import { useSyncExternalStore } from "react"
 
 import { ASHA_ID } from "./config"
 import { DEMO } from "./demo"
-import { localIso, newId, queueJob } from "./outbox"
+import { type Job, localIso, newId, queueJob } from "./outbox"
 
 const KEY = "kavach.emergencies.v1"
 /** Matches emergencyFn's CHECK_AFTER_S. */
@@ -37,6 +37,8 @@ export interface Emergency {
   location?: { lat: number; lon: number }
   /** The queued POST /emergency; later requests wait for it. */
   startJob?: string
+  /** "Send the alert again" taps: the same POST /emergency, which retries a failed alert. */
+  resendJobs?: string[]
   hospital?: { reached: boolean; reason?: string }
 }
 
@@ -138,4 +140,47 @@ export function answerHospital(id: string, reached: boolean, reason?: string) {
   if (e.startJob) {
     queueJob("/emergency/{id}/hospital", { reached, ...(reason ? { reason } : {}), actorId: ASHA_ID }, e.startJob)
   }
+}
+
+/**
+ * The ASHA tapped "send the alert again". The same POST /emergency again: the server sees the
+ * same id and tries the alert again if it hadn't gone out (A's PR #8 review).
+ */
+export function resendAlert(id: string, jobs: Record<string, Job>) {
+  const e = store[id]
+  const start = e?.startJob ? jobs[e.startJob] : undefined
+  if (!e || !start) return
+  const job = queueJob("/emergency", start.body)
+  patch(id, { resendJobs: [...(e.resendJobs ?? []), job] })
+}
+
+export type AlertState =
+  | "no_call" // nothing dialled yet
+  | "no_patient" // dialled, waiting for "Who is the patient?"
+  | "waiting" // saved on the phone, not answered yet
+  | "sent" // the CHO or the block officer has it
+  | "already_reported" // an earlier emergency for this person alerted them
+  | "not_delivered" // the server answered: the alert didn't go out
+  | "refused" // the server refused the request itself
+
+/** Where the alert stands, from the newest server answer that says (start, later calls, resends). */
+export function alertState(e: Emergency, jobs: Record<string, Job>): { state: AlertState; retrying: boolean; error?: string } {
+  if (!e.calls.length) return { state: "no_call", retrying: false }
+  if (!e.personId || !e.startJob) return { state: "no_patient", retrying: false }
+  const start = jobs[e.startJob]
+  if (!start) return { state: "waiting", retrying: false }
+  if (start.state === "rejected") return { state: "refused", retrying: false, error: start.error }
+  const mine = Object.values(jobs).filter((j) => j.id === e.startJob || j.afterJob === e.startJob || e.resendJobs?.includes(j.id))
+  const retrying = (e.resendJobs ?? []).some((jid) => jobs[jid]?.state === "queued")
+  const answered = mine
+    .filter((j) => j.state === "sent" && typeof j.result?.alertSent === "boolean")
+    .sort((a, b) => a.savedAt - b.savedAt)
+  const newest = answered.at(-1)
+  if (!newest) {
+    // An answer from before the server reported alertSent on every reply.
+    if (start.state === "sent" && start.result?.reused) return { state: "already_reported", retrying }
+    return { state: "waiting", retrying }
+  }
+  if (newest.result?.alertSent) return { state: newest.result.reused ? "already_reported" : "sent", retrying }
+  return { state: "not_delivered", retrying }
 }

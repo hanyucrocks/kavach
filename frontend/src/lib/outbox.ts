@@ -328,21 +328,20 @@ async function sendJob(j: Job): Promise<Partial<Job> | null> {
 }
 
 let flushing: Promise<void> | null = null
+let flushAgain = false
 
-/** Sends every queued visit that is due. One run at a time; safe to call as often as you like. */
+/**
+ * Sends everything queued that is due. One run at a time; safe to call as often as you like.
+ * Emergency jobs go first: v2 §9 (E4) says the alert skips the queue, so it never waits behind
+ * the day's saved visits on a weak network. Anything queued during a run gets a run of its own.
+ */
 export function flush(force = false): Promise<void> {
-  if (flushing) return flushing
+  if (flushing) {
+    flushAgain = true
+    return flushing
+  }
   flushing = (async () => {
-    const due = Object.values(cache)
-      .filter((e) => e.state === "queued" && (force || e.nextTryAt <= Date.now()))
-      .sort((a, b) => a.savedAt - b.savedAt)
-    for (const e of due) {
-      const patch = await send(e)
-      const attempts = e.attempts + 1
-      const backoff = Math.min(MAX_BACKOFF_MS, 5_000 * 2 ** Math.min(attempts, 10))
-      update(e.visitId, { ...patch, attempts, nextTryAt: patch.state ? 0 : Date.now() + backoff })
-      if (patch.error === "offline" || patch.error === "no_api_url") return // the rest would fail the same way
-    }
+    const runStart = Date.now()
     const dueJobs = Object.values(jobs)
       .filter((j) => j.state === "queued" && (force || j.nextTryAt <= Date.now()))
       .sort((a, b) => a.savedAt - b.savedAt)
@@ -352,10 +351,27 @@ export function flush(force = false): Promise<void> {
       const attempts = j.attempts + 1
       const backoff = Math.min(MAX_BACKOFF_MS, 5_000 * 2 ** Math.min(attempts, 10))
       updateJob(j.id, { ...patch, attempts, nextTryAt: patch.state ? 0 : Date.now() + backoff })
+      if (patch.error === "offline" || patch.error === "no_api_url") return // the rest would fail the same way
+    }
+    const due = Object.values(cache)
+      .filter((e) => e.state === "queued" && (force || e.nextTryAt <= Date.now()))
+      .sort((a, b) => a.savedAt - b.savedAt)
+    for (const e of due) {
+      // An emergency queued meanwhile goes before the next visit.
+      // (flushAgain then starts the next run, jobs first.)
+      if (Object.values(jobs).some((j) => j.state === "queued" && j.savedAt >= runStart)) break
+      const patch = await send(e)
+      const attempts = e.attempts + 1
+      const backoff = Math.min(MAX_BACKOFF_MS, 5_000 * 2 ** Math.min(attempts, 10))
+      update(e.visitId, { ...patch, attempts, nextTryAt: patch.state ? 0 : Date.now() + backoff })
       if (patch.error === "offline" || patch.error === "no_api_url") return
     }
   })().finally(() => {
     flushing = null
+    if (flushAgain) {
+      flushAgain = false
+      void flush()
+    }
   })
   return flushing
 }
