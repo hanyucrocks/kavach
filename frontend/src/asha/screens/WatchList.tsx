@@ -1,4 +1,4 @@
-import { CircleCheck, CircleHelp, CloudOff, DoorClosed, Footprints, RefreshCw, Snowflake, UserX } from "lucide-react"
+import { CircleCheck, CircleHelp, CloudOff, CloudUpload, DoorClosed, Footprints, OctagonAlert, RefreshCw, Snowflake, UserX } from "lucide-react"
 import { useEffect, useState } from "react"
 import { Link } from "wouter"
 
@@ -58,7 +58,7 @@ export function WatchList() {
         </Card>
       )}
 
-      <div className="space-y-1 pb-2 text-center text-[11px] text-muted-foreground">
+      <div className="space-y-1.5 pb-2 text-center text-sm leading-snug text-muted-foreground">
         {list.uncoveredCount > 0 && (
           <p className="text-sm">+ {list.uncoveredCount} more homes don't fit tonight's walk: shown to the CHO</p>
         )}
@@ -100,11 +100,11 @@ function ForecastCard({ list }: { list: WatchListView }) {
               <p className="hindi text-sm text-muted-foreground">पहले इन {list.items.length} घरों में जाएँ</p>
             </>
           )}
-          <p className="mt-1 text-xs text-muted-foreground">
+          <p className="mt-1 text-sm leading-snug text-muted-foreground">
             {source}
             {multiplier !== null && ` · risk ×${multiplier}`}
           </p>
-          <p className="text-[11px] text-muted-foreground/80">A home can be colder than the forecast.</p>
+          <p className="mt-0.5 text-sm leading-snug text-muted-foreground">A home can be colder than the forecast.</p>
         </div>
       </div>
     </Card>
@@ -126,10 +126,10 @@ function Freshness({ list }: { list: WatchListView }) {
     text = `Updated ${ago(list.fetchedAt, now)}${list.generatedAt ? ` · list made ${istTime(list.generatedAt)}` : ""}`
   }
   return (
-    <div className="flex items-center justify-between gap-2 px-1 text-xs text-muted-foreground">
-      <span className="flex min-w-0 items-center gap-1.5">
-        <Icon className="size-3.5 shrink-0" aria-hidden="true" />
-        <span className="truncate">{text}</span>
+    <div className="flex items-center justify-between gap-3 px-1 text-sm text-muted-foreground">
+      <span className="flex min-w-0 items-start gap-1.5 leading-snug" role="status" aria-live="polite">
+        <Icon className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+        <span>{text}</span>
       </span>
       <button
         type="button"
@@ -138,9 +138,9 @@ function Freshness({ list }: { list: WatchListView }) {
           void people.refresh()
         }}
         disabled={loading}
-        className="flex shrink-0 items-center gap-1 rounded-md px-2 py-1 font-medium text-navy hover:bg-secondary disabled:opacity-50"
+        className="flex h-11 shrink-0 items-center gap-1.5 rounded-xl border border-border bg-card px-3 font-semibold text-navy transition-colors hover:bg-secondary active:bg-secondary disabled:opacity-50"
       >
-        <RefreshCw className={cn("size-3.5", loading && "animate-spin")} aria-hidden="true" />
+        <RefreshCw className={cn("size-4", loading && "animate-spin motion-reduce:animate-none")} aria-hidden="true" />
         Refresh
       </button>
     </div>
@@ -153,16 +153,16 @@ function Progress({ list }: { list: WatchListView }) {
   const pct = Math.round((list.seen / total) * 100)
   return (
     <div className="px-1">
-      <div className="flex items-baseline justify-between text-sm">
-        <span className="hindi font-semibold">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3 text-sm">
+        <span className="hindi text-base font-semibold">
           {list.seen} / {total} देखे गए
         </span>
-        <span className="text-xs text-muted-foreground">
+        <span className="text-sm text-muted-foreground">
           {list.seen} seen{list.unreachable > 0 && ` · ${list.unreachable} couldn't reach`} · {total - list.seen - list.unreachable} to go
         </span>
       </div>
-      <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-secondary" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
-        <div className="h-full rounded-full bg-triage-green transition-[width] duration-500" style={{ width: `${pct}%` }} />
+      <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-secondary" role="progressbar" aria-label="Homes seen" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
+        <div className="h-full rounded-full bg-triage-green transition-[width] duration-500 motion-reduce:transition-none" style={{ width: `${pct}%` }} />
       </div>
     </div>
   )
@@ -172,8 +172,8 @@ function Tier({ title, subtitle, children }: { title: string; subtitle: string; 
   return (
     <section className="space-y-2">
       <div className="px-1">
-        <h2 className="hindi text-base font-bold">{title}</h2>
-        <p className="text-xs text-muted-foreground">{subtitle}</p>
+        <h2 className="hindi text-lg font-bold">{title}</h2>
+        <p className="text-sm text-muted-foreground">{subtitle}</p>
       </div>
       <ol className="space-y-3">{children}</ol>
     </section>
@@ -196,26 +196,30 @@ function Home({ item, n }: { item: WatchItem; n: number }) {
 
   return (
     <li>
-      <Card className={cn("gap-3 rounded-2xl py-4", done && "opacity-80")}>
+      <Card
+        className={cn(
+          "gap-3 rounded-2xl border-l-4 py-4",
+          done ? "border-l-triage-green" : item.tier === 1 ? "border-l-triage-red" : "border-l-transparent",
+        )}
+      >
         <div className="flex items-start gap-3 px-4">
           <span
             className={cn(
-              "flex size-9 shrink-0 items-center justify-center rounded-full text-sm font-bold",
+              "flex size-9 shrink-0 items-center justify-center rounded-full text-base font-bold",
               item.tier === 1 ? "bg-triage-red text-white" : "bg-navy text-primary-foreground",
             )}
-            aria-label={`Number ${n}, tier ${item.tier}`}
           >
-            {n}
+            <span aria-hidden="true">{n}</span>
+            <span className="sr-only">{`Number ${n}, tier ${item.tier}`}</span>
           </span>
           <div className="min-w-0 flex-1">
-            <p className="truncate text-base font-semibold">
-              {person.name}
-              {person.age && <span className="font-normal text-muted-foreground"> · {person.age}</span>}
+            <p className="text-lg leading-snug font-semibold [overflow-wrap:anywhere]">{person.name}</p>
+            <p className="text-sm text-muted-foreground">
+              {[person.householdId && `House ${person.householdId}`, person.age].filter(Boolean).join(" · ")}
             </p>
-            <p className="text-xs text-muted-foreground">{person.householdId && `House ${person.householdId}`}</p>
-            <div className="mt-1.5 flex flex-wrap gap-1.5">
+            <div className="mt-2 flex flex-wrap gap-1.5">
               {item.reasons.map((r) => (
-                <Badge key={r} variant="secondary" className="h-6 rounded-md px-2">
+                <Badge key={r} variant="secondary" className="h-auto min-h-7 rounded-md px-2.5 py-0.5 text-sm whitespace-normal">
                   {r}
                 </Badge>
               ))}
@@ -223,12 +227,18 @@ function Home({ item, n }: { item: WatchItem; n: number }) {
           </div>
           <div className="text-right">
             {item.tier === 1 ? (
-              <p className="text-xs font-bold tracking-wide text-triage-red uppercase">Urgent</p>
+              <>
+                <p className="flex items-center justify-end gap-1 text-sm font-bold text-triage-red">
+                  <OctagonAlert className="size-4" aria-hidden="true" />
+                  <span className="hindi">ज़रूरी</span>
+                </p>
+                <p className="text-sm font-semibold text-triage-red">Urgent</p>
+              </>
             ) : (
               item.score !== null && (
                 <>
-                  <p className="text-lg leading-none font-bold tabular-nums">{item.score.toFixed(1)}</p>
-                  <p className="mt-1 text-[11px] text-muted-foreground">score</p>
+                  <p className="text-xl leading-none font-bold tabular-nums">{item.score.toFixed(1)}</p>
+                  <p className="mt-1 text-sm text-muted-foreground">score</p>
                 </>
               )
             )}
@@ -247,10 +257,10 @@ function Home({ item, n }: { item: WatchItem; n: number }) {
         </div>
 
         {asking ? (
-          <div className="mx-4 space-y-2 rounded-xl bg-secondary/60 p-3">
-            <p className="hindi text-sm font-semibold">क्यों नहीं मिल पाए? · Why couldn't you see them?</p>
-            <label className="flex items-center gap-2 text-sm">
-              <input type="checkbox" className="size-5 accent-navy" checked={caregiverAsked} onChange={(e) => setCaregiverAsked(e.target.checked)} />
+          <div className="mx-4 space-y-3 rounded-xl bg-secondary/60 p-3">
+            <p className="hindi text-base font-semibold">क्यों नहीं मिल पाए? · Why couldn't you see them?</p>
+            <label className="flex min-h-12 items-center gap-3 rounded-lg bg-card px-3 text-sm">
+              <input type="checkbox" className="size-6 shrink-0 accent-navy" checked={caregiverAsked} onChange={(e) => setCaregiverAsked(e.target.checked)} />
               <span>
                 <span className="hindi">परिवार या पड़ोसी से पूछा</span> · asked family or a neighbour
               </span>
@@ -260,7 +270,7 @@ function Home({ item, n }: { item: WatchItem; n: number }) {
                 <Button
                   key={r.id}
                   variant="outline"
-                  className="h-auto flex-col gap-1 rounded-xl bg-card py-2.5"
+                  className="h-auto min-h-20 flex-col gap-1 rounded-xl bg-card py-3 whitespace-normal"
                   onClick={() => {
                     saveUnreachable({ personId: item.personId, ageGroup: person.ageGroup, attemptNote: r.id, caregiverAsked })
                     setAsking(false)
@@ -268,26 +278,38 @@ function Home({ item, n }: { item: WatchItem; n: number }) {
                   }}
                 >
                   <r.icon className="size-5" aria-hidden="true" />
-                  <span className="hindi text-sm leading-tight">{r.hi}</span>
-                  <span className="text-[11px] text-muted-foreground">{r.en}</span>
+                  <span className="hindi text-base leading-tight">{r.hi}</span>
+                  <span className="text-sm text-muted-foreground">{r.en}</span>
                 </Button>
               ))}
             </div>
-            <button type="button" className="w-full py-1 text-sm text-muted-foreground" onClick={() => setAsking(false)}>
-              Cancel
+            <button
+              type="button"
+              className="h-11 w-full rounded-lg text-base font-medium text-muted-foreground transition-colors hover:bg-card active:bg-card"
+              onClick={() => setAsking(false)}
+            >
+              <span className="hindi">रद्द करें</span> · Cancel
             </button>
           </div>
         ) : (
-          <div className="flex gap-2 px-4">
-            <Button variant="outline" className="h-11 flex-1 rounded-xl text-sm" onClick={() => setAsking(true)}>
-              <span className="hindi">नहीं मिले</span>
-              <span className="text-xs text-muted-foreground">Couldn't reach</span>
+          <div className="flex gap-3 px-4">
+            <Button
+              variant="outline"
+              className="h-auto min-h-14 flex-1 flex-col gap-0 rounded-xl py-1.5 whitespace-normal"
+              onClick={() => setAsking(true)}
+            >
+              <span className="hindi text-base leading-tight">नहीं मिले</span>
+              <span className="text-sm leading-tight whitespace-nowrap text-muted-foreground">Couldn't reach</span>
             </Button>
             <Link
               href={`/measure/${item.personId}`}
-              className={cn(buttonVariants({ size: "lg" }), "h-11 flex-[1.4] rounded-xl px-4 text-sm font-semibold")}
+              className={cn(
+                buttonVariants({ size: "lg" }),
+                "h-auto min-h-14 flex-1 flex-col gap-0 rounded-xl px-3 py-1.5 whitespace-normal",
+              )}
             >
-              <span className="hindi">{done ? "फिर से विज़िट" : "विज़िट शुरू करें"}</span>
+              <span className="hindi text-base leading-tight font-semibold">{done ? "फिर से विज़िट" : "विज़िट शुरू करें"}</span>
+              <span className="text-sm leading-tight whitespace-nowrap opacity-85">{done ? "Visit again" : "Start visit"}</span>
             </Link>
           </div>
         )}
@@ -297,11 +319,23 @@ function Home({ item, n }: { item: WatchItem; n: number }) {
 }
 
 function Status({ item }: { item: WatchItem }) {
-  const pending = item.queued && <span className="text-[11px] text-muted-foreground">· waiting to send</span>
+  const pending = item.queued && (
+    <span className="flex items-center gap-1 text-sm text-muted-foreground">
+      <CloudUpload className="size-4" aria-hidden="true" />
+      waiting to send
+    </span>
+  )
   if (item.status === "VERIFIED") {
     return (
-      <Link href={item.visitId ? `/result/${item.visitId}` : "/"} className="flex items-center gap-1.5">
-        <span className="hindi rounded-full bg-triage-green-soft px-2.5 py-0.5 text-xs font-semibold text-triage-green">देखा · Seen</span>
+      <Link
+        href={item.visitId ? `/result/${item.visitId}` : "/"}
+        className="-my-1.5 flex min-h-11 flex-wrap items-center gap-1.5 rounded-lg py-1.5"
+        aria-label="Seen: open the result"
+      >
+        <span className="hindi flex items-center gap-1 rounded-full bg-triage-green-soft px-2.5 py-1 text-sm font-semibold text-triage-green">
+          <CircleCheck className="size-4" aria-hidden="true" />
+          देखा · Seen
+        </span>
         {item.triage && <TriageBadge triage={item.triage} size="sm" variant="soft" />}
         {pending}
       </Link>
@@ -309,8 +343,9 @@ function Status({ item }: { item: WatchItem }) {
   }
   if (item.status === "UNREACHABLE") {
     return (
-      <span className="flex items-center gap-1.5">
-        <span className="hindi rounded-full bg-triage-yellow-soft px-2.5 py-0.5 text-xs font-semibold text-[oklch(0.45_0.1_70)]">
+      <span className="flex flex-wrap items-center gap-1.5">
+        <span className="hindi flex items-center gap-1 rounded-full bg-triage-yellow-soft px-2.5 py-1 text-sm font-semibold text-[oklch(0.45_0.1_70)]">
+          <DoorClosed className="size-4" aria-hidden="true" />
           नहीं मिले · Couldn't reach{item.attempts > 1 && ` ×${item.attempts}`}
         </span>
         {pending}
@@ -318,7 +353,7 @@ function Status({ item }: { item: WatchItem }) {
     )
   }
   return (
-    <span className="hindi rounded-full bg-secondary px-2.5 py-0.5 text-xs font-semibold text-muted-foreground">
+    <span className="hindi rounded-full bg-secondary px-2.5 py-1 text-sm font-semibold text-muted-foreground">
       अभी नहीं देखा · Not seen yet
     </span>
   )

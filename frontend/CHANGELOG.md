@@ -12,6 +12,7 @@ Add a row in the same commit as the change. Add a deploy row whenever the hosted
 
 | When | Who | What changed | Where | Status |
 |---|---|---|---|---|
+| Fri 18 Dec 15:30 | B | Watch list polish, using the ui-ux-pro-max design skill (third-party, MIT; list it under AI tools): no text under 14 px (was 11–12 px, one line faded to 80 %), every tap target at least 44 px (actions now 56 px, Hindi over English; Refresh was ~24 px), names and labels never cut off, seen homes keep full contrast with a green edge and check icon instead of fading, urgent homes get a red edge plus "ज़रूरी · Urgent" with an icon, status chips with icons, "Updated…/Offline…" announced to screen readers, progress bar and spinner respect reduced motion. Checked at 360 and 412 px | #11 | in review |
 | Fri 18 Dec 14:42 | B | This log | #11 | in review |
 | Fri 18 Dec 14:36 | B | Emergency screen: "Alert not delivered: call the CHO now" with a "Send the alert again" button, never "alerted" when the alert didn't go out. The send queue sends emergency requests before saved visits | `c8d8941` · #8 | live |
 | Fri 18 Dec 14:23 | B | Watch list (screen 1) on `GET /watchlist`: tiers, forecast source and freshness, progress bar, status per home (not seen, seen with triage, couldn't reach with attempts). "Couldn't reach" button on every home. `GET /people` register kept on the phone; Measure, Result and the emergency screen use real names, age groups and house codes. New `VITE_ASHA_VILLAGE` | `6474044` · #11 | in review |
