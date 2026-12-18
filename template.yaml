@@ -136,11 +136,13 @@ Resources:
       Environment:
         Variables:
           WA_SEND_FN: !Ref WaSendFn
+          APP_URL: !Sub "${AppOrigin}/"  # kavach_watchlist {{3}}; becomes /asha/ with row 44
       Policies:
         - DynamoDBCrudPolicy: { TableName: !Ref WatchListsTable }
         - DynamoDBReadPolicy: { TableName: !Ref PeopleTable }
         - DynamoDBReadPolicy: { TableName: !Ref VisitsTable }
         - DynamoDBReadPolicy: { TableName: !Ref StaffTable }
+        - DynamoDBReadPolicy: { TableName: !Ref ReferralsTable }  # tier 1: open referral, follow-up due
         - LambdaInvokePolicy: { FunctionName: !Ref WaSendFn }
       Events:
         GetWatchlist:

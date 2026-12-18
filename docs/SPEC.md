@@ -47,6 +47,43 @@ Refusal:  {"ok": false, "reason": "phone_moving" | "person_moving" | "weak_signa
 - `fastForAge`: the count compared with the thresholds in [3.1](#31-fast-breathing-thresholds).
 - `ageGroup`: values **TBD** (only `2to12m` appears in the plan).
 
+### `GET /watchlist?village=&date=`
+
+Fri 18 Dec: built by A's watchlistFn to the fields B's watch-list screen reads (PR #11), plus the plan's dimensions, route and status fields (plan v2 §7, §11; PLAN-CHANGES rows 20, 22, 26). B confirms in review.
+
+```
+Request:  GET /watchlist?village=DEMO-RAMPUR                   the latest list (today's or the last 2 days')
+          GET /watchlist?village=DEMO-RAMPUR&date=2026-12-18   the list made that IST evening
+Success:  {"ok": true, "watchlist": {
+            "villageDate": "DEMO-RAMPUR#2026-12-18", "village": "DEMO-RAMPUR", "date": "2026-12-18",
+            "coldNight": true, "forecastAvailable": true, "forecastMinC": 5, "multiplier": 1.3,
+            "forecast": {"source": "Open-Meteo", "fetchedAt": "...", "place": "Rampur (demo village) centre",
+                         "simulated": false, "forDate": "2026-12-19", "minC": 5, "maxC": 19.5,
+                         "apparentMinC": 2.1, "windMaxKmh": 11.2, "stale": false},
+            "generatedAt": "...", "since": "...", "rulesVersion": "watchlist-v1", "ashaId": "S-ASHA-01", "waSentAt": "...",
+            "route": {"budgetMin": 180, "usedMin": 81, "visitMin": 15, "walkKmh": 4, "start": "village centre",
+                      "tier1Overrun": false},
+            "items": [{"order": 1, "personId": "P-001", "householdId": "H-07", "tier": 1, "score": null,
+                       "reasons": ["Fast breathing Mon, RED", "Follow-up due"], "walkMin": 7,
+                       "dimensions": {"environment": {"minC": 5, "multiplier": 1.3},
+                                      "vulnerability": {"points": 5, "factors": [{"name": "Under 2 months", "points": 5}]},
+                                      "healthNow": {"tier1": true, "triage": "RED", "reasons": ["..."]},
+                                      "uncertainty": {"points": 0, "reasons": []}},
+                       "status": "UNVERIFIED", "attempts": 0, "unreachedHighRisk": false}],
+            "uncovered": [{"personId": "P-031", "householdId": "H-28", "tier": 2, "score": 2.6, "reasons": [], "dimensions": {}}]}}
+No list:  404 {"ok": false, "reason": "no_list"}
+```
+
+- **Order:** `items` are in visiting order. Tier 1 comes first and is always listed in full; `route.tier1Overrun` is true when tier 1 alone overruns her time. Tier 2 follows, picked by score per minute of walking until `Staff.availableMin` (180 by default, 15 min a visit) is used. `uncovered` are the homes that didn't fit: information for the block view, not a WhatsApp task.
+- **Score:** vulnerability points × `multiplier`, plus uncertainty points; `null` for tier 1. The points are in `backend/functions/watchlist/rules.json`, each with its source or "team's choice".
+- **`reasons`:** shown as written: health reasons, then risk factors, then "Check: …" (uncertainty). Age is in `dimensions`, not in `reasons`.
+- **`walkMin`:** straight-line from the previous stop (the first from the village centre) at `route.walkKmh`, an assumption the app labels (row 26). Only on `items`.
+- **Status, worked out from Visits when read (row 22), never stored:** `status` UNVERIFIED (default, not "safe"), VERIFIED (a SEEN visit since `since`, with its `triage` and `visitId`) or UNREACHABLE; `attempts` counts UNREACHABLE visits since `since`; `unreachedHighRisk` is true for a tier-1 home not seen after 2 attempts or by noon IST the next day.
+- **Forecast:** `forecastAvailable: false` (Open-Meteo failed) makes a tier-1-only list with `forecastMinC` and `multiplier` null: no forecast is not a warm night. `coldNight: false` (minimum above 10 °C) means no list: `items` is empty. `source` is "Simulated forecast" and `simulated` true when the demo passes a temperature in. `stale` is true once the forecast is more than 24 h old.
+- **Names:** none. The app takes first names from `GET /people`.
+- **Made by:** the 6 PM IST schedule (every village), or a direct invoke `{"action": "generate", "village": "DEMO-RAMPUR"}`. Demo mode only: `"simulateMinC": 5`, `"availableMin": 30` (scenario E), `"forecastUnavailable": true` (scenario F) and `"resend": true`. `"send": false` skips WhatsApp. A re-run the same evening keeps `since`, so visits already made still count.
+- **WhatsApp:** on a cold night with homes, watchlistFn invokes waSendFn with `{"action": "watchlist", "staffId": "S-ASHA-01", "villageDate": "...", "template": "kavach_watchlist", "params": ["5", "1. Baby of Sunita (H-07), 2. Ramdeen (H-12)", "https://…/"]}`: first names and household codes only, at most 10 homes. It goes once per list: `waSentAt` is claimed before the send and released if waSendFn doesn't answer `ok: true`, so a re-run sends no second message (E2E step 3) but retries a failed one.
+
 ### Every other endpoint
 
 Request and response bodies: **TBD**.
@@ -61,7 +98,7 @@ Request and response bodies: **TBD**.
 | Staff | `staffId` | role (`ASHA` \| `CHO` \| `BLOCK`), name, waPhone, village or block, state (for helpline numbers), optedInAt |
 | Visits | `visitId` (GSI: personId) | ashaId, ts, breathsPerMin, confidence, method (`camera` \| `tap`), dangerSigns[], triage (`EMERGENCY` \| `RED` \| `YELLOW` \| `GREEN`) |
 | Referrals | `referralId` (GSI: status + createdAt) | kind (`CASE` \| `EMERGENCY`), visitId, personId, status, taskToken, executionArn, choAction, choNote, slaDueAt, waMessageIds[], ambulanceCalledAt, reachedHospital |
-| WatchLists | `villageId#date` | forecastMinC, multiplier, items[] {personId, score, reasons[], walkMin}, generatedAt, waSentAt |
+| WatchLists | `villageId#date` | village, date, coldNight, forecastAvailable, forecastMinC, multiplier, forecast {}, route {}, items[] {order, personId, householdId, tier, score, reasons[], walkMin, dimensions}, uncovered[], generatedAt, since, rulesVersion, ashaId, waSentAt (see `GET /watchlist`; status is worked out when read) |
 | WaEvents | `messageId` (TTL 7 days) | Seen webhook message ids, so retries are ignored |
 
 Keys as built in `template.yaml` (all on-demand billing):

@@ -1,1 +1,14 @@
-clip,truth_bpm,age_group,tx,ty,tw,th,bx,by,bw,bh,expect,notes
+clip,truth_bpm,hand_bpm,age_group,tx,ty,tw,th,bx,by,bw,bh,expect,notes
+p132138_20,20.0,20.0,,,,,,,,,,pass,"set1, volunteer holds, lying, black tee, plain wall, daylight, speakers"
+p133008_25,25.0,25.0,,,,,,,,,,pass,"set1, volunteer holds, lying, black tee, plain wall, daylight, speakers"
+p133856_16,16.0,16.0,,,,,,,,,,pass,"set1, volunteer holds, lying, black tee, plain wall, daylight, speakers"
+p134333_30,30.0,30.0,,,,,,,,,,pass,"set1, volunteer holds, lying, black tee, plain wall, daylight, speakers"
+p135005_12,12.0,12.0,,,,,,,,,,pass,"set1, volunteer holds, lying, black tee, plain wall, daylight, speakers"
+p135359_35,35.0,35.0,,,,,,,,,,pass,"set1, volunteer holds, lying, black tee, plain wall, daylight, speakers; uneven breath depth"
+p135719_35,35.0,35.0,,,,,,,,,,pass,"set1, volunteer holds, lying, black tee, plain wall, daylight, speakers; phone moved"
+p135931_35,35.0,35.0,,,,,,,,,,pass,"set1, volunteer holds, lying, black tee, plain wall, daylight, speakers; uneven breath depth"
+p140904_35,35.0,35.0,,,,,,,,,,pass,"set1, volunteer holds, lying, black tee, plain wall, daylight, speakers; uneven breath depth"
+p141227_40,40.0,40.0,,,,,,,,,,pass,"set1, volunteer holds, lying, black tee, plain wall, daylight, speakers"
+p141529_45,45.0,45.0,,,,,,,,,,pass,"set1, volunteer holds, lying, black tee, plain wall, daylight, speakers"
+p142314_25,25.0,25.0,,,,,,,,,,refuse,"set1, shaken on purpose by the volunteer, lying, black tee, plain wall, daylight, speakers"
+p142836_35,35.0,35.0,,,,,,,,,,pass,"set1, volunteer holds, lying, black tee, plain wall, daylight, speakers"

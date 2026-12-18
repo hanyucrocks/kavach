@@ -41,8 +41,12 @@ export function Harness() {
     const a = document.createElement("a")
     a.href = url
     a.download = name
+    document.body.append(a) // some browsers only follow a link that is in the page
     a.click()
-    URL.revokeObjectURL(url)
+    a.remove()
+    // Safari reads the file after click() returns: revoking at once fails the download
+    // ("WebKitBlobResource error 1"), so keep the URL for a minute. Each file is ~50 KB.
+    setTimeout(() => URL.revokeObjectURL(url), 60_000)
   }
 
   return (

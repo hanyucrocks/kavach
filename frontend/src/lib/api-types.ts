@@ -105,19 +105,91 @@ export interface Referral {
   reachedHospital?: boolean
 }
 
+// GET /watchlist (SPEC "GET /watchlist") ------------------------------------
+
+/** Worked out from Visits when the list is read; never stored. UNVERIFIED is the default, not "safe". */
+export type HomeStatus = "UNVERIFIED" | "VERIFIED" | "UNREACHABLE"
+
+/** The four risk dimensions, kept apart (PLAN-CHANGES row 20). */
+export interface WatchListDimensions {
+  environment: { minC: number | null; multiplier: number | null }
+  vulnerability: { points: number; factors: { name: string; points: number }[] }
+  healthNow: { tier1: boolean; triage: Triage | null; reasons: string[] }
+  uncertainty: { points: number; reasons: string[] }
+}
+
 export interface WatchListItem {
+  /** Visiting order, from 1. Only on `items`, not on `uncovered`. */
+  order?: number
   personId: string
-  score: number
+  householdId: string | null
+  tier: 1 | 2
+  /** Vulnerability x multiplier + uncertainty; null for tier 1, which always comes first. */
+  score: number | null
+  /** Shown as written: health reasons, then risk factors, then "Check: ...". */
   reasons: string[]
-  walkMin: number
+  /** Straight-line minutes from the previous stop at route.walkKmh (an assumption the app labels). Only on `items`. */
+  walkMin?: number
+  dimensions: WatchListDimensions
+  // Only in GET /watchlist answers, worked out when read:
+  status?: HomeStatus
+  attempts?: number
+  /** The VERIFIED visit's triage and id. */
+  triage?: Triage | null
+  visitId?: string
+  /** Tier 1, not seen after 2 attempts or by noon IST the next day: the block view's "unreached, high risk". */
+  unreachedHighRisk?: boolean
+}
+
+export interface WatchListForecast {
+  /** "Open-Meteo", "Simulated forecast", or null when no forecast could be read. */
+  source: string | null
+  fetchedAt: string | null
+  place: string | null
+  simulated: boolean | null
+  /** The IST date whose minimum was read (the morning after the list). */
+  forDate: string | null
+  minC: number | null
+  maxC?: number | null
+  apparentMinC?: number | null
+  windMaxKmh?: number | null
+  /** GET only: more than 24 h old. */
+  stale?: boolean
 }
 
 export interface WatchList {
-  /** "{villageId}#{YYYY-MM-DD}" */
+  /** "{villageId}#{YYYY-MM-DD}", the IST evening the list was made. */
   villageDate: string
-  forecastMinC: number
-  multiplier: number
-  items: WatchListItem[]
+  village: string
+  date: string
+  /** False: the minimum is above 10 C, so there is no list (items is empty). */
+  coldNight: boolean
+  /** False: no forecast, so a tier-1-only list with forecastMinC and multiplier null. */
+  forecastAvailable: boolean
+  forecastMinC: number | null
+  multiplier: number | null
+  forecast: WatchListForecast
   generatedAt: string
+  /** Visits from this time on set the statuses; a re-run the same evening keeps it. */
+  since: string
+  rulesVersion: string
+  ashaId?: string | null
+  route: {
+    budgetMin: number
+    usedMin: number
+    visitMin: number
+    walkKmh: number
+    start: string
+    /** Tier 1 alone overran her time: still listed in full, flagged to the CHO. */
+    tier1Overrun: boolean
+  }
+  items: WatchListItem[]
+  /** Homes that didn't fit her time: block view information, not a WhatsApp task. */
+  uncovered: WatchListItem[]
   waSentAt?: string
+}
+
+export interface WatchListResponse {
+  ok: true
+  watchlist: WatchList
 }
