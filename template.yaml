@@ -149,6 +149,9 @@ Resources:
     Properties:
       Description: POST /emergency, /emergency/{id}/called, /emergency/{id}/hospital - alert once, 2-hour check (owner B)
       CodeUri: backend/functions/emergency/
+      # waSendFn may take up to its 15 s on a slow send; 20 s (under API Gateway's 29 s) lets the
+      # alert finish, so the phone doesn't show "Alert not delivered" for one that went out.
+      Timeout: 20
       Environment:
         Variables:
           WA_SEND_FN: !Ref WaSendFn
