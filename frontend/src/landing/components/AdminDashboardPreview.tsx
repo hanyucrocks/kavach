@@ -47,7 +47,7 @@ export function AdminDashboardPreview() {
           tone="dark"
           eyebrow="Block view · command centre"
           title="Visibility That Turns Information Into Action."
-          sub="An illustration of the block view for a fictional block of 30 households and three ASHAs. Today the real block view lists referrals, escalations and emergencies; the counts are in progress, and the map and workload view are planned."
+          sub="An illustration of the block view for a fictional block of 30 households and three ASHAs. Today the real block view lists referrals, escalations and emergencies; the block counts, the map and the workload view are planned."
         />
 
         <Reveal className="mt-12">
@@ -157,7 +157,7 @@ function Overview({ data, scope, selected, onSelect }: { data: Data; scope: Scop
         <Kpi label="Unreachable" value={data.unreachable} mark="UNREACHABLE" />
         <Kpi label="High priority (tier 1)" value={data.tier1} />
         <Kpi label="Open referrals" value={data.open} />
-        <Kpi label="Completed referrals" value={data.completed} />
+        <Kpi label="Completed referrals" value={data.completed} chip />
         <Kpi label="Support needed" value={data.support} chip />
         <Kpi label="Emergency alerts" value={data.emergencies} tone="alert" />
       </ul>
@@ -331,7 +331,7 @@ function Kpi({ label, value, mark, chip, tone }: { label: string; value: number;
         {label}
       </p>
       <p className={cn("mt-1.5 text-3xl font-semibold tracking-tight", tone === "alert" ? "text-[#ff8fa6]" : "text-snow")}>{value}</p>
-      {chip && <StatusChip status="next" tone="dark" className="mt-1" />}
+      {chip && <StatusChip status="planned" tone="dark" className="mt-1" />}
     </li>
   )
 }

@@ -35,7 +35,7 @@ export function DifferentiatorsSection() {
                     </p>
                     <p className={cn("mt-1.5 text-base font-semibold", p.kavach ? "text-snow" : "text-navy-deep")}>{p.text}</p>
                     <p className={cn("mt-2 text-xs", p.kavach ? "text-mist" : "text-muted-foreground")}>
-                      {p.kavach ? "Kavach" : "Existing services: Kavach hands off and records the outcome"}
+                      {p.kavach ? "Kavach" : "Existing services: Kavach hands off and records the CHO's decision"}
                     </p>
                   </div>
                   {i < COMPARE.phases.length - 1 && (

@@ -2,7 +2,8 @@
 //
 // Status labels say what exists in the code, not what the plan hopes for:
 // - built:   in the repo and working in demo mode;
-// - next:    being built for the submission (plan v2 P1b, after the Fri 23:00 checkpoint);
+// - next:    being built for the submission. The Fri 23:00 checkpoint was missed, so the P1b items
+//            (readiness check, support needed, referral completion, block counts) are planned (v2 §12);
 // - planned: after the hackathon. Never shown as working.
 // Update STATUS_AS_OF and the statuses whenever something lands or is cut.
 import {
@@ -43,7 +44,7 @@ import {
 
 export type Status = "built" | "next" | "planned"
 
-export const STATUS_AS_OF = "Fri 18 Dec 2026"
+export const STATUS_AS_OF = "Sat 19 Dec 2026"
 
 export const STATUS_TEXT: Record<Status, { label: string; hint: string }> = {
   built: { label: "Built", hint: "In the code and working in demo mode" },
@@ -166,7 +167,7 @@ export const MODULES: Module[] = [
       { text: "Age groups: under 2 months, 2–12 months, 1–5 years, 60–74, 75 and over", status: "built" },
       { text: "Home details: kutcha or temporary shelter, no warm bedding, unsafe heating, outdoor exposure, living alone", status: "built" },
       { text: "Long-term breathing or heart conditions from the register", status: "built" },
-      { text: "Winter-readiness check at the door, with “support needed” recorded", status: "next" },
+      { text: "Winter-readiness check at the door, with “support needed” recorded", status: "planned" },
       { text: "Add-household form (the demo uses a seeded village of 30 households)", status: "planned" },
     ],
     runsOn: ["DynamoDB · People", "visitsFn · Lambda"],
@@ -250,13 +251,13 @@ export const MODULES: Module[] = [
     title: "Follow-up and block view",
     short: "Every case ends with an answer.",
     summary:
-      "Two days later the ASHA is reminded to recheck. A referral only closes when someone records whether care was received, with a reason if it wasn't. The block view shows what is still open.",
+      "Two days later the ASHA is reminded to recheck, and the block view shows what is still open. Closing a referral with whether care was received, and a reason if it wasn't, is planned.",
     items: [
       { text: "48-hour follow-up reminder to recheck the person", status: "built" },
       { text: "Two-hour “reached hospital?” check after an emergency", status: "built" },
       { text: "Block view lists: open referrals, escalations and emergencies first", status: "built" },
-      { text: "Referral closes as COMPLETED or NOT_COMPLETED, with a reason (no transport, fog, cost, refused)", status: "next" },
-      { text: "Block counts: verified, unreached, support needed", status: "next" },
+      { text: "Referral closes as COMPLETED or NOT_COMPLETED, with a reason (no transport, fog, cost, refused)", status: "planned" },
+      { text: "Block counts: verified, unreached, support needed", status: "planned" },
       { text: "Map of the block and ASHA workload view", status: "planned" },
     ],
     runsOn: ["Step Functions · 48 h wait", "referralsFn · DynamoDB"],
@@ -302,7 +303,7 @@ export const FEATURES: Feature[] = [
     details: [
       { text: "Age group per person", status: "built" },
       { text: "Shelter, bedding, heating, exposure and caregiver per home", status: "built" },
-      { text: "Winter-readiness check during the visit", status: "next" },
+      { text: "Winter-readiness check during the visit", status: "planned" },
       { text: "Registration form for new households", status: "planned" },
     ],
   },
@@ -382,11 +383,11 @@ export const FEATURES: Feature[] = [
     icon: HeartHandshake,
     title: "Preventive winter support",
     text: "Records which homes need blankets, warm clothes or safer heating. Partners deliver; Kavach keeps the request visible.",
-    status: "next",
+    status: "planned",
     details: [
-      { text: "“Support needed” recorded at the visit", status: "next" },
-      { text: "Safe-heating check in the readiness questions", status: "next" },
-      { text: "Support requests counted on the block view", status: "next" },
+      { text: "“Support needed” recorded at the visit", status: "planned" },
+      { text: "Safe-heating check in the readiness questions", status: "planned" },
+      { text: "Support requests counted on the block view", status: "planned" },
       { text: "Shared list for panchayat and NGO partners", status: "planned" },
     ],
   },
@@ -414,7 +415,7 @@ export const FEATURES: Feature[] = [
     details: [
       { text: "48-hour follow-up reminder", status: "built" },
       { text: "Two-hour hospital check after an emergency", status: "built" },
-      { text: "COMPLETED or NOT_COMPLETED with a reason", status: "next" },
+      { text: "COMPLETED or NOT_COMPLETED with a reason", status: "planned" },
       { text: "Unresolved cases stay on the block view", status: "built" },
     ],
   },
@@ -441,7 +442,7 @@ export const FEATURES: Feature[] = [
     status: "built",
     details: [
       { text: "Referral and emergency lists, most urgent first", status: "built" },
-      { text: "Counts: verified, unreached, support needed", status: "next" },
+      { text: "Counts: verified, unreached, support needed", status: "planned" },
       { text: "Block map and ASHA workload", status: "planned" },
       { text: "Login with separate roles", status: "planned" },
     ],
@@ -516,9 +517,9 @@ export const WORKFLOW: WorkflowStep[] = [
   {
     n: "07",
     title: "Verify",
-    text: "Follow-ups and referral outcomes show whether care was actually received.",
+    text: "A follow-up recheck asks whether care was actually received.",
     story: "48 hours later Meena is reminded to recheck. She records that he reached the health centre, and the case closes as COMPLETED.",
-    note: "Recording the outcome at the follow-up visit is in progress.",
+    note: "Recording the outcome at the follow-up visit is planned. The 48-hour reminder is built.",
   },
 ]
 
@@ -580,10 +581,10 @@ export const STAKEHOLDERS: Stakeholder[] = [
       "Gets escalations when a CHO doesn't answer in time",
       "Gets emergency alerts at once",
       "Sees unverified and unreachable homes",
-      "Tracks open referrals and their outcomes",
+      "Tracks open referrals and emergencies",
       "Spots where to step in",
     ],
-    sees: "Counts and lists across the block.",
+    sees: "Lists across the block; block counts are planned.",
     link: { href: "/cho/", label: "Open the block view (demo)" },
   },
 ]
@@ -607,8 +608,8 @@ export const DIFFERENTIATORS: Differentiator[] = [
   { icon: Users, title: "Built around the ASHA", text: "Her phone, her language, her walking time." },
   { icon: ScanLine, title: "Camera-assisted breath count", text: "A counting aid with a quality gate that refuses rather than guesses." },
   { icon: FileCheck, title: "Explainable recommendations", text: "Every home and every triage comes with its reasons." },
-  { icon: HeartHandshake, title: "Support needs on record", text: "Blankets and heating needs are recorded so partners can act." },
-  { icon: Route, title: "Referral completion", text: "A case ends COMPLETED or NOT_COMPLETED, never just “sent”." },
+  { icon: HeartHandshake, title: "Support needs on record", text: "Planned: blanket and heating needs recorded at the visit, so partners can act." },
+  { icon: Route, title: "Care checked, not just sent", text: "A 48-hour recheck for every referral, and a “reached hospital?” check after every emergency." },
   { icon: Activity, title: "Nothing goes quiet", text: "Unreached homes and unanswered cases stay visible to the block." },
 ]
 
@@ -619,13 +620,13 @@ export const COMPARE = {
   },
   us: {
     title: "Kavach",
-    text: "Works one step earlier and one step later: deciding which homes to check before a cold night, and following each case until care is confirmed. It hands off to existing services and records the outcome.",
+    text: "Works one step earlier and one step later: deciding which homes to check before a cold night, and following each case with a recheck. It hands off to existing services and records the CHO's decision.",
   },
   phases: [
     { label: "Before", text: "Forecast, risk, watch list", kavach: true },
     { label: "At the door", text: "Visit, breath count, danger signs", kavach: true },
     { label: "Care", text: "Health centre, doctor, teleconsultation", kavach: false },
-    { label: "After", text: "Follow-up until care is confirmed", kavach: true },
+    { label: "After", text: "A recheck 48 hours later", kavach: true },
   ],
 }
 
@@ -691,7 +692,7 @@ export const ROADMAP: Phase[] = [
       { text: "Cold-night watch list and statuses", status: "built" },
       { text: "Camera breath count and triage", status: "built" },
       { text: "WhatsApp referral loop with escalation", status: "built" },
-      { text: "Readiness check, support needed, block counts", status: "next" },
+      { text: "Readiness check, support needed, block counts", status: "planned" },
     ],
   },
   {
