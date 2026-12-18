@@ -1,0 +1,6 @@
+.venv/
+# Videos never leave this laptop (privacy): only the extracted numbers are committed.
+clips/*
+!clips/.gitkeep
+plots/
+results.csv
