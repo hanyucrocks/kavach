@@ -19,7 +19,7 @@ uv run pytest -q # 36 tests on synthetic signals and a synthetic video; all shou
 
 Protocol from plan v2 §14 (PLAN-CHANGES rows 12 and 43):
 
-- **Who:** A breathes. A family volunteer, who isn't filmed, holds the phone and counts by hand (row 43). A wears earphones for the metronome, so the volunteer counts the tummy, not the tones. Any reading taken without the volunteer (phone on a stand) is reported separately, because a phone on a stand doesn't shake. Vary the conditions instead of the people: lying and reclining, t-shirt and sweater, daylight and dim light with the torch.
+- **Who:** A breathes. A family volunteer, who isn't filmed, holds the phone and counts by hand (row 43). The metronome can play on the laptop's speakers (set 1 did) or in A's earphones; with speakers the hand count isn't blind to the tones, so the session log says which. Any reading taken without the volunteer (phone on a stand) is reported separately, because a phone on a stand doesn't shake. Vary the conditions instead of the people: lying and reclining, t-shirt and sweater, daylight and dim light with the torch.
 - **Rates:** 12, 16, 20, 25, 30, 35, 40, 45 per minute, in 4 sets of 8. Breathe shallowly at the higher rates, rest between takes, and stop if dizzy. Child-range rates (30–70) only on a hand-under-blanket rig. Add 3 shaken clips. 40 are planned; stop at 30+.
 - **Truth:** the metronome rate, cross-checked by the volunteer's 60 s hand count. Record it with `--hand` (step 2) or `extract.py hand` (below). `run.py` flags any clip where the two differ by more than 3/min, because that clip's truth is doubtful.
 - **Two ways to record:**
