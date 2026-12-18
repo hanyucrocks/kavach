@@ -340,3 +340,91 @@ def test_refused_tap_is_not_retried(world):
     notify(world)
     assert tap("w1", "R-abc123:BRING", sender=ASHA_PHONE)["statusCode"] == 200  # not the CHO: final
     assert "w1" in world.tables["WAEVENTS_TABLE"].rows
+
+
+# ------------------------------------------------------------------ watchlist (from watchlistFn)
+
+WL_PARAMS = ["5", "1. Baby of Sunita (H-07), 2. Ramdeen (H-12)", "https://app.example/"]
+
+
+def wl_send(**changes):
+    event = {"action": "watchlist", "staffId": "S-ASHA-01", "villageDate": "DEMO-RAMPUR#2026-12-18",
+             "template": "kavach_watchlist", "params": WL_PARAMS, **changes}
+    return wa_send.handler(event, None)
+
+
+def test_watchlist_sends_the_template_to_the_asha(world):
+    out = wl_send()
+    assert out == {"ok": True, "messageId": "m1"}
+    (msg,) = world.sent
+    assert msg["to"] == ASHA_PHONE and msg["type"] == "template"
+    assert msg["template"]["name"] == "kavach_watchlist"
+    (body,) = msg["template"]["components"]  # no buttons
+    assert [p["text"] for p in body["parameters"]] == WL_PARAMS
+
+
+def test_watchlist_falls_back_to_free_form_when_template_not_approved(world, monkeypatch):
+    sent = []
+
+    def fake_post(payload):
+        if payload["type"] == "template":
+            raise wa_send.SendError(132001, "meta_error")
+        sent.append(payload)
+        return "m-free"
+
+    monkeypatch.setattr(wa_send, "_post", fake_post)
+    assert wl_send() == {"ok": True, "messageId": "m-free"}
+    text = sent[0]["text"]["body"]
+    assert "5°C" in text and WL_PARAMS[1] in text and WL_PARAMS[2] in text and "{" not in text
+
+
+@pytest.mark.parametrize("changes, reason", [
+    ({"staffId": "S-NOBODY"}, "asha_not_found"),
+    ({"staffId": "S-CHO-01"}, "asha_not_found"),  # only ever to the ASHA
+    ({"params": WL_PARAMS[:2]}, "bad_request"),
+    ({"template": "kavach_case_alert"}, "bad_request"),
+])
+def test_watchlist_refuses_bad_requests_without_sending(world, changes, reason):
+    assert wl_send(**changes) == {"ok": False, "reason": reason}
+    assert world.sent == []
+
+
+def test_watchlist_failed_send_answers_not_ok(world, monkeypatch):
+    def boom(payload):
+        raise wa_send.SendError(131047, "meta_error")
+
+    monkeypatch.setattr(wa_send, "_post", boom)
+    out = wl_send()
+    assert out["ok"] is False and out["reason"] == "meta_error"  # watchlistFn releases its claim on this
+
+
+def test_watchlistfn_and_wasendfn_together_send_once_per_list(world, monkeypatch):
+    """A's watchlistFn (PR #12) calling this waSendFn: one message, and a re-run sends no second."""
+    import sys
+    from datetime import datetime, timezone
+    from pathlib import Path
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "functions" / "watchlist"))
+    for env in ("VISITS_TABLE", "WATCHLISTS_TABLE"):
+        os.environ.setdefault(env, env)
+    wl_app = load("watchlist_app_wa", "watchlist")
+    now = datetime(2026, 12, 18, 12, 30, tzinfo=timezone.utc)  # 18:00 IST
+    p001 = world.tables["PEOPLE_TABLE"].rows["P-001"]
+    p001.update(lastTriage="RED", lat=26.85, lon=80.95, conditions=[], lastVisitAt="2026-12-16T00:00:00+00:00")
+    world.tables["STAFF_TABLE"].rows["S-ASHA-01"]["availableMin"] = 180
+    world.tables["VISITS_TABLE"] = FakeTable("visitId")
+    world.tables["WATCHLISTS_TABLE"] = FakeTable("villageDate")
+    monkeypatch.setattr(wl_app, "_ddb", wa_send._ddb)
+    monkeypatch.setattr(wl_app, "_lambda", FakeLambda({os.environ["WA_SEND_FN"]: wa_send.handler}))
+    monkeypatch.setattr(wl_app, "_now", lambda: now)
+    monkeypatch.setattr(wl_app, "APP_URL", "https://app.example/")
+    monkeypatch.setattr(wl_app, "DEMO_MODE", True)
+
+    first = wl_app.handler({"action": "generate", "village": "DEMO-RAMPUR", "simulateMinC": 5}, None)
+    assert first["sent"] is True and first["tier1"] == 1
+    again = wl_app.handler({"action": "generate", "village": "DEMO-RAMPUR", "simulateMinC": 5}, None)
+    assert again["sent"] is False and again["send"] == "already_sent"
+    (msg,) = world.sent
+    assert msg["to"] == ASHA_PHONE and msg["template"]["name"] == "kavach_watchlist"
+    params = [p["text"] for p in msg["template"]["components"][0]["parameters"]]
+    assert params == ["5", "1. Baby of Sunita (H-07)", "https://app.example/"]
