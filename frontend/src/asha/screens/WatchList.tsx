@@ -1,4 +1,4 @@
-import { CircleCheck, CircleHelp, CloudOff, CloudUpload, DoorClosed, Footprints, OctagonAlert, RefreshCw, Snowflake, UserX } from "lucide-react"
+import { CalendarClock, CircleCheck, CircleHelp, CloudOff, CloudUpload, DoorClosed, Footprints, OctagonAlert, RefreshCw, Snowflake, UserX } from "lucide-react"
 import { useEffect, useState } from "react"
 import { Link } from "wouter"
 
@@ -30,10 +30,11 @@ export function WatchList() {
 
   const tier1 = list.items.filter((i) => i.tier === 1)
   const tier2 = list.items.filter((i) => i.tier === 2)
+  const warm = list.coldNight === false
 
   return (
     <div className="-mt-3 space-y-4 px-4">
-      <ForecastCard list={list} />
+      {list.origin === "none" ? <NoListCard /> : <ForecastCard list={list} />}
       <Freshness list={list} />
       <Progress list={list} />
 
@@ -51,7 +52,7 @@ export function WatchList() {
           ))}
         </Tier>
       )}
-      {list.items.length === 0 && (
+      {list.items.length === 0 && list.origin !== "none" && !warm && (
         <Card className="rounded-2xl p-5 text-center">
           <p className="hindi text-base font-semibold">आज रात कोई सूची नहीं</p>
           <p className="text-sm text-muted-foreground">No homes on tonight's list.</p>
@@ -62,7 +63,9 @@ export function WatchList() {
         {list.uncoveredCount > 0 && (
           <p className="text-sm">+ {list.uncoveredCount} more homes don't fit tonight's walk: shown to the CHO</p>
         )}
-        <p>Walking times are straight-line estimates. Seen means seen, not safe: the triage says how they are.</p>
+        {list.items.length > 0 && (
+          <p>Walking times are straight-line estimates. Seen means seen, not safe: the triage says how they are.</p>
+        )}
         <p>Weather data by Open-Meteo.com</p>
       </div>
     </div>
@@ -71,8 +74,29 @@ export function WatchList() {
 
 // ---------------------------------------------------------------- header cards
 
+/** The route is live and tonight's list isn't made yet (404 `no_list`). */
+function NoListCard() {
+  return (
+    <Card className="gap-0 rounded-2xl border-0 bg-card py-0 shadow-md">
+      <div className="flex items-center gap-4 p-4">
+        <div className="flex size-16 shrink-0 items-center justify-center rounded-2xl bg-secondary text-navy">
+          <CalendarClock className="size-7" aria-hidden="true" />
+        </div>
+        <div className="min-w-0">
+          <p className="hindi text-lg font-bold">आज की सूची अभी नहीं बनी</p>
+          <p className="text-sm text-muted-foreground">Tonight's list isn't made yet</p>
+          <p className="mt-1 text-sm leading-snug text-muted-foreground">
+            Lists are made at 6 PM on cold nights (10 °C or colder). Tap Refresh to check again.
+          </p>
+        </div>
+      </div>
+    </Card>
+  )
+}
+
 function ForecastCard({ list }: { list: WatchListView }) {
   const { forecastMinC, multiplier, forecast } = list
+  const warm = list.coldNight === false
   const source = forecast.simulated
     ? list.origin === "sample"
       ? "Sample list · simulated forecast"
@@ -89,7 +113,14 @@ function ForecastCard({ list }: { list: WatchListView }) {
           <span className="text-xl font-bold tabular-nums">{forecastMinC === null ? "?" : `${forecastMinC}°`}</span>
         </div>
         <div className="min-w-0">
-          {forecastMinC === null ? (
+          {warm ? (
+            <>
+              <p className="hindi text-lg font-bold">आज रात ठंड कम है: कोई सूची नहीं</p>
+              <p className="text-sm text-muted-foreground">
+                Warm night{forecastMinC !== null && `, ${forecastMinC}°C at the coldest`}: no cold-night list tonight
+              </p>
+            </>
+          ) : forecastMinC === null ? (
             <>
               <p className="hindi text-lg font-bold">मौसम की जानकारी नहीं मिली</p>
               <p className="text-sm text-muted-foreground">Forecast unavailable: only urgent homes are listed</p>
@@ -116,7 +147,10 @@ function Freshness({ list }: { list: WatchListView }) {
   const loading = list.state === "loading"
   let text: string
   let Icon = CircleCheck
-  if (list.origin === "sample") {
+  if (list.origin === "none") {
+    text = list.state === "offline" ? `Offline · no list as of ${ago(list.fetchedAt, now)}` : `Checked ${ago(list.fetchedAt, now)}`
+    Icon = CircleHelp
+  } else if (list.origin === "sample") {
     text = list.state === "offline" ? "Offline · sample list until the first download" : "Sample list · tonight's list isn't ready yet"
     Icon = CircleHelp
   } else if (list.origin === "saved") {
@@ -326,18 +360,25 @@ function Status({ item }: { item: WatchItem }) {
     </span>
   )
   if (item.status === "VERIFIED") {
-    return (
-      <Link
-        href={item.visitId ? `/result/${item.visitId}` : "/"}
-        className="-my-1.5 flex min-h-11 flex-wrap items-center gap-1.5 rounded-lg py-1.5"
-        aria-label="Seen: open the result"
-      >
+    const chips = (
+      <>
         <span className="hindi flex items-center gap-1 rounded-full bg-triage-green-soft px-2.5 py-1 text-sm font-semibold text-triage-green">
           <CircleCheck className="size-4" aria-hidden="true" />
           देखा · Seen
         </span>
         {item.triage && <TriageBadge triage={item.triage} size="sm" variant="soft" />}
         {pending}
+      </>
+    )
+    // Only a visit on this phone has a Result screen; one from another phone just shows its triage.
+    if (!item.local || !item.visitId) return <div className="flex flex-wrap items-center gap-1.5">{chips}</div>
+    return (
+      <Link
+        href={`/result/${item.visitId}`}
+        className="-my-1.5 flex min-h-11 flex-wrap items-center gap-1.5 rounded-lg py-1.5"
+        aria-label="Seen: open the result"
+      >
+        {chips}
       </Link>
     )
   }
