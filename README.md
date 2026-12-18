@@ -166,7 +166,10 @@ cd frontend && npm run build && npm run lint                      # before mergi
 
 ## Team
 
-Two students, one member per half: Member A ([hanyucrocks](https://github.com/hanyucrocks)) on signals, the watch list and content; Member B ([BHUMI255](https://github.com/BHUMI255)) on the cloud, the app and WhatsApp.
+| Member | Built |
+|---|---|
+| **Agnish Bauri** ([hanyucrocks](https://github.com/hanyucrocks)) | Signals: the camera breath count and its validation, the watch list, content |
+| **Bhumi Kumari Singh** ([BHUMI255](https://github.com/BHUMI255)) | Cloud, the app and WhatsApp |
 
 ## AI tools used
 
