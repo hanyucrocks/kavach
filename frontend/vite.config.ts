@@ -48,6 +48,8 @@ export default defineConfig(({ mode }) => {
     },
     server: {
       host: true,
+      // The app bundles the triage rules from the backend folder (one file for server and phone).
+      fs: { allow: [root, path.resolve(root, '../backend/functions/visits')] },
       proxy: apiProxy
         ? { '/api': { target: apiProxy, changeOrigin: true, rewrite: (p) => p.replace(/^\/api/, '') } }
         : undefined,
