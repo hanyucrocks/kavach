@@ -8,8 +8,12 @@
  */
 import type { RefusalReason } from "@/lib/api-types"
 
-/** Which counter produced a camera number, so a reading can be traced to its code. */
-export const ALGO_VERSION = "camera-v1"
+/**
+ * Which counter produced a camera number, so a reading can be traced to its code.
+ * camera-v1: validation set 1 (Fri 18 Dec). camera-v2: the tracker scores shifts by normalised
+ * correlation (PLAN-CHANGES row 46), so a still background no longer drifts.
+ */
+export const ALGO_VERSION = "camera-v2"
 
 /** A hand count within this many breaths/min of the camera's confirms it (as the gate's own tolerance). */
 export const AGREE_BPM = 3
