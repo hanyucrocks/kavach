@@ -8,6 +8,7 @@ request body, so the same file can be sent to the deployed API.
   uv run extract.py pick clips/c01_15.mp4        # draw the tummy box, then a background box
   uv run extract.py                              # every clip in clips.csv -> signals/<clip>.json
   uv run extract.py --force                      # redo clips that already have a signal
+  uv run extract.py hand p093015_25 24           # the other member's 60 s hand count (any clip or phone reading)
 """
 from __future__ import annotations
 
@@ -27,7 +28,7 @@ MAX_LAG = 6  # px searched each way between a frame and its key frame
 REKEY_PX = 3.0  # take a new key frame once the shift passes this
 TRIM_START_S = 2.0  # drop the shutter tap and auto-exposure settling
 TRIM_END_S = 1.0  # drop the stop tap
-FIELDS = ["clip", "truth_bpm", "age_group", "tx", "ty", "tw", "th", "bx", "by", "bw", "bh", "expect", "notes"]
+FIELDS = ["clip", "truth_bpm", "hand_bpm", "age_group", "tx", "ty", "tw", "th", "bx", "by", "bw", "bh", "expect", "notes"]
 VIDEO_EXTS = {".mp4", ".mov", ".m4v", ".avi", ".mkv", ".webm"}
 
 Box = tuple[int, int, int, int]  # x, y, w, h in WORK_WIDTH pixels
@@ -181,6 +182,7 @@ def cmd_pick(argv: list[str]) -> None:
     ap.add_argument("--age", default="2to12m", help="ageGroup sent with the reading (only affects fastForAge)")
     ap.add_argument("--expect", choices=["pass", "refuse"], default="pass", help="refuse: a clip shaken on purpose")
     ap.add_argument("--notes", default="")
+    ap.add_argument("--hand", type=float, help="the 60 s hand count by the member who wasn't breathing (plan v2 section 14)")
     ap.add_argument("--tummy", help="x,y,w,h instead of drawing (pixels at width %d)" % WORK_WIDTH)
     ap.add_argument("--background", help="x,y,w,h instead of drawing")
     ap.add_argument("--dir", type=Path, default=HERE)
@@ -200,15 +202,45 @@ def cmd_pick(argv: list[str]) -> None:
         tummy = _select(frame, "TUMMY: drag over the part that rises and falls, then ENTER")
         background = _select(frame, "BACKGROUND: drag over something still (bed, floor), then ENTER", tummy)
 
-    rows = [r for r in read_manifest(a.dir) if r["clip"] != clip]
+    old = {r["clip"]: r for r in read_manifest(a.dir)}
+    hand = a.hand if a.hand is not None else old.get(clip, {}).get("hand_bpm", "")  # re-picking keeps the hand count
+    rows = [r for c, r in old.items() if c != clip]
     rows.append(
         dict(zip(["tx", "ty", "tw", "th"], tummy))
         | dict(zip(["bx", "by", "bw", "bh"], background))
-        | {"clip": clip, "truth_bpm": truth, "age_group": a.age, "expect": a.expect, "notes": a.notes}
+        | {"clip": clip, "truth_bpm": truth, "hand_bpm": hand, "age_group": a.age, "expect": a.expect, "notes": a.notes}
     )
     rows.sort(key=lambda r: r["clip"])
     write_manifest(a.dir, rows)
     print(f"{clip}: truth {truth:g}/min, tummy {tummy}, background {background} -> clips.csv")
+
+
+def cmd_hand(argv: list[str]) -> None:
+    ap = argparse.ArgumentParser(
+        prog="extract.py hand",
+        description="Record the hand count for a clip or a phone reading (truth = metronome, cross-checked by one hand count).",
+    )
+    ap.add_argument("clip", help="clip or signal name without the extension, e.g. c01_15 or p093015_25")
+    ap.add_argument("bpm", type=float, help="breaths counted by hand over 60 s by the member who wasn't breathing")
+    ap.add_argument("--expect", choices=["pass", "refuse"], help="refuse: shaken on purpose (only for a new row)")
+    ap.add_argument("--notes", help="replaces the row's notes")
+    ap.add_argument("--dir", type=Path, default=HERE)
+    a = ap.parse_args(argv)
+
+    clip = Path(a.clip).stem
+    rows = read_manifest(a.dir)
+    row = next((r for r in rows if r["clip"] == clip), None)
+    if row is None:  # a phone reading: its signal came from the dev page, so it has no boxes
+        if truth_from_name(clip) is None:
+            sys.exit(f"{clip} isn't in clips.csv and its name has no rate (like p093015_25)")
+        row = {"clip": clip, "truth_bpm": truth_from_name(clip), "expect": a.expect or "pass", "notes": "phone reading"}
+        rows.append(row)
+    row["hand_bpm"] = a.bpm
+    if a.notes is not None:
+        row["notes"] = a.notes
+    rows.sort(key=lambda r: r["clip"])
+    write_manifest(a.dir, rows)
+    print(f"{clip}: metronome {float(row['truth_bpm']):g}/min, hand count {a.bpm:g}/min -> clips.csv")
 
 
 def cmd_extract(argv: list[str]) -> None:
@@ -283,5 +315,7 @@ if __name__ == "__main__":
     args = sys.argv[1:]
     if args and args[0] == "pick":
         cmd_pick(args[1:])
+    elif args and args[0] == "hand":
+        cmd_hand(args[1:])
     else:
         cmd_extract(args)
