@@ -1,0 +1,193 @@
+/* Landing page only (frontend/landing/index.html). Builds on the app's shared theme and adds the
+   deep-night palette, surfaces and motion the landing page uses. Nothing here reaches the ASHA app
+   or the block view: they use index.css, which leaves this folder out of its scan. */
+@import "tailwindcss";
+@import "../theme.css";
+
+/* The ASHA app's and block view's own screens aren't on this page. */
+@source not "../asha";
+@source not "../cho";
+
+@theme {
+    /* Night surfaces, deepest first */
+    --color-ink-950: #060b18;
+    --color-ink-900: #0a1224;
+    --color-ink-850: #0e1830;
+    --color-ink-800: #14213d;
+    --color-ink-700: #1d2c4d;
+
+    /* Text on dark */
+    --color-snow: #e8eef8;
+    --color-mist: #9aa9c2;
+
+    /* Accents */
+    --color-ice: #8fdcef;
+    --color-glacier: #2bb3a3;
+    --color-amber: #f2b648;
+    --color-alert: #e5476a;
+
+    /* Chart roles on the dark surface (#0e1830). Validated with the dataviz palette checker:
+       lightness band, chroma, CVD (worst all-pairs ΔE 8.5) and contrast all pass. */
+    --color-viz-verified: #2bb3a3;
+    --color-viz-unverified: #cc8f1a;
+    --color-viz-unreachable: #e5476a;
+    --color-viz-bar: #3aa5c2;
+    --color-viz-grid: #22304d;
+
+    --animate-snowfall: snowfall linear infinite;
+    --animate-flow: flow 1.6s linear infinite;
+    --animate-ping-slow: ping-slow 2.4s cubic-bezier(0, 0, 0.2, 1) infinite;
+    --animate-scan: scan 3.2s ease-in-out infinite;
+    --animate-bob: bob 2.2s ease-in-out infinite;
+    --animate-feed-in: feed-in 0.5s ease-out both;
+    --animate-rise: rise 0.8s ease-out 0.2s both;
+    --animate-breathe: breathe 1.8s ease-in-out infinite;
+    --animate-shake: shake 0.45s linear infinite;
+    --animate-packet: packet 7s linear infinite;
+    --animate-packet-y: packet-y 7s linear infinite;
+
+    @keyframes snowfall {
+        0% { transform: translate3d(0, -10vh, 0); opacity: 0; }
+        10% { opacity: var(--snow-o, 0.7); }
+        100% { transform: translate3d(var(--snow-drift, 20px), 110vh, 0); opacity: 0; }
+    }
+    @keyframes flow {
+        to { stroke-dashoffset: -24; }
+    }
+    @keyframes ping-slow {
+        0% { transform: scale(1); opacity: 0.55; }
+        80%, 100% { transform: scale(2.6); opacity: 0; }
+    }
+    @keyframes scan {
+        0%, 100% { transform: translateY(0); opacity: 0; }
+        15%, 85% { opacity: 1; }
+        50% { transform: translateY(var(--scan-h, 140px)); }
+    }
+    @keyframes bob {
+        0%, 100% { transform: translateY(0); }
+        50% { transform: translateY(6px); }
+    }
+    @keyframes breathe {
+        0%, 100% { transform: scaleY(1); }
+        50% { transform: scaleY(1.075); }
+    }
+    @keyframes shake {
+        0% { transform: translate(0, 0) rotate(0deg); }
+        25% { transform: translate(-3px, 2px) rotate(-0.6deg); }
+        50% { transform: translate(2px, -2px) rotate(0.5deg); }
+        75% { transform: translate(-2px, -1px) rotate(-0.3deg); }
+        100% { transform: translate(0, 0) rotate(0deg); }
+    }
+    @keyframes packet {
+        0% { left: 0%; opacity: 0; }
+        6% { opacity: 1; }
+        94% { opacity: 1; }
+        100% { left: 100%; opacity: 0; }
+    }
+    @keyframes packet-y {
+        0% { top: 0%; opacity: 0; }
+        6% { opacity: 1; }
+        94% { opacity: 1; }
+        100% { top: 100%; opacity: 0; }
+    }
+    /* Load-in for content in the first screen, where a scroll-triggered reveal may never fire. */
+    @keyframes rise {
+        from { opacity: 0; transform: translateY(18px); }
+        to { opacity: 1; transform: none; }
+    }
+    @keyframes feed-in {
+        from { opacity: 0; transform: translateY(8px); }
+        to { opacity: 1; transform: translateY(0); }
+    }
+}
+
+html {
+    scroll-padding-top: 6rem;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    html {
+        scroll-behavior: smooth;
+    }
+}
+
+/* Hairline grid, faded at the edges */
+@utility bg-grid-dark {
+    background-image:
+        linear-gradient(to right, rgb(143 220 239 / 0.06) 1px, transparent 1px),
+        linear-gradient(to bottom, rgb(143 220 239 / 0.06) 1px, transparent 1px);
+    background-size: 44px 44px;
+}
+@utility bg-grid-light {
+    background-image:
+        linear-gradient(to right, rgb(28 43 74 / 0.05) 1px, transparent 1px),
+        linear-gradient(to bottom, rgb(28 43 74 / 0.05) 1px, transparent 1px);
+    background-size: 44px 44px;
+}
+@utility mask-fade {
+    mask-image: radial-gradient(ellipse 70% 60% at 50% 40%, black 30%, transparent 75%);
+}
+
+/* Layered glass on dark sections */
+@utility glass {
+    background: linear-gradient(180deg, rgb(255 255 255 / 0.065), rgb(255 255 255 / 0.025));
+    border: 1px solid rgb(255 255 255 / 0.09);
+    backdrop-filter: blur(14px);
+}
+@utility glass-strong {
+    background: linear-gradient(180deg, rgb(20 33 61 / 0.92), rgb(14 24 48 / 0.92));
+    border: 1px solid rgb(143 220 239 / 0.14);
+    backdrop-filter: blur(18px);
+}
+
+/* Night sky behind the hero and the closing call to action */
+@utility night-sky {
+    background:
+        radial-gradient(60% 55% at 82% 0%, rgb(58 165 194 / 0.22), transparent 62%),
+        radial-gradient(45% 45% at 0% 25%, rgb(43 179 163 / 0.1), transparent 60%),
+        radial-gradient(40% 30% at 50% 100%, rgb(242 182 72 / 0.06), transparent 70%),
+        linear-gradient(180deg, #060b18 0%, #0a1224 55%, #0e1830 100%);
+}
+
+@utility text-ice-gradient {
+    background: linear-gradient(100deg, #e8eef8 0%, #8fdcef 45%, #2bb3a3 100%);
+    background-clip: text;
+    -webkit-background-clip: text;
+    color: transparent;
+}
+
+/* Scroll-triggered reveal. The Reveal component adds .is-visible; with reduced motion it is visible at once. */
+.reveal {
+    opacity: 0;
+    transform: translateY(18px);
+    transition:
+        opacity 0.7s ease-out,
+        transform 0.7s cubic-bezier(0.2, 0.7, 0.2, 1);
+    transition-delay: var(--reveal-delay, 0ms);
+}
+.reveal.is-visible {
+    opacity: 1;
+    transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .landing *,
+    .landing *::before,
+    .landing *::after {
+        animation-duration: 0.001ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.001ms !important;
+    }
+    .reveal {
+        opacity: 1;
+        transform: none;
+    }
+    .snow {
+        display: none;
+    }
+}
+
+/* Range input for the breath-count simulation */
+.landing input[type="range"] {
+    accent-color: #8fdcef;
+}
