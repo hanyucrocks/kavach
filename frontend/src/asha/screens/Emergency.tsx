@@ -3,7 +3,9 @@ import { useEffect, useState } from "react"
 import { Link, Redirect, useParams } from "wouter"
 
 import { DEMO_DIAL } from "@/lib/config"
-import { DEMO, demoPerson, demoWatchList } from "@/lib/demo"
+import { DEMO } from "@/lib/demo"
+import { lookupPerson, people, usePerson } from "@/lib/people"
+import { useWatchList } from "@/lib/watchlist"
 import {
   alertState,
   answerHospital,
@@ -149,10 +151,25 @@ export function Emergency() {
 
 /** Who the emergency is for. The always-on button starts without one: the alert waits for it. */
 function PersonLine({ em }: { em: EmergencyState }) {
-  if (em.personId) {
-    const p = demoPerson(em.personId)
-    return <p className="mt-3 text-lg font-semibold">{p.name} · {p.age}</p>
-  }
+  if (em.personId) return <Patient personId={em.personId} />
+  return <ChoosePatient em={em} />
+}
+
+function Patient({ personId }: { personId: string }) {
+  const p = usePerson(personId)
+  return (
+    <p className="mt-3 text-lg font-semibold">
+      {p.name}
+      {p.age && ` · ${p.age}`}
+      {p.householdId && <span className="text-base font-normal text-white/75"> · House {p.householdId}</span>}
+    </p>
+  )
+}
+
+/** Tonight's list first: the patient is almost always one of these homes. */
+function ChoosePatient({ em }: { em: EmergencyState }) {
+  const list = useWatchList()
+  const register = people.use().data
   return (
     <div className="mt-3 rounded-2xl bg-white/10 p-3">
       <p className="text-sm font-semibold">
@@ -160,16 +177,19 @@ function PersonLine({ em }: { em: EmergencyState }) {
         {em.calls.length > 0 && <span className="block text-xs text-white/70">The CHO is alerted once you choose.</span>}
       </p>
       <div className="mt-2 flex flex-wrap gap-2">
-        {demoWatchList.items.map((p) => (
-          <button
-            key={p.personId}
-            type="button"
-            onClick={() => setPerson(em.id, p.personId)}
-            className="rounded-full bg-white px-3 py-1.5 text-sm font-semibold text-triage-emergency"
-          >
-            {p.name}
-          </button>
-        ))}
+        {list.items.map((item) => {
+          const p = lookupPerson(item.personId, register)
+          return (
+            <button
+              key={item.personId}
+              type="button"
+              onClick={() => setPerson(em.id, item.personId)}
+              className="rounded-full bg-white px-3 py-1.5 text-sm font-semibold text-triage-emergency"
+            >
+              {p?.name ?? item.personId}
+            </button>
+          )
+        })}
       </div>
     </div>
   )

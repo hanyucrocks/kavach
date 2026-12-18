@@ -1,6 +1,6 @@
 # Capture module: the camera breath count on the phone
 
-Owner: Member A. This is the phone half of the breath counter, following plan v2 section 6. measureFn is the cloud half. B wires this module into the Measure and Result screens; nothing outside this folder needs to change for it.
+Owner: Member A. This is the phone half of the breath counter, following plan v2 section 6. measureFn is the cloud half. The Measure screen (`src/asha/screens/Measure.tsx`) hosts it: the camera count first, a 60 s hand count when the camera count alone would raise the triage, and a typed hand count as the fallback. The Result screen shows how the count was made.
 
 ## What it does
 
@@ -72,7 +72,9 @@ The preflight thresholds in `preflight.ts` (`DARK_MEAN`, `FLAT_STD`, `SHAKE_PX`)
   - parity with `extract.py` (4 tests);
   - `npm run build` and `npm run lint`;
   - a headless-Chrome run of the dev page with Chrome's fake camera: consent → aim → 62 s recording → real `breath.py` counter → refusal instruction → retry → second refusal → hand count → outcome. There were no console errors, and the camera was off after counting.
+  - a headless-Chrome run of the **Measure screen** with the fake camera and a mocked API (Fri 18): consent → aim → 60 s → a camera count of 54 for a 2–12 month child → the screen asks for a hand count → 53 taps → `CONFIRMED` → the queued visit carries `consentAt`, `quality`, `refusals`, `verification`, `manualBpm` and `algoVersion`; YELLOW, with the referral not held.
+  - a count on a real person (iPhone, dev page): validation set 1, Fri 18 (`validation/session-log.md`).
 - **Not verified yet:**
-  - a real phone (camera, torch, frame timing on Android and iOS);
-  - a count on a real person. That's the Fri 12:00 go/no-go.
+  - the Measure screen on a real phone (it was tested there only through the dev page);
+  - Android.
 - **Hindi copy** in `copy.ts` is a draft. Check it in Saturday's UI copy check.

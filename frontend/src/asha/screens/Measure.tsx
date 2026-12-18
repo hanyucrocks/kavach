@@ -1,31 +1,40 @@
-import { ArrowLeft, Camera, ChevronRight, Hand } from "lucide-react"
+import { ArrowLeft, Camera, ChevronRight, RotateCcw, X } from "lucide-react"
 import { useState, type ReactNode } from "react"
 import { Link, useLocation, useParams } from "wouter"
 
+import { BreathCapture, COPY, withHandCount, TapCounter, type CaptureOutcome } from "@/asha/capture"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Checkbox } from "@/components/ui/checkbox"
-import { demoPerson } from "@/lib/demo"
-import { saveVisit } from "@/lib/outbox"
+import { usePerson } from "@/lib/people"
+import { countForTriage, handCountNeeded, saveVisit, type Measurement } from "@/lib/outbox"
 import { rules } from "@/lib/rules"
 import type { Sign } from "@/lib/triage-core"
 import { cn } from "@/lib/utils"
 
-// Screen 2: 60 s breath count + danger signs. The camera block is a placeholder for A's capture
-// module (frontend/src/asha/capture/), which will hand this screen a CaptureOutcome. Until then the
-// hand count below is the count (the plan's tap fallback). "See result" saves the visit on the phone
-// (lib/outbox.ts) and opens the result, or emergency mode on any emergency sign.
+// Screen 2: 60 s breath count + danger signs. The count comes from A's capture module
+// (frontend/src/asha/capture/): consent, aim, 60 s of camera motion, POST /measure, a plain
+// instruction on each refusal and counting by hand after two (plan v2 §6). A count typed by hand
+// is the fallback. When a camera count alone would raise the triage, the screen asks for a 60 s hand
+// count before saving; the higher count wins and the CHO sees both. "See result" saves the visit
+// on the phone (lib/outbox.ts) and opens the result, or emergency mode on any emergency sign.
 export function Measure() {
   const { personId = "" } = useParams()
-  const person = demoPerson(personId)
+  const person = usePerson(personId)
   const [, navigate] = useLocation()
   const [signs, setSigns] = useState<Set<string>>(new Set())
   const [handCount, setHandCount] = useState("")
+  const [cameraOn, setCameraOn] = useState(false)
+  const [outcome, setOutcome] = useState<CaptureOutcome | null>(null)
   const { emergency, danger } = rules.signsFor(person.ageGroup)
 
   const bpm = Number.parseInt(handCount, 10)
   const validCount = Number.isFinite(bpm) && bpm > 0 && bpm <= 150
-  const canSave = validCount || signs.size > 0
+  const measurement: Measurement | null =
+    outcome ??
+    (validCount ? { method: "tap", breathsPerMin: bpm, quality: "NOT_USED", refusals: [], verification: "MANUAL" } : null)
+  const canSave = !cameraOn && (measurement !== null || signs.size > 0)
+  const confirmByHand = needsHandCount(person.ageGroup, measurement, [...signs])
 
   const toggle = (id: string, on: boolean) =>
     setSigns((prev) => {
@@ -40,9 +49,7 @@ export function Measure() {
       personId: person.personId,
       ageGroup: person.ageGroup,
       dangerSigns: [...signs],
-      measurement: validCount
-        ? { method: "tap", breathsPerMin: bpm, quality: "NOT_USED", refusals: [], verification: "MANUAL" }
-        : null,
+      measurement,
     })
     navigate(triage === "EMERGENCY" ? `/emergency/visit/${visitId}` : `/result/${visitId}`)
   }
@@ -56,7 +63,7 @@ export function Measure() {
         <div>
           <p className="text-lg font-semibold">{person.name}</p>
           <p className="text-sm text-muted-foreground">
-            {person.age} · {person.kind === "child" ? "Child" : "Elder"}
+            {person.age} · {person.kind === "child" ? "Child" : "Elder"}{person.householdId && ` · House ${person.householdId}`}
           </p>
         </div>
       </div>
@@ -70,47 +77,70 @@ export function Measure() {
         tone="emergency"
       />
 
-      <Card className="gap-0 overflow-hidden rounded-2xl py-0">
-        <div className="relative aspect-[4/3] bg-navy-deep">
-          <div className="absolute inset-0 bg-[radial-gradient(60%_60%_at_50%_45%,oklch(0.35_0.06_255),transparent)]" />
-          <div className="absolute top-[30%] left-1/2 h-[38%] w-[44%] -translate-x-1/2 rounded-xl border-2 border-dashed border-ember/80" />
-          <div className="absolute top-4 right-4 h-[18%] w-[20%] rounded-lg border border-dashed border-frost/40" />
-          <div className="absolute inset-x-0 bottom-0 flex items-center justify-between p-4 text-frost">
-            <span className="flex items-center gap-2 text-sm">
-              <Hand className="size-4" aria-hidden="true" />
-              <span className="hindi">पेट पर टैप करें</span>
-            </span>
-            <span className="flex size-14 items-center justify-center rounded-full border-4 border-ember/70 text-lg font-bold tabular-nums">
-              60
-            </span>
-          </div>
+      {cameraOn ? (
+        <div className="space-y-2">
+          <BreathCapture
+            personId={person.personId}
+            ageGroup={person.ageGroup}
+            onDone={(o) => {
+              setOutcome(o)
+              setCameraOn(false)
+            }}
+          />
+          <Button variant="ghost" className="w-full" onClick={() => setCameraOn(false)}>
+            <X aria-hidden="true" />
+            <span className="hindi">रोकें</span> · Stop
+          </Button>
         </div>
-        <LiveWavePlaceholder />
-      </Card>
-
-      <Button size="xl" className="w-full" disabled>
-        <Camera aria-hidden="true" />
-        <span className="hindi">60 सेकंड गिनती शुरू करें</span>
-      </Button>
-      <p className="-mt-2 text-center text-xs text-muted-foreground">Camera module: Member A · until then, count by hand below</p>
-
-      <Card className="gap-2 rounded-2xl px-4">
-        <label htmlFor="hand-count" className="text-base font-semibold">
-          <span className="hindi">हाथ से गिनी साँसें (60 सेकंड)</span>{" "}
-          <span className="text-muted-foreground">· Hand count</span>
-        </label>
-        <input
-          id="hand-count"
-          inputMode="numeric"
-          pattern="[0-9]*"
-          maxLength={3}
-          value={handCount}
-          onChange={(e) => setHandCount(e.target.value.replace(/\D/g, ""))}
-          placeholder="—"
-          className="h-14 w-32 rounded-xl border bg-background px-4 text-3xl font-bold tabular-nums"
+      ) : outcome ? (
+        <CountCard
+          outcome={outcome}
+          onAgain={() => {
+            setOutcome(null)
+            setCameraOn(true)
+          }}
         />
-        {handCount !== "" && !validCount && <p className="text-sm text-triage-red">Enter a count from 1 to 150.</p>}
-      </Card>
+      ) : (
+        <>
+          <Button size="xl" className="w-full" onClick={() => setCameraOn(true)}>
+            <Camera aria-hidden="true" />
+            <span className="hindi">{COPY.start.hi}</span>
+          </Button>
+          <p className="-mt-2 text-center text-xs text-muted-foreground">
+            Camera count: {COPY.experimental.en.toLowerCase()} · or count by hand below
+          </p>
+
+          <Card className="gap-2 rounded-2xl px-4">
+            <label htmlFor="hand-count" className="text-base font-semibold">
+              <span className="hindi">हाथ से गिनी साँसें (60 सेकंड)</span>{" "}
+              <span className="text-muted-foreground">· Hand count</span>
+            </label>
+            <input
+              id="hand-count"
+              inputMode="numeric"
+              pattern="[0-9]*"
+              maxLength={3}
+              value={handCount}
+              onChange={(e) => setHandCount(e.target.value.replace(/\D/g, ""))}
+              placeholder="—"
+              className="h-14 w-32 rounded-xl border bg-background px-4 text-3xl font-bold tabular-nums"
+            />
+            {handCount !== "" && !validCount && <p className="text-sm text-triage-red">Enter a count from 1 to 150.</p>}
+          </Card>
+        </>
+      )}
+
+      {outcome && confirmByHand && (
+        <Card ref={showWhole} className="scroll-mt-4 gap-3 rounded-2xl bg-triage-yellow-soft px-4 ring-2 ring-triage-yellow">
+          <p className="text-base font-semibold">
+            <span className="hindi block">इस गिनती से केस आगे जाएगा: पहले 60 सेकंड हाथ से गिनें</span>
+            <span className="block text-sm font-normal text-muted-foreground">
+              This count alone would send the case. Count by hand for 60 s first: the higher count is used, and the CHO sees both.
+            </span>
+          </p>
+          <TapCounter onDone={(n) => setOutcome((o) => (o ? withHandCount(o, n) : o))} />
+        </Card>
+      )}
 
       <SignList
         title={<><span className="hindi">खतरे के संकेत</span> <span className="text-muted-foreground">· Danger signs</span></>}
@@ -160,26 +190,57 @@ function SignList({
   )
 }
 
-/** Static stand-in for the live breathing wave canvas. */
-function LiveWavePlaceholder() {
-  const points = Array.from({ length: 121 }, (_, i) => {
-    const x = (i / 120) * 320
-    const y = 40 + Math.sin(i / 6.5) * 18 + Math.sin(i / 1.7) * 2
-    return `${x.toFixed(1)},${y.toFixed(1)}`
-  }).join(" ")
+/**
+ * v2 §6: a camera count is never the only evidence for a referral. True when an unconfirmed camera
+ * count, with no sign ticked, is all that raises the triage. An unknown age group can't be triaged
+ * here; the server's backstop (referralHeld) still applies.
+ */
+function needsHandCount(ageGroup: string, m: Measurement | null, signs: string[]): boolean {
+  try {
+    return handCountNeeded(m, signs, rules.triage(ageGroup, countForTriage(m), signs).triage)
+  } catch {
+    return false
+  }
+}
 
+/**
+ * Scrolls the hand-count card to the top when it appears: otherwise its Start button sits under
+ * the floating EMERGENCY bar on a phone. Declared once out here so it runs on mount only, not on
+ * every render (ticking a sign would jump the page back).
+ */
+function showWhole(el: HTMLElement | null) {
+  el?.scrollIntoView({ behavior: "smooth", block: "start" })
+}
+
+/** The count, once there is one: the number, how it was made, and "count again". */
+function CountCard({ outcome, onAgain }: { outcome: CaptureOutcome; onAgain: () => void }) {
+  const camera = outcome.method === "camera"
+  const how = !camera
+    ? "Hand count"
+    : outcome.verification === "CONFIRMED"
+      ? `Camera count, hand-checked (${outcome.manualBpm})`
+      : outcome.verification === "DISAGREED"
+        ? `Camera ${outcome.breathsPerMin} · hand count ${outcome.manualBpm}: the higher is used`
+        : "Camera count"
   return (
-    <div className="bg-navy px-4 pt-3 pb-4">
-      <div className="mb-1 flex items-center justify-between text-xs text-frost/70">
-        <span>Live wave</span>
-        <span className="tabular-nums">— /min</span>
+    <Card className="gap-2 rounded-2xl px-4">
+      <div className="flex items-end justify-between gap-3">
+        <div>
+          <p className="text-4xl font-bold tabular-nums">{countForTriage(outcome)}</p>
+          <p className="text-sm text-muted-foreground">
+            <span className="hindi">{COPY.perMin.hi}</span> · {how}
+          </p>
+        </div>
+        <Button variant="outline" onClick={onAgain}>
+          <RotateCcw aria-hidden="true" />
+          <span className="hindi">{COPY.tryAgain.hi}</span>
+        </Button>
       </div>
-      <svg viewBox="0 0 320 80" className="h-16 w-full" aria-hidden="true">
-        {[20, 40, 60].map((y) => (
-          <line key={y} x1="0" x2="320" y1={y} y2={y} stroke="var(--frost)" strokeOpacity="0.08" />
-        ))}
-        <polyline points={points} fill="none" stroke="var(--ember)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
-      </svg>
-    </div>
+      {camera && (
+        <p className="text-xs text-muted-foreground">
+          <span className="hindi">{COPY.experimental.hi}</span> · {COPY.experimental.en}
+        </p>
+      )}
+    </Card>
   )
 }

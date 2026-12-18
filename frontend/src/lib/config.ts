@@ -15,3 +15,6 @@ export const ASHA_STATE = import.meta.env.VITE_ASHA_STATE || "Uttar Pradesh"
  * frontend/.env.local, never in the repo. Unset, demo buttons record the call but dial nothing.
  */
 export const DEMO_DIAL = (import.meta.env.VITE_DEMO_DIAL ?? "").replace(/[^\d+]/g, "")
+
+/** The ASHA's village, for her register and watch list. The seed data's demo village by default. */
+export const ASHA_VILLAGE = import.meta.env.VITE_ASHA_VILLAGE || "DEMO-RAMPUR"
