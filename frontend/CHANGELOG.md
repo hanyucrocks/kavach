@@ -12,6 +12,7 @@ Add a row in the same commit as the change. Add a deploy row whenever the hosted
 
 | When | Who | What changed | Where | Status |
 |---|---|---|---|---|
+| Fri 18 Dec 16:44 | A | Measure screen, from the iPhone check: the hand-count card is now yellow (the card's edge is a `ring`, so the old `border` colour never showed) and scrolls to the top when it appears, so its Start button isn't under the EMERGENCY bar | this commit · #13 | in review |
 | Fri 18 Dec 15:27 | A | Measure screen: the camera count from the capture module (consent, aim with the light check, 60 s with the live wave, a plain instruction on each refusal, counting by hand after 2). When the camera count alone would raise the triage, the screen asks for a 60 s hand count before saving: the higher count wins and both are kept (v2 §6). The typed hand count stays as the fallback. B asked on PR #12, OK pending | `2a19efc` · #13 | in review |
 | Fri 18 Dec 14:42 | B | This log | #11 | in review |
 | Fri 18 Dec 14:36 | B | Emergency screen: "Alert not delivered: call the CHO now" with a "Send the alert again" button, never "alerted" when the alert didn't go out. The send queue sends emergency requests before saved visits | `c8d8941` · #8 | live |

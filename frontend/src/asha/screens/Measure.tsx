@@ -131,7 +131,7 @@ export function Measure() {
       )}
 
       {outcome && confirmByHand && (
-        <Card className="gap-3 rounded-2xl border-triage-yellow/60 px-4">
+        <Card ref={showWhole} className="scroll-mt-4 gap-3 rounded-2xl bg-triage-yellow-soft px-4 ring-2 ring-triage-yellow">
           <p className="text-base font-semibold">
             <span className="hindi block">इस गिनती से केस आगे जाएगा: पहले 60 सेकंड हाथ से गिनें</span>
             <span className="block text-sm font-normal text-muted-foreground">
@@ -201,6 +201,15 @@ function needsHandCount(ageGroup: string, m: Measurement | null, signs: string[]
   } catch {
     return false
   }
+}
+
+/**
+ * Scrolls the hand-count card to the top when it appears: otherwise its Start button sits under
+ * the floating EMERGENCY bar on a phone. Declared once out here so it runs on mount only, not on
+ * every render (ticking a sign would jump the page back).
+ */
+function showWhole(el: HTMLElement | null) {
+  el?.scrollIntoView({ behavior: "smooth", block: "start" })
 }
 
 /** The count, once there is one: the number, how it was made, and "count again". */
