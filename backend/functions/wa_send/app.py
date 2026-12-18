@@ -13,6 +13,9 @@ Actions (event["action"]):
   emergency       From emergencyFn. kavach_emergency to the CHO and block officer, once.
   hospital_check  EmergencyFlow, 2 h after the call (demo: 2 min): if nobody has answered
                   "Reached hospital?", a free-form reminder to the CHO and block officer.
+  watchlist       From watchlistFn, once per list (watchlistFn holds the claim): kavach_watchlist to
+                  the village's ASHA. watchlistFn builds the 3 params: temperature, the homes line
+                  (first names and household codes), the app link.
   text            Free-form text to one staff member (testing inside the 24-hour window).
 
 A failed send never raises: the referral keeps its token, so the CHO dashboard reply still works
@@ -73,6 +76,10 @@ FOOTER_HI = "साँस गिनने में मदद, यह निद�
 
 # Template bodies exactly as submitted (docs/TEMPLATES.md), used for the free-form fallback.
 BODIES = {
+    "kavach_watchlist": (
+        "आज रात तापमान {1}°C तक गिरने का अनुमान है।\nकल सुबह सबसे पहले इन घरों में जाएँ: {2}\n"
+        "हर घर का कारण और रास्ता ऐप में देखें: {3}\nयह सूची मौसम और पिछली जाँच के आधार पर बनी है।"
+    ),
     "kavach_case_alert": (
         "नया केस (आशा की जाँच से):\n{1}, उम्र {2}\nसाँस: {3}/मिनट\nस्थिति: {4}\nआशा: {5}\n"
         "कृपया नीचे दिए किसी एक बटन से सलाह भेजें।"
@@ -449,6 +456,19 @@ def hospital_check(event: dict) -> dict:
     return {"ok": True, "messageIds": ids}
 
 
+def watchlist(event: dict) -> dict:
+    """kavach_watchlist to the ASHA. Answers ok: True only when Meta took the message, so watchlistFn
+    can release its claim and retry a failed one."""
+    params = event.get("params")
+    if event.get("template", "kavach_watchlist") != "kavach_watchlist" or not isinstance(params, list) or len(params) != 3:
+        return {"ok": False, "reason": "bad_request"}
+    asha = _staff(event.get("staffId"))
+    if asha.get("role") != "ASHA":
+        raise LookupError("asha_not_found")
+    msg_id = send_whatsapp(asha.get("waPhone"), template="kavach_watchlist", params=params)
+    return {"ok": True, "messageId": msg_id}
+
+
 def text(event: dict) -> dict:
     staff = _staff(event.get("staffId"))
     msg_id = send_whatsapp(staff.get("waPhone"), text=str(event.get("text") or "Kavach test"))
@@ -456,7 +476,8 @@ def text(event: dict) -> dict:
 
 
 HANDLERS = {"case_alert": case_alert, "sla_escalation": sla_escalation, "followup": followup,
-            "cho_reply": cho_reply, "emergency": emergency, "hospital_check": hospital_check, "text": text}
+            "cho_reply": cho_reply, "emergency": emergency, "hospital_check": hospital_check,
+            "watchlist": watchlist, "text": text}
 
 
 # ---------------------------------------------------------------- entry
