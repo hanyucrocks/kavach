@@ -30,7 +30,9 @@ STAFF = [
 
 # The people the screens and the plan's examples already show (frontend/src/lib/demo.ts, plan §7).
 FIXED = [
-    {"personId": "P-001", "householdId": "H-07", "firstName": "Baby of Sunita", "ageGroup": "lt2m", "conditions": []},
+    # lastTriage RED puts her in tier 1 before any visit (E2E step 2; watchlistFn reads it).
+    {"personId": "P-001", "householdId": "H-07", "firstName": "Baby of Sunita", "ageGroup": "lt2m", "conditions": [],
+     "lastTriage": "RED"},
     {"personId": "P-002", "householdId": "H-12", "firstName": "Ramdeen", "ageGroup": "75plus", "conditions": ["copd"], "livesAlone": True},
     {"personId": "P-003", "householdId": "H-15", "firstName": "Kamla Devi", "ageGroup": "75plus", "conditions": ["heart_disease"], "lastVisitDaysAgo": 9},
     {"personId": "P-004", "householdId": "H-03", "firstName": "Guddu", "ageGroup": "1to5y", "conditions": []},

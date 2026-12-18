@@ -1,11 +1,9 @@
 // Tonight's cold-night watch list (GET /watchlist?village=), kept on the phone for offline use.
 //
-// watchlistFn is Member A's (hand-off Fri 23:00). The v2 plan (§7, §11) gives the top-level
-// fields: forecastMinC, multiplier, forecast {source, fetchedAt, place, simulated}, uncovered[],
-// generatedAt, and per item personId, score, reasons[], walkMin, tier, dimensions, status,
-// attempts. The exact item shape isn't fixed yet, so this reads it defensively: a missing tier
-// is tier 2, a missing status is UNVERIFIED. Until the route is live, the screen shows the last
-// saved list or, failing that, a sample list that says so.
+// watchlistFn is Member A's (PR #12); the shape is SPEC "GET /watchlist". This reads only the
+// fields the screen shows, defensively: a missing tier is tier 2, a missing status is UNVERIFIED.
+// A 404 `no_list` means the route is live and tonight's list isn't made yet: the screen says so.
+// Until the route is live at all, it shows the last saved list or a sample list that says so.
 import { useMemo } from "react"
 
 import type { TriageLevel } from "./triage-core"
@@ -24,10 +22,12 @@ export interface WatchItem {
   walkMin: number | null
   status: HomeStatus
   attempts: number
-  /** Set when this phone has a visit for the person since the list was made. */
+  /** The seen visit's triage: from the server, or this phone's newer visit. */
   triage?: TriageLevel | null
-  /** The phone's newest visit for this person since the list was made. */
+  /** The newest visit since the list was made. */
   visitId?: string
+  /** That visit is on this phone, so its Result screen can open. */
+  local?: boolean
   /** That visit is still waiting to be sent. */
   queued?: boolean
 }
@@ -37,13 +37,17 @@ export interface WatchListData {
   multiplier: number | null
   forecast: { source?: string; fetchedAt?: string; place?: string; simulated?: boolean }
   generatedAt: string | null
+  /** Visits from this time on count; a re-run the same evening keeps it. Older copies lack it. */
+  since?: string | null
+  /** False: a warm night (minimum above 10 °C), so there is no list. */
+  coldNight?: boolean | null
   items: WatchItem[]
   uncoveredCount: number
 }
 
 export interface WatchListView extends WatchListData {
-  /** live: fetched now · saved: the last good copy · sample: the route isn't live yet. */
-  origin: "live" | "saved" | "sample"
+  /** live: fetched now · saved: the last good copy · none: no list made yet · sample: the route isn't live yet. */
+  origin: "live" | "saved" | "none" | "sample"
   state: FetchState
   fetchedAt: number | null
   seen: number
@@ -52,6 +56,7 @@ export interface WatchListView extends WatchListData {
 
 const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null)
 const str = (v: unknown): string | undefined => (typeof v === "string" && v ? v : undefined)
+const TRIAGES: readonly string[] = ["EMERGENCY", "RED", "YELLOW", "GREEN"]
 
 function parseItem(raw: unknown): WatchItem | null {
   const o = raw as Record<string, unknown>
@@ -65,6 +70,10 @@ function parseItem(raw: unknown): WatchItem | null {
     walkMin: num(o.walkMin),
     status,
     attempts: num(o.attempts) ?? 0,
+    ...(status === "VERIFIED" && {
+      triage: TRIAGES.includes(o.triage as string) ? (o.triage as TriageLevel) : null,
+      visitId: str(o.visitId),
+    }),
   }
 }
 
@@ -79,6 +88,8 @@ export function parseWatchList(body: unknown): WatchListData | null {
     multiplier: num(w.multiplier),
     forecast: { source: str(f.source), fetchedAt: str(f.fetchedAt), place: str(f.place), simulated: f.simulated === true },
     generatedAt: str(w.generatedAt) ?? null,
+    since: str(w.since) ?? null,
+    coldNight: typeof w.coldNight === "boolean" ? w.coldNight : null,
     items: w.items.map(parseItem).filter((i): i is WatchItem => i !== null),
     uncoveredCount: Array.isArray(w.uncovered) ? w.uncovered.length : 0,
   }
@@ -88,6 +99,7 @@ export const watchList = cachedResource<WatchListData>(
   "kavach.watchlist.v1",
   () => `/watchlist?village=${encodeURIComponent(ASHA_VILLAGE)}`,
   parseWatchList,
+  { noneReason: "no_list" },
 )
 
 /**
@@ -99,6 +111,8 @@ export const SAMPLE: WatchListData = {
   multiplier: 1.3,
   forecast: { source: "Sample", simulated: true },
   generatedAt: null,
+  since: null,
+  coldNight: true,
   uncoveredCount: 0,
   items: [
     { personId: "P-001", tier: 1, score: null, reasons: ["Fast breathing Mon", "Follow-up due"], walkMin: 3, status: "UNVERIFIED", attempts: 0 },
@@ -108,16 +122,30 @@ export const SAMPLE: WatchListData = {
   ],
 }
 
+/** The route answered 404 `no_list`: nothing to show but that. */
+const NO_LIST: WatchListData = {
+  forecastMinC: null,
+  multiplier: null,
+  forecast: {},
+  generatedAt: null,
+  since: null,
+  coldNight: null,
+  uncoveredCount: 0,
+  items: [],
+}
+
 /** Visits more than this before now don't change a sample list's statuses. */
 const SAMPLE_WINDOW_MS = 24 * 3600_000
 
 /**
- * The phone's own visits since the list was made change a home's status at once, even offline.
+ * The phone's own visits since the list's `since` change a home's status at once, even offline.
+ * (`since` is when that evening's list was first made, so a re-run doesn't hide visits already made.)
  * The newest visit decides the status; each "Couldn't reach" the server can't have counted yet
  * adds an attempt.
  */
 export function withLocalVisits(data: WatchListData, outbox: Record<string, OutboxEntry>, fetchedAt: number | null): WatchItem[] {
-  const since = data.generatedAt ? Date.parse(data.generatedAt) : Date.now() - SAMPLE_WINDOW_MS
+  const from = data.since ?? data.generatedAt
+  const since = from ? Date.parse(from) : Date.now() - SAMPLE_WINDOW_MS
   const byPerson = new Map<string, OutboxEntry[]>()
   for (const e of Object.values(outbox)) {
     if (e.savedAt < since) continue
@@ -137,6 +165,7 @@ export function withLocalVisits(data: WatchListData, outbox: Record<string, Outb
       attempts: item.attempts + unseenByServer,
       triage: seen ? (newest.result?.triage ?? newest.local.triage) : null,
       visitId: newest.visitId,
+      local: true,
       queued: newest.state === "queued",
     }
   })
@@ -146,8 +175,10 @@ export function useWatchList(): WatchListView {
   const snap = watchList.use()
   const outbox = useOutbox()
   return useMemo(() => {
-    const data = snap.data ?? SAMPLE
-    const origin = snap.data ? (snap.state === "ok" ? "live" : "saved") : "sample"
+    // A saved "no list" answer (data null, `at` set) still means no list, even offline.
+    const none = !snap.data && (snap.state === "none" || (snap.at !== null && snap.state !== "unavailable"))
+    const data = snap.data ?? (none ? NO_LIST : SAMPLE)
+    const origin = snap.data ? (snap.state === "ok" ? "live" : "saved") : none ? "none" : "sample"
     const items = withLocalVisits(data, outbox, snap.data ? snap.at : null)
     return {
       ...data,
