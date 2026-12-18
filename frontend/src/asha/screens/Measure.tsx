@@ -5,7 +5,7 @@ import { Link, useLocation, useParams } from "wouter"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Checkbox } from "@/components/ui/checkbox"
-import { demoPerson } from "@/lib/demo"
+import { usePerson } from "@/lib/people"
 import { saveVisit } from "@/lib/outbox"
 import { rules } from "@/lib/rules"
 import type { Sign } from "@/lib/triage-core"
@@ -17,7 +17,7 @@ import { cn } from "@/lib/utils"
 // (lib/outbox.ts) and opens the result, or emergency mode on any emergency sign.
 export function Measure() {
   const { personId = "" } = useParams()
-  const person = demoPerson(personId)
+  const person = usePerson(personId)
   const [, navigate] = useLocation()
   const [signs, setSigns] = useState<Set<string>>(new Set())
   const [handCount, setHandCount] = useState("")
@@ -56,7 +56,7 @@ export function Measure() {
         <div>
           <p className="text-lg font-semibold">{person.name}</p>
           <p className="text-sm text-muted-foreground">
-            {person.age} · {person.kind === "child" ? "Child" : "Elder"}
+            {person.age} · {person.kind === "child" ? "Child" : "Elder"}{person.householdId && ` · House ${person.householdId}`}
           </p>
         </div>
       </div>
