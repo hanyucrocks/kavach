@@ -18,6 +18,12 @@ Parameters:
     Description: >
       Parameter Store prefix holding token, phone_number_id, app_secret and
       verify_token for the WhatsApp Cloud API. Create these by hand.
+  AppOrigin:
+    Type: String
+    Default: https://main.d147n7se5ruzje.amplifyapp.com
+    Description: >
+      The hosted app (Amplify). The only website, besides localhost for development,
+      whose pages may call the API from a browser.
 
 Globals:
   Function:
@@ -44,7 +50,10 @@ Resources:
     Properties:
       Description: One front door for the ASHA app, the CHO dashboard and the WhatsApp webhook
       CorsConfiguration:
-        AllowOrigins: ["*"]   # dev only; narrow to the Amplify domain before the demo
+        # The hosted app plus the local dev server. Phones on the LAN reach the API through
+        # the dev server's /api proxy (frontend/vite.config.ts), so they need no entry here.
+        # The WhatsApp webhook is server to server: CORS doesn't apply to it.
+        AllowOrigins: [!Ref AppOrigin, "https://localhost:5173", "http://localhost:5173"]
         AllowMethods: [GET, POST, OPTIONS]
         AllowHeaders: [content-type]
         MaxAge: 600
@@ -127,11 +136,13 @@ Resources:
       Environment:
         Variables:
           WA_SEND_FN: !Ref WaSendFn
+          APP_URL: !Sub "${AppOrigin}/"  # kavach_watchlist {{3}}; becomes /asha/ with row 44
       Policies:
         - DynamoDBCrudPolicy: { TableName: !Ref WatchListsTable }
         - DynamoDBReadPolicy: { TableName: !Ref PeopleTable }
         - DynamoDBReadPolicy: { TableName: !Ref VisitsTable }
         - DynamoDBReadPolicy: { TableName: !Ref StaffTable }
+        - DynamoDBReadPolicy: { TableName: !Ref ReferralsTable }  # tier 1: open referral, follow-up due
         - LambdaInvokePolicy: { FunctionName: !Ref WaSendFn }
       Events:
         GetWatchlist:

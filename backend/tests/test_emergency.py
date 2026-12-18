@@ -160,3 +160,75 @@ def test_unknown_person_is_404(world):
 def test_emergency_sign_hindi_matches_the_rules_file():
     rules = json.loads((ROOT / "backend/functions/visits/triage_rules.json").read_text(encoding="utf-8"))
     assert wa_send.EMERGENCY_SIGNS_HI == {s["id"]: s["hi"] for s in rules["emergencySigns"]["signs"]}
+
+
+# ---------------------------------------------------------------- failed alerts (A's PR #8 review)
+
+def fail_sends(monkeypatch, why="no_token"):
+    def boom(_payload):
+        raise wa_send.SendError(None, why)
+    monkeypatch.setattr(wa_send, "_post", boom)
+
+
+def test_failed_alert_says_so_and_is_tried_again_on_the_next_call(world, monkeypatch):
+    tables, _, sent = world
+    good_post = wa_send._post
+    fail_sends(monkeypatch)
+    code, out = start()
+    assert code == 201 and out["alertSent"] is False
+    em = tables["REFERRALS_TABLE"].rows["R-em000001"]
+    assert "alertQueuedAt" not in em and "alertSentAt" not in em  # free to try again
+
+    monkeypatch.setattr(wa_send, "_post", good_post)
+    code, out = call("POST /emergency/{id}/called", {"line": "112", "calledAt": "2026-12-19T07:44:00+05:30"}, "R-em000001")
+    assert code == 200 and out["alertSent"] is True
+    assert [m["to"] for m in sent] == [CHO, BLOCK]
+    call("POST /emergency/{id}/called", {"line": "102", "calledAt": "2026-12-19T07:46:00+05:30"}, "R-em000001")
+    assert len(sent) == 2  # sent once it worked, never again
+
+
+def test_resending_the_start_retries_a_failed_alert(world, monkeypatch):
+    _, _, sent = world
+    good_post = wa_send._post
+    fail_sends(monkeypatch)
+    assert start()[1]["alertSent"] is False
+    monkeypatch.setattr(wa_send, "_post", good_post)
+    code, out = start()  # the phone's "send the alert again", or a queue retry
+    assert code == 200 and out["duplicate"] is True and out["alertSent"] is True and len(sent) == 2
+
+
+def test_duplicate_and_reused_answers_report_the_stored_alert(world):
+    _, _, sent = world
+    start()
+    assert start()[1]["alertSent"] is True  # duplicate: read from alertSentAt, not sent again
+    out = start(eid="R-em000002", line="112", at="2026-12-19T07:45:00+05:30")[1]
+    assert out["reused"] is True and out["alertSent"] is True and len(sent) == 2
+
+
+def test_nobody_to_alert_is_not_sent(world):
+    tables, _, sent = world
+    for sid in ("S-CHO-01", "S-BLOCK-01"):
+        del tables["STAFF_TABLE"].rows[sid]["waPhone"]
+    code, out = start()
+    assert code == 201 and out["alertSent"] is False and sent == []
+    assert "alertQueuedAt" not in tables["REFERRALS_TABLE"].rows["R-em000001"]
+
+
+def test_a_stale_claim_from_a_dead_request_is_taken_over(world):
+    tables, _, sent = world
+    start()
+    em = tables["REFERRALS_TABLE"].rows["R-em000001"]
+    del em["alertSentAt"]
+    em["alertQueuedAt"] = "2026-01-01T00:00:00+00:00"  # long ago: that request died mid-send
+    sent.clear()
+    assert start()[1]["alertSent"] is True and len(sent) == 2
+
+
+def test_a_fresh_claim_is_not_sent_twice(world):
+    tables, _, sent = world
+    start()
+    em = tables["REFERRALS_TABLE"].rows["R-em000001"]
+    del em["alertSentAt"]
+    em["alertQueuedAt"] = emergency._now()  # another request is sending right now
+    sent.clear()
+    assert start()[1]["alertSent"] is False and sent == []

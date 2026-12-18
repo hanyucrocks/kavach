@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Print sections of docs/kavach-plan.pdf as text, with page breaks marked.
+"""Print sections of docs/kavach-plan-v2.pdf (the baseline since D5) as text, with page breaks marked.
 
   python3 .claude/skills/plan-check/section.py list      # section titles with pages
   python3 .claude/skills/plan-check/section.py 13        # one section
@@ -14,9 +14,10 @@ import subprocess
 import sys
 from pathlib import Path
 
-PDF = Path(__file__).resolve().parents[3] / "docs" / "kavach-plan.pdf"
+PDF = Path(__file__).resolve().parents[3] / "docs" / "kavach-plan-v2.pdf"
 FOOTER = re.compile(r"^Kavach \(working name\) \|.*Page (\d+)\s*$")
 HEADING = re.compile(r"^ (\d{1,2})\. +\S")  # one leading space; list items inside sections have two
+WRAPPED = re.compile(r"^ [a-z]+$")  # the last word of a heading that ran onto a second line
 
 
 def load() -> tuple[str, list[tuple[int, str, int, list[str]]]]:
@@ -42,6 +43,11 @@ def load() -> tuple[str, list[tuple[int, str, int, list[str]]]]:
             current[3].append(line)
         else:
             intro.append(line)
+    # A heading that wraps leaves its last word alone on the next line ("... from a shaky" / "phone").
+    sections = [
+        (n, f"{title} {body[1].strip()}" if len(body) > 1 and WRAPPED.match(body[1]) else title, pg, body)
+        for n, title, pg, body in sections
+    ]
     return "\n".join(intro), sections
 
 

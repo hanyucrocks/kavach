@@ -117,8 +117,10 @@ class FakeTable:
         self._check(row, ConditionExpression, names, values)
         if row is None:
             row = self.rows[Key[self.key]] = dict(Key)
-        set_part, _, remove_part = UpdateExpression.partition(" REMOVE ")
-        for clause in _split_top(set_part[len("SET "):], ","):
+        expr = " " + UpdateExpression.strip()  # so a REMOVE-only update splits like "SET ... REMOVE ..."
+        set_part, _, remove_part = expr.partition(" REMOVE ")
+        set_part = set_part.strip()
+        for clause in (_split_top(set_part[len("SET "):], ",") if set_part else []):
             field, expr = (s.strip() for s in clause.split(" = ", 1))
             field = names.get(field, field)
             m = re.fullmatch(r"list_append\(if_not_exists\((\w+), (:\w+)\), (:\w+)\)", expr)
