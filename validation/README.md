@@ -2,22 +2,31 @@
 
 This folder checks measureFn's counter against clips recorded at known breathing rates. The counter itself lives in [backend/functions/measure/breath.py](../backend/functions/measure/breath.py). Both the Lambda and these scripts import that same file, so a number seen here is the number the API returns.
 
-Thursday's 18:00 checkpoint is a count within ±3/min on all 6 clips. If it's missed, the fallback is tap-assisted counting (SPEC §3.3).
+Two things depend on it (plan v2, [kavach-plan-v2.pdf](../docs/kavach-plan-v2.pdf)):
+
+- **Fri 12:00 go/no-go (§6):** a live phone count within ±3/min of the metronome makes the camera the main method in the demo. If it fails, the demo loop runs on tap counting, and the camera stays in the app and video, labelled experimental, with work on it until Sat 14:00.
+- **The validation table (§14):** 30+ clips. It reports mean error, the share within ±2, ±3 and ±5/min next to health workers' 39%, 47% and 67%, the refusal rate, and any shaken clip that got a count.
 
 ## Setup (once)
 
 ```sh
 cd validation
 uv sync          # Python 3.13 (same as the Lambda), numpy, scipy, opencv, matplotlib, pytest
-uv run pytest -q # 28 tests on synthetic signals and a synthetic video; all should pass
+uv run pytest -q # 36 tests on synthetic signals and a synthetic video; all should pass
 ```
 
 ## 1. Record the clips
 
-The plan calls for 6 adult clips at metronome rates of 15, 25, 35 and 45 breaths/min. Record each rate once. Then record 25 and 35 a second time with a different shirt, light or person.
+Protocol from plan v2 §14 (PLAN-CHANGES rows 12 and 43):
 
-- **Metronome:** set it to twice the breath rate, so 30 clicks for 15 breaths/min. Breathe in on one click and out on the next.
-- **Pose:** the person lies on their back. Clothes with some pattern or folds work best. A completely plain shirt gives the tracker nothing to follow.
+- **Who:** A breathes. A family volunteer, who isn't filmed, holds the phone and counts by hand (row 43). The metronome can play on the laptop's speakers (set 1 did) or in A's earphones; with speakers the hand count isn't blind to the tones, so the session log says which. Any reading taken without the volunteer (phone on a stand) is reported separately, because a phone on a stand doesn't shake. Vary the conditions instead of the people: lying and reclining, t-shirt and sweater, daylight and dim light with the torch.
+- **Rates:** 12, 16, 20, 25, 30, 35, 40, 45 per minute, in 4 sets of 8. Breathe shallowly at the higher rates, rest between takes, and stop if dizzy. Child-range rates (30–70) only on a hand-under-blanket rig. Add 3 shaken clips. 40 are planned; stop at 30+.
+- **Truth:** the metronome rate, cross-checked by the volunteer's 60 s hand count. Record it with `--hand` (step 2) or `extract.py hand` (below). `run.py` flags any clip where the two differ by more than 3/min, because that clip's truth is doubtful.
+- **Two ways to record:**
+  - **On the phone, through the capture module (preferred).** Use the dev page (see [capture/README.md](../frontend/src/asha/capture/README.md)). **Save signal** downloads `p<HHMMSS>_<rate>.json`; copy it into `signals/`. This tests the real phone path, and these readings are what the go/no-go counts. Then record the hand count with `uv run extract.py hand p093015_25 24`. No video exists for these, so skip steps 2 and 3's extraction.
+  - **As a video**, using the rest of this section. Use it for the blanket rig, or to keep a clip for re-tuning.
+- **Metronome:** `uv run metronome.py <rate>`, or set any metronome to twice the breath rate, so 30 clicks for 15 breaths/min. Breathe in on one click and out on the next.
+- **Pose:** the person lies on their back. The tracker follows the line where the tummy meets the background, so that line needs contrast: a plain dark shirt against a light wall works. A plain shirt against a background of the same shade gives it nothing to follow; then use clothes with some pattern or folds.
 - **Framing:**
   - Stand or sit at the person's side. Hold the phone upright (portrait) about 50 cm from the tummy, tilted about 45° down. Don't film from straight overhead.
   - The counter measures up-and-down movement in the picture. From the side, the tummy rising shows as clear up-and-down movement. From above, it only shows as a slight zoom.
@@ -30,15 +39,16 @@ The plan calls for 6 adult clips at metronome rates of 15, 25, 35 and 45 breaths
   - On iPhone, go to Settings → Camera → Formats and choose **Most Compatible** (H.264).
   - If a clip won't open, convert it with `ffmpeg -i in.mov -c:v libx264 -an out.mp4`.
 - **Name:** use `c01_15.mp4`, `c02_25.mp4` and so on: clip number, underscore, breaths/min. The true rate is read from the name.
-- **Optional 7th clip:** shake the phone on purpose and name it `x07_25.mp4`. It checks that the counter refuses instead of guessing.
+- **Shaken clips:** shake the phone on purpose and name them with an `x`, like `x07_25.mp4`. They check that the counter refuses instead of guessing.
 
 Copy the videos into `validation/clips/`. That folder is git-ignored. **Videos never leave this laptop:** they aren't committed or uploaded, in line with "no video leaves the phone". Only the extracted numbers in `signals/` are committed.
 
 ## 2. Pick the boxes (once per clip)
 
 ```sh
-uv run extract.py pick clips/c01_15.mp4
-uv run extract.py pick clips/x07_25.mp4 --expect refuse   # the shaken clip
+uv run extract.py pick clips/c01_15.mp4 --hand 15        # with the other member's hand count
+uv run extract.py pick clips/x07_25.mp4 --expect refuse   # a shaken clip
+uv run extract.py hand c01_15 16                          # add or correct a hand count later
 ```
 
 For each clip, two windows open, one after the other:
@@ -46,7 +56,7 @@ For each clip, two windows open, one after the other:
 1. Drag a box over the part of the tummy that rises and falls, then press ENTER.
 2. Drag a box over something still, then press ENTER.
 
-Each box needs to be at least 24 px tall. The boxes are saved to `clips.csv`, together with the true rate and whether the clip should count or be refused.
+Each box needs to be at least 24 px tall. The boxes are saved to `clips.csv`, together with the true rate, the hand count and whether the clip should count or be refused. Re-picking a clip keeps its hand count.
 
 ## 3. Extract the signals, then run the counter
 
@@ -55,16 +65,24 @@ uv run extract.py          # every clip in clips.csv -> signals/<clip>.json (--f
 uv run run.py --plot       # table, summary, results.csv, plots/<clip>.png
 ```
 
-`run.py` prints one row per clip:
+`run.py` prints one row per clip and phone reading:
 
 | Column | Meaning |
 |---|---|
+| `truth`, `hand` | The metronome rate, and the hand count that cross-checks it |
 | `fft`, `peaks` | The two independent estimates |
 | `dominance` | Share of in-band power near the FFT peak |
 | `background` | Background motion ÷ tummy motion |
 | `halves` | Gap between the first-half and second-half rates |
 
-It then reports the summary that goes on the slide: mean error, and the share of readings within ±2, ±3 and ±5/min next to health workers' 39%, 47% and 67%. Last comes the checkpoint verdict.
+It then reports the summary that goes on the slide (v2 §14):
+
+- mean error, and the share of readings within ±2, ±3 and ±5/min next to health workers' 39%, 47% and 67%;
+- the refusal rate;
+- any shaken clip that got a count;
+- clips whose hand count is more than 3/min off the metronome.
+
+Last come the Fri 12:00 go/no-go verdict, which passes on a phone reading (`p…`) within ±3/min, and the count towards 30+ clips.
 
 Each `signals/<clip>.json` is already a `POST /measure` body. Once B's stack is up, you can send it to the live API:
 

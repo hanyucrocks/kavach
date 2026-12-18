@@ -1,5 +1,5 @@
 """Run measureFn's counter (backend/functions/measure/breath.py) over every extracted
-clip and report the error against the metronome truth.
+clip and phone reading, and report the error against the metronome truth (plan v2 section 14).
 
   uv run run.py            # table + summary; writes results.csv
   uv run run.py --plot     # also plots/<clip>.png: filtered signal with counted peaks, and the spectrum
@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -22,8 +23,9 @@ from extract import read_manifest, truth_from_name  # noqa: E402
 
 # Health workers' counts within +-N/min of the reference, median share (plan, ref [3]).
 HUMAN = {2: 39, 3: 47, 5: 67}
-CHECKPOINT_CLIPS = 6  # Thu 18:00: "counter within +-3/min on all 6 clips"
-COLUMNS = ["clip", "truth", "expect", "result", "bpm", "err", "fft", "peaks", "conf", "dominance", "background", "halves", "seconds"]
+TARGET_CLIPS = 30  # plan v2 section 14: "40 clips planned; stop at 30+"
+PHONE = re.compile(r"^p\d{6}")  # readings saved by the capture dev page: p<HHMMSS>_<rate>.json
+COLUMNS = ["clip", "truth", "hand", "expect", "result", "bpm", "err", "fft", "peaks", "conf", "dominance", "background", "halves", "seconds"]
 
 
 def evaluate(d: Path, plot: bool) -> list[dict]:
@@ -41,6 +43,7 @@ def evaluate(d: Path, plot: bool) -> list[dict]:
         row = {
             "clip": clip,
             "truth": truth,
+            "hand": float(m["hand_bpm"]) if m.get("hand_bpm") else None,
             "expect": m.get("expect") or "pass",
             "result": "count" if r.ok else r.reason,
             "bpm": r.breaths_per_min,
@@ -67,7 +70,7 @@ def report(rows: list[dict]) -> None:
     refused = len(should_count) - len(counted)
     if counted:
         errs = np.abs([r["err"] for r in counted])
-        print(f"Readings given: {len(counted)} of {len(should_count)} clips ({refused} refused, asked to retake)")
+        print(f"Readings given: {len(counted)} of {len(should_count)} clips; refusal rate {refused / len(should_count):.0%} ({refused} asked to retake)")
         print(f"Mean absolute error: {errs.mean():.1f}/min, worst {errs.max():g}/min")
         for n, human in HUMAN.items():
             print(f"Within +-{n}/min: {np.mean(errs <= n):4.0%}   (health workers: {human}%)")
@@ -79,13 +82,22 @@ def report(rows: list[dict]) -> None:
         wrong = [r["clip"] for r in should_refuse if r["result"] == "count"]
         print(f"Shaken clips refused: {len(should_refuse) - len(wrong)} of {len(should_refuse)}" + (f"; counted anyway: {', '.join(wrong)}" if wrong else ""))
 
-    good = [r for r in counted if abs(r["err"]) <= breath.AGREE_BPM]
-    passed = len(should_count) >= CHECKPOINT_CLIPS and len(good) == len(should_count)
+    # Truth is the metronome, cross-checked by one hand count (v2 section 14). A big gap means the
+    # breathing didn't follow the metronome, so that clip's truth is doubtful.
+    paced = [r for r in should_count if r["hand"] is not None]
+    off = [r["clip"] for r in paced if abs(r["hand"] - r["truth"]) > breath.AGREE_BPM]
     print(
-        f"\nCHECKPOINT (Thu 18:00, all {CHECKPOINT_CLIPS} clips within +-3/min): {'PASS' if passed else 'NOT YET'}"
-        f" - {len(good)} of {len(should_count)} clips within +-3/min"
-        + (f"; {CHECKPOINT_CLIPS - len(should_count)} clips still to record" if len(should_count) < CHECKPOINT_CLIPS else "")
+        f"Hand counts: {len(paced)} of {len(should_count)} clips"
+        + (f"; differ from the metronome by more than {breath.AGREE_BPM}/min: {', '.join(off)} (check those clips' truth)" if off else "")
     )
+
+    phone = [r for r in counted if PHONE.match(r["clip"])]
+    live = [r for r in phone if abs(r["err"]) <= breath.AGREE_BPM]
+    print(
+        f"\nGO/NO-GO (Fri 12:00, plan v2 section 6: a live phone count within +-{breath.AGREE_BPM}/min of the metronome):"
+        f" {'PASS' if live else 'NOT YET'} - {len(live)} of {len(phone)} phone readings within +-{breath.AGREE_BPM}/min"
+    )
+    print(f"Validation set: {len(rows)} of {TARGET_CLIPS}+ clips recorded")
 
 
 def _fmt(v, signed: bool = False) -> str:
