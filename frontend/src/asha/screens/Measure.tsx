@@ -44,7 +44,7 @@ export function Measure() {
         ? { method: "tap", breathsPerMin: bpm, quality: "NOT_USED", refusals: [], verification: "MANUAL" }
         : null,
     })
-    navigate(triage === "EMERGENCY" ? "/emergency" : `/result/${visitId}`)
+    navigate(triage === "EMERGENCY" ? `/emergency/visit/${visitId}` : `/result/${visitId}`)
   }
 
   return (

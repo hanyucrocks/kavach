@@ -156,16 +156,18 @@ Resources:
   EmergencyFn:
     Type: AWS::Serverless::Function
     Properties:
-      Description: POST /emergency, POST /emergency/{id}/called - alerts, state helpline numbers (owner B)
+      Description: POST /emergency, /emergency/{id}/called, /emergency/{id}/hospital - alert once, 2-hour check (owner B)
       CodeUri: backend/functions/emergency/
       Environment:
         Variables:
           WA_SEND_FN: !Ref WaSendFn
+          EMERGENCY_FLOW_ARN: !Ref EmergencyFlow
       Policies:
         - DynamoDBCrudPolicy: { TableName: !Ref ReferralsTable }
         - DynamoDBReadPolicy: { TableName: !Ref StaffTable }
         - DynamoDBReadPolicy: { TableName: !Ref PeopleTable }
         - LambdaInvokePolicy: { FunctionName: !Ref WaSendFn }
+        - StepFunctionsExecutionPolicy: { StateMachineName: !GetAtt EmergencyFlow.Name }
       Events:
         StartEmergency:
           Type: HttpApi
@@ -173,6 +175,9 @@ Resources:
         Called108:
           Type: HttpApi
           Properties: { ApiId: !Ref KavachApi, Method: POST, Path: "/emergency/{id}/called" }
+        ReachedHospital:
+          Type: HttpApi
+          Properties: { ApiId: !Ref KavachApi, Method: POST, Path: "/emergency/{id}/hospital" }
 
   WaSendFn:
     Type: AWS::Serverless::Function
@@ -231,6 +236,17 @@ Resources:
       Policies:
         - LambdaInvokePolicy: { FunctionName: !Ref WaSendFn }
         - LambdaInvokePolicy: { FunctionName: !Ref ReferralsFn }
+
+  EmergencyFlow:
+    Type: AWS::Serverless::StateMachine
+    Properties:
+      Name: !Sub ${AWS::StackName}-EmergencyFlow
+      Type: STANDARD
+      DefinitionUri: statemachine/emergency.asl.json
+      DefinitionSubstitutions:
+        WaSendFnArn: !GetAtt WaSendFn.Arn
+      Policies:
+        - LambdaInvokePolicy: { FunctionName: !Ref WaSendFn }
 
   # ------------------------------------------------------------ DynamoDB
 
@@ -328,6 +344,8 @@ Outputs:
     Value: !Sub https://${KavachApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}
   ReferralFlowArn:
     Value: !Ref ReferralFlow
+  EmergencyFlowArn:
+    Value: !Ref EmergencyFlow
   AudioBucketName:
     Description: Polly Hindi clips
     Value: !Ref AudioBucket

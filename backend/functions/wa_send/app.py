@@ -10,6 +10,9 @@ Actions (event["action"]):
                   block officer (skipped if the CHO answered first).
   followup        ReferralFlow FollowUpDue. ADVISED -> FOLLOW_UP_DUE, kavach_followup to the ASHA.
   cho_reply       From referralsFn record_advice. kavach_cho_reply to the ASHA.
+  emergency       From emergencyFn. kavach_emergency to the CHO and block officer, once.
+  hospital_check  EmergencyFlow, 2 h after the call (demo: 2 min): if nobody has answered
+                  "Reached hospital?", a free-form reminder to the CHO and block officer.
   text            Free-form text to one staff member (testing inside the 24-hour window).
 
 A failed send never raises: the referral keeps its token, so the CHO dashboard reply still works
@@ -23,7 +26,7 @@ import os
 import re
 import urllib.error
 import urllib.request
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import boto3
 from boto3.dynamodb.conditions import Attr
@@ -76,11 +79,25 @@ BODIES = {
     ),
     "kavach_cho_reply": "CHO का जवाब आ गया है।\n{1} के लिए सलाह: {2}\nपूरी जानकारी ऐप में देखें।",
     "kavach_followup": "आज {1} का फ़ॉलो-अप है।\nघर जाकर साँस दोबारा गिनें और ऐप में दर्ज करें।",
+    "kavach_emergency": "🚨 आपातकाल: {1}\nलक्षण: {2}\nआशा ने {3} बजे {4} पर कॉल किया।\nलोकेशन: {5}\nकृपया तुरंत ध्यान दें।",
     "kavach_sla_escalation": (
         "समय पर जवाब नहीं मिला।\n{1} का केस ({2}, साँस {3}/मिनट) CHO को भेजा गया था, पर {4} में जवाब नहीं आया।\n"
         "आशा: {5}\nकृपया आज ही देखें।"
     ),
 }
+
+# The emergency signs' Hindi, for kavach_emergency {{2}}. Must match triage_rules.json
+# (backend/tests/test_whatsapp.py checks it): waSendFn can't read the visits folder.
+EMERGENCY_SIGNS_HI = {
+    "not_breathing": "साँस नहीं ले रहा / हाँफ रहा",
+    "struggling": "साँस लेने में बहुत तकलीफ़",
+    "blue_lips": "होंठ या जीभ नीले",
+    "cannot_wake": "जगाने पर नहीं जागता",
+    "fitting_now": "अभी दौरा पड़ रहा है",
+    "cold_unresponsive": "बहुत ठंडा और कोई प्रतिक्रिया नहीं",
+}
+BUTTON_ONLY_HI = "आपातकाल बटन दबाया गया"
+IST = timezone(timedelta(hours=5, minutes=30))  # India has no daylight saving
 
 # Meta error codes that mean "this template can't be used yet": fall back to free-form.
 TEMPLATE_NOT_READY = {132000, 132001, 132015, 132016}
@@ -367,6 +384,71 @@ def cho_reply(event: dict) -> dict:
     return {"ok": True, "messageId": msg_id}
 
 
+def _map_link(referral: dict, person: dict) -> str:
+    """The phone's pin if it sent one, else the household's location from the register."""
+    loc = referral.get("location") or ({"lat": person["lat"], "lon": person["lon"]} if "lat" in person else None)
+    if not loc:
+        return "-"
+    return f"https://maps.google.com/?q={float(loc['lat']):.5f},{float(loc['lon']):.5f}"
+
+
+def _send_each(phones: list, **message) -> tuple[list[str], SendError | None]:
+    """Sends to each phone; one failing doesn't stop the other."""
+    ids, error = [], None
+    for phone in phones:
+        try:
+            ids.append(send_whatsapp(phone, **message))
+        except SendError as e:
+            error = e
+    return ids, error
+
+
+def emergency(event: dict) -> dict:
+    referral = _referral(event["referralId"])
+    person = _person(referral["personId"])
+    signs = [EMERGENCY_SIGNS_HI[s] for s in referral.get("signs", []) if s in EMERGENCY_SIGNS_HI]
+    first_call = (referral.get("calls") or [{}])[0]
+    line = first_call.get("line", "-")
+    called = referral.get("ambulanceCalledAt")
+    at = datetime.fromisoformat(called).astimezone(IST).strftime("%H:%M") if called else "-"
+    params = [
+        _who(person),
+        ", ".join(signs) or BUTTON_ONLY_HI,
+        at,
+        # Demo mode dials a team phone, never 108: say so, and never put that number in a message.
+        f"डेमो नंबर ({line})" if DEMO_MODE else line,
+        _map_link(referral, person),
+    ]
+    recipients = [_staff_by_role("CHO", referral.get("village")), _staff_by_role("BLOCK")]
+    ids, error = _send_each([r.get("waPhone") for r in recipients if r], template="kavach_emergency", params=params)
+    for msg_id in ids:
+        _note_sent(referral["referralId"], msg_id, {"alertSentAt": _now()})
+    if not ids:
+        if error:
+            raise error
+        # Nobody has a WhatsApp number: nothing was sent, so emergencyFn must not say "alerted".
+        return {"ok": False, "reason": "no_recipients"}
+    return {"ok": True, "messageIds": ids}
+
+
+def hospital_check(event: dict) -> dict:
+    referral = _referral(event["referralId"])
+    if referral.get("status") != "EMERGENCY_OPEN":
+        return {"ok": True, "skipped": "answered"}
+    person = _person(referral["personId"])
+    wait = "2 मिनट" if DEMO_MODE else "2 घंटे"
+    text_hi = (f"रिमाइंडर: {_who(person)} का आपातकाल {wait} पहले दर्ज हुआ था। "
+               "आशा ने अभी तक नहीं बताया कि मरीज़ अस्पताल पहुँचे या नहीं। कृपया पता करें।")
+    recipients = [_staff_by_role("CHO", referral.get("village")), _staff_by_role("BLOCK")]
+    # Free-form: arrives only inside each recipient's 24-hour window (no template for this yet).
+    ids, error = _send_each([r.get("waPhone") for r in recipients if r], text=text_hi)
+    for msg_id in ids:
+        _note_sent(referral["referralId"], msg_id, {"hospitalReminderAt": _now()})
+    if not ids and error:
+        raise error
+    return {"ok": True, "messageIds": ids}
+
+
 def text(event: dict) -> dict:
     staff = _staff(event.get("staffId"))
     msg_id = send_whatsapp(staff.get("waPhone"), text=str(event.get("text") or "Kavach test"))
@@ -374,7 +456,7 @@ def text(event: dict) -> dict:
 
 
 HANDLERS = {"case_alert": case_alert, "sla_escalation": sla_escalation, "followup": followup,
-            "cho_reply": cho_reply, "text": text}
+            "cho_reply": cho_reply, "emergency": emergency, "hospital_check": hospital_check, "text": text}
 
 
 # ---------------------------------------------------------------- entry

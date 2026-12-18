@@ -6,7 +6,7 @@ import { useHashLocation } from "wouter/use-hash-location"
 import { DemoBanner } from "@/components/DemoBanner"
 import { KavachMark } from "@/components/KavachMark"
 import { startOutbox, usePendingCount } from "@/lib/outbox"
-import { Emergency } from "./screens/Emergency"
+import { Emergency, EmergencyFromVisit, EmergencyStart } from "./screens/Emergency"
 import { Measure } from "./screens/Measure"
 import { Result } from "./screens/Result"
 import { WatchList } from "./screens/WatchList"
@@ -34,7 +34,9 @@ function Shell() {
           <Route path="/" component={WatchList} />
           <Route path="/measure/:personId" component={Measure} />
           <Route path="/result/:visitId" component={Result} />
-          <Route path="/emergency" component={Emergency} />
+          <Route path="/emergency" component={EmergencyStart} />
+          <Route path="/emergency/visit/:visitId" component={EmergencyFromVisit} />
+          <Route path="/emergency/e/:id" component={Emergency} />
           <Route>
             <Redirect to="/" />
           </Route>

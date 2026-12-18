@@ -4,7 +4,8 @@ import { useEffect, useState } from "react"
 
 import { API_URL, ASHA_ID } from "./config"
 
-export type ReferralStatus = "PENDING_CHO" | "ADVISED" | "ESCALATED_SLA" | "FOLLOW_UP_DUE" | "COMPLETED" | "NOT_COMPLETED"
+export type ReferralStatus =
+  | "PENDING_CHO" | "ADVISED" | "ESCALATED_SLA" | "FOLLOW_UP_DUE" | "COMPLETED" | "NOT_COMPLETED" | "EMERGENCY_OPEN"
 export type ChoDecision = "BRING" | "HOME" | "ESC"
 
 /** What referralsFn returns per referral (PLAN-CHANGES row 28). */
@@ -28,6 +29,9 @@ export interface ReferralView {
   method?: "camera" | "tap"
   verification?: string
   /** First name and household code for the block view (behind the dashboard). */
+  /** Emergencies (kind EMERGENCY): the calls made and the signs ticked. */
+  calls?: { line: string; at: string }[]
+  signs?: string[]
   person?: { firstName?: string; householdId?: string; ageGroup?: string; village?: string; villageName?: string }
 }
 

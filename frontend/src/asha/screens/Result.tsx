@@ -90,7 +90,7 @@ function Seen({ entry }: { entry: OutboxEntry }) {
 
       {triage === "EMERGENCY" && (
         <Link
-          href="/emergency"
+          href={`/emergency/visit/${entry.visitId}`}
           className="flex h-16 items-center justify-center gap-3 rounded-2xl bg-triage-emergency text-xl font-bold text-white shadow-lg"
         >
           <Siren className="size-7" aria-hidden="true" />

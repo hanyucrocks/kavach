@@ -129,18 +129,25 @@ export function useVisit(visitId: string): OutboxEntry | undefined {
 /** Visits saved on the phone and not yet accepted by the server. */
 export function usePendingCount(): number {
   const all = useOutbox()
+  const queuedJobs = useJobs()
   return Object.values(all).filter((e) => e.state === "queued").length
+    + Object.values(queuedJobs).filter((j) => j.state === "queued").length
 }
 
 // ---------------------------------------------------------------- saving
 
-function newVisitId(): string {
+/** A phone-made id: the prefix plus a UUID (or a time-and-random fallback on old browsers). */
+export function newId(prefix: "V" | "R"): string {
   const rand = globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`
-  return `V-${rand}`
+  return `${prefix}-${rand}`
+}
+
+function newVisitId(): string {
+  return newId("V")
 }
 
 /** The time with the phone's own offset, so the record reads in IST. */
-function localIso(d = new Date()): string {
+export function localIso(d = new Date()): string {
   const off = -d.getTimezoneOffset()
   const sign = off >= 0 ? "+" : "-"
   const pad = (n: number) => String(Math.floor(Math.abs(n))).padStart(2, "0")
@@ -224,19 +231,19 @@ export function saveUnreachable(input: {
 /** Errors a retry can't fix: the visit itself is wrong. Everything else is retried. */
 const PERMANENT = new Set([400, 404, 409, 422])
 
-async function send(e: OutboxEntry): Promise<Partial<OutboxEntry>> {
+async function postJson(path: string, body: unknown): Promise<{ state?: EntryState; result?: unknown; error?: string }> {
   if (!API_URL) return { error: "no_api_url" }
   const ctrl = new AbortController()
   const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS)
   try {
-    const res = await fetch(`${API_URL}/visits`, {
+    const res = await fetch(`${API_URL}${path}`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify(e.body),
+      body: JSON.stringify(body),
       signal: ctrl.signal,
     })
     const data = await res.json().catch(() => ({}))
-    if (res.ok && data.ok) return { state: "sent", result: data as VisitResult, error: undefined }
+    if (res.ok && data.ok) return { state: "sent", result: data, error: undefined }
     if (PERMANENT.has(res.status)) return { state: "rejected", error: data.reason ?? `http_${res.status}` }
     return { error: "server_error" }
   } catch {
@@ -246,24 +253,125 @@ async function send(e: OutboxEntry): Promise<Partial<OutboxEntry>> {
   }
 }
 
-let flushing: Promise<void> | null = null
+async function send(e: OutboxEntry): Promise<Partial<OutboxEntry>> {
+  const out = await postJson("/visits", e.body)
+  return { ...out, result: out.result as VisitResult | undefined }
+}
 
-/** Sends every queued visit that is due. One run at a time; safe to call as often as you like. */
+// ---------------------------------------------------------------- other requests (jobs)
+// Emergency requests use the same queue: saved first, sent when online, retried with backoff.
+// A job can wait for an earlier job (afterJob): its path takes that job's result id, because the
+// server may answer with a different id (say, a reused open emergency).
+
+const JOBS_KEY = "kavach.jobs.v1"
+
+export interface Job {
+  id: string
+  /** Path to POST; "{id}" is replaced by the afterJob result's emergencyId. */
+  path: string
+  body: Record<string, unknown>
+  afterJob?: string
+  state: EntryState
+  attempts: number
+  nextTryAt: number
+  savedAt: number
+  result?: Record<string, unknown>
+  error?: string
+}
+
+let jobs: Record<string, Job> = (() => {
+  try {
+    const all = JSON.parse(localStorage.getItem(JOBS_KEY) ?? "{}") as Record<string, Job>
+    const cutoff = Date.now() - KEEP_SENT_MS
+    return Object.fromEntries(Object.entries(all).filter(([, j]) => j.state !== "sent" || j.savedAt > cutoff))
+  } catch {
+    return {}
+  }
+})()
+
+function writeJobs(next: Record<string, Job>) {
+  jobs = next
+  try {
+    localStorage.setItem(JOBS_KEY, JSON.stringify(next))
+  } catch {
+    // as for visits: kept in memory
+  }
+  listeners.forEach((l) => l())
+}
+
+function updateJob(id: string, patch: Partial<Job>) {
+  const j = jobs[id]
+  if (j) writeJobs({ ...jobs, [id]: { ...j, ...patch } })
+}
+
+/** Queues a POST and tries to send it at once. Returns the job id. */
+export function queueJob(path: string, body: Record<string, unknown>, afterJob?: string): string {
+  const id = newId("V").replace(/^V-/, "J-")
+  writeJobs({ ...jobs, [id]: { id, path, body, afterJob, state: "queued", attempts: 0, nextTryAt: 0, savedAt: Date.now() } })
+  void flush()
+  return id
+}
+
+export function useJobs(): Record<string, Job> {
+  return useSyncExternalStore(subscribe, () => jobs)
+}
+
+async function sendJob(j: Job): Promise<Partial<Job> | null> {
+  let path = j.path
+  if (j.afterJob) {
+    const before = jobs[j.afterJob]
+    if (!before || before.state !== "sent") return null // wait: not an attempt
+    path = path.replace("{id}", encodeURIComponent(String(before.result?.emergencyId ?? "")))
+  }
+  const out = await postJson(path, j.body)
+  return { ...out, result: out.result as Record<string, unknown> | undefined }
+}
+
+let flushing: Promise<void> | null = null
+let flushAgain = false
+
+/**
+ * Sends everything queued that is due. One run at a time; safe to call as often as you like.
+ * Emergency jobs go first: v2 §9 (E4) says the alert skips the queue, so it never waits behind
+ * the day's saved visits on a weak network. Anything queued during a run gets a run of its own.
+ */
 export function flush(force = false): Promise<void> {
-  if (flushing) return flushing
+  if (flushing) {
+    flushAgain = true
+    return flushing
+  }
   flushing = (async () => {
+    const runStart = Date.now()
+    const dueJobs = Object.values(jobs)
+      .filter((j) => j.state === "queued" && (force || j.nextTryAt <= Date.now()))
+      .sort((a, b) => a.savedAt - b.savedAt)
+    for (const j of dueJobs) {
+      const patch = await sendJob(jobs[j.id] ?? j)
+      if (patch === null) continue
+      const attempts = j.attempts + 1
+      const backoff = Math.min(MAX_BACKOFF_MS, 5_000 * 2 ** Math.min(attempts, 10))
+      updateJob(j.id, { ...patch, attempts, nextTryAt: patch.state ? 0 : Date.now() + backoff })
+      if (patch.error === "offline" || patch.error === "no_api_url") return // the rest would fail the same way
+    }
     const due = Object.values(cache)
       .filter((e) => e.state === "queued" && (force || e.nextTryAt <= Date.now()))
       .sort((a, b) => a.savedAt - b.savedAt)
     for (const e of due) {
+      // An emergency queued meanwhile goes before the next visit.
+      // (flushAgain then starts the next run, jobs first.)
+      if (Object.values(jobs).some((j) => j.state === "queued" && j.savedAt >= runStart)) break
       const patch = await send(e)
       const attempts = e.attempts + 1
       const backoff = Math.min(MAX_BACKOFF_MS, 5_000 * 2 ** Math.min(attempts, 10))
       update(e.visitId, { ...patch, attempts, nextTryAt: patch.state ? 0 : Date.now() + backoff })
-      if (patch.error === "offline" || patch.error === "no_api_url") break // the rest would fail the same way
+      if (patch.error === "offline" || patch.error === "no_api_url") return
     }
   })().finally(() => {
     flushing = null
+    if (flushAgain) {
+      flushAgain = false
+      void flush()
+    }
   })
   return flushing
 }

@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState } from "react"
 import { API_URL } from "./config"
 import type { ChoDecision, ReferralStatus, ReferralView } from "./referrals"
 
-export const LIST_STATUSES: ReferralStatus[] = ["PENDING_CHO", "ESCALATED_SLA", "ADVISED", "FOLLOW_UP_DUE"]
+export const LIST_STATUSES: ReferralStatus[] = ["EMERGENCY_OPEN", "PENDING_CHO", "ESCALATED_SLA", "ADVISED", "FOLLOW_UP_DUE"]
 const POLL_MS = 15_000
 
 export type Viewer = "CHO" | "BLOCK"
