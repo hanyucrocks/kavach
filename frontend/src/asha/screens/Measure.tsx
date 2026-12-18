@@ -1,31 +1,51 @@
 import { ArrowLeft, Camera, ChevronRight, Hand } from "lucide-react"
-import { Link, useParams } from "wouter"
+import { useState, type ReactNode } from "react"
+import { Link, useLocation, useParams } from "wouter"
 
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Checkbox } from "@/components/ui/checkbox"
 import { demoPerson } from "@/lib/demo"
+import { saveVisit } from "@/lib/outbox"
+import { rules } from "@/lib/rules"
+import type { Sign } from "@/lib/triage-core"
 import { cn } from "@/lib/utils"
 
-const DANGER_SIGNS = {
-  child: [
-    { hi: "पी नहीं पा रहा", en: "Cannot drink" },
-    { hi: "दौरे / झटके", en: "Convulsions" },
-    { hi: "बहुत सुस्त", en: "Very drowsy" },
-    { hi: "छाती अंदर धँसना", en: "Chest indrawing" },
-  ],
-  elder: [
-    { hi: "कंपकंपी", en: "Shivering" },
-    { hi: "उलझन", en: "Confusion" },
-    { hi: "लड़खड़ाती बोली", en: "Slurred speech" },
-    { hi: "सुस्ती", en: "Drowsiness" },
-  ],
-}
-
-// Screen 2: 60 s breath count + danger signs (POST /measure, then triage). Shell only.
+// Screen 2: 60 s breath count + danger signs. The camera block is a placeholder for A's capture
+// module (frontend/src/asha/capture/), which will hand this screen a CaptureOutcome. Until then the
+// hand count below is the count (the plan's tap fallback). "See result" saves the visit on the phone
+// (lib/outbox.ts) and opens the result, or emergency mode on any emergency sign.
 export function Measure() {
   const { personId = "" } = useParams()
   const person = demoPerson(personId)
+  const [, navigate] = useLocation()
+  const [signs, setSigns] = useState<Set<string>>(new Set())
+  const [handCount, setHandCount] = useState("")
+  const { emergency, danger } = rules.signsFor(person.ageGroup)
+
+  const bpm = Number.parseInt(handCount, 10)
+  const validCount = Number.isFinite(bpm) && bpm > 0 && bpm <= 150
+  const canSave = validCount || signs.size > 0
+
+  const toggle = (id: string, on: boolean) =>
+    setSigns((prev) => {
+      const next = new Set(prev)
+      if (on) next.add(id)
+      else next.delete(id)
+      return next
+    })
+
+  const save = () => {
+    const { visitId, triage } = saveVisit({
+      personId: person.personId,
+      ageGroup: person.ageGroup,
+      dangerSigns: [...signs],
+      measurement: validCount
+        ? { method: "tap", breathsPerMin: bpm, quality: "NOT_USED", refusals: [], verification: "MANUAL" }
+        : null,
+    })
+    navigate(triage === "EMERGENCY" ? "/emergency" : `/result/${visitId}`)
+  }
 
   return (
     <div className="space-y-4 px-4 pt-4">
@@ -40,6 +60,15 @@ export function Measure() {
           </p>
         </div>
       </div>
+
+      <SignList
+        title={<><span className="hindi">आपातकाल के संकेत</span> <span className="text-muted-foreground">· Emergency signs</span></>}
+        note="Any of these opens emergency mode at once."
+        signs={emergency}
+        checked={signs}
+        onToggle={toggle}
+        tone="emergency"
+      />
 
       <Card className="gap-0 overflow-hidden rounded-2xl py-0">
         <div className="relative aspect-[4/3] bg-navy-deep">
@@ -63,31 +92,71 @@ export function Measure() {
         <Camera aria-hidden="true" />
         <span className="hindi">60 सेकंड गिनती शुरू करें</span>
       </Button>
-      <p className="-mt-2 text-center text-xs text-muted-foreground">Camera module: Member A · tap-assisted fallback if needed</p>
+      <p className="-mt-2 text-center text-xs text-muted-foreground">Camera module: Member A · until then, count by hand below</p>
 
-      <Card className="rounded-2xl">
-        <CardHeader>
-          <CardTitle className="text-base font-semibold">
-            <span className="hindi">खतरे के संकेत</span> <span className="text-muted-foreground">· Danger signs</span>
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-1">
-          {DANGER_SIGNS[person.kind].map((s) => (
-            <label key={s.en} className="flex min-h-12 items-center gap-3 rounded-lg px-1 active:bg-muted">
-              <Checkbox className="size-6" />
-              <span className="hindi text-base">{s.hi}</span>
-              <span className="text-sm text-muted-foreground">{s.en}</span>
-            </label>
-          ))}
-          <p className="pt-2 text-xs text-muted-foreground">Any danger sign makes the case at least RED.</p>
-        </CardContent>
+      <Card className="gap-2 rounded-2xl px-4">
+        <label htmlFor="hand-count" className="text-base font-semibold">
+          <span className="hindi">हाथ से गिनी साँसें (60 सेकंड)</span>{" "}
+          <span className="text-muted-foreground">· Hand count</span>
+        </label>
+        <input
+          id="hand-count"
+          inputMode="numeric"
+          pattern="[0-9]*"
+          maxLength={3}
+          value={handCount}
+          onChange={(e) => setHandCount(e.target.value.replace(/\D/g, ""))}
+          placeholder="—"
+          className="h-14 w-32 rounded-xl border bg-background px-4 text-3xl font-bold tabular-nums"
+        />
+        {handCount !== "" && !validCount && <p className="text-sm text-triage-red">Enter a count from 1 to 150.</p>}
       </Card>
 
-      <Link href={`/result/${person.personId}`} className={cn(buttonVariants({ size: "xl" }), "w-full")}>
+      <SignList
+        title={<><span className="hindi">खतरे के संकेत</span> <span className="text-muted-foreground">· Danger signs</span></>}
+        note="Any danger sign makes the case at least RED."
+        signs={danger}
+        checked={signs}
+        onToggle={toggle}
+      />
+
+      <Button size="xl" className="w-full" disabled={!canSave} onClick={save}>
         <span className="hindi">नतीजा देखें</span>
         <ChevronRight aria-hidden="true" />
-      </Link>
+      </Button>
+      {!canSave && <p className="-mt-2 text-center text-xs text-muted-foreground">Count the breaths or tick a sign first.</p>}
     </div>
+  )
+}
+
+function SignList({
+  title, note, signs, checked, onToggle, tone,
+}: {
+  title: ReactNode
+  note: string
+  signs: Sign[]
+  checked: Set<string>
+  onToggle: (id: string, on: boolean) => void
+  tone?: "emergency"
+}) {
+  return (
+    <Card className={cn("rounded-2xl", tone === "emergency" && "border-triage-emergency/40")}>
+      <CardHeader>
+        <CardTitle className="text-base font-semibold">{title}</CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-1">
+        {signs.map((s) => (
+          <label key={s.id} className="flex min-h-12 items-center gap-3 rounded-lg px-1 active:bg-muted">
+            <Checkbox className="size-6" checked={checked.has(s.id)} onCheckedChange={(v) => onToggle(s.id, v === true)} />
+            <span className="min-w-0">
+              <span className="hindi block text-base">{s.hi}</span>
+              <span className="block text-sm text-muted-foreground">{s.en}</span>
+            </span>
+          </label>
+        ))}
+        <p className="pt-2 text-xs text-muted-foreground">{note}</p>
+      </CardContent>
+    </Card>
   )
 }
 

@@ -40,7 +40,11 @@ export default defineConfig({
   resolve: {
     alias: { '@': path.resolve(root, './src') },
   },
-  server: { host: true },
+  server: {
+    host: true,
+    // The app bundles the triage rules from the backend folder (one file for server and phone).
+    fs: { allow: [root, path.resolve(root, '../backend/functions/visits')] },
+  },
   build: {
     rollupOptions: {
       input: {

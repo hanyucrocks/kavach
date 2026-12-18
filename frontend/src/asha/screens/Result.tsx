@@ -1,83 +1,284 @@
-import { CheckCircle2, Circle, Send, Volume2 } from "lucide-react"
+import {
+  CheckCircle2, Circle, CloudOff, Loader2, MessageCircleReply, RefreshCw, Siren, TriangleAlert, Volume2,
+} from "lucide-react"
+import type { ReactNode } from "react"
 import { Link, useParams } from "wouter"
 
 import { TriageBadge } from "@/components/TriageBadge"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
-import type { Triage } from "@/lib/api-types"
 import { demoPerson } from "@/lib/demo"
+import { retry, useVisit, type OutboxEntry } from "@/lib/outbox"
+import { ADVICE, isAnswered, useReferral } from "@/lib/referrals"
+import { rules } from "@/lib/rules"
 import { TRIAGE } from "@/lib/triage"
+import type { TriageLevel } from "@/lib/triage-core"
 import { cn } from "@/lib/utils"
 
-const LEVELS: Triage[] = ["EMERGENCY", "RED", "YELLOW", "GREEN"]
-
-// Screen 3: triage result, Hindi audio, case card to the CHO. Shows a sample RED result.
+// Screen 3: the result of one visit, from the phone's queue (lib/outbox.ts).
+// Shows the phone's own triage at once, works offline, and switches to the server's
+// answer once the visit is sent. RED and YELLOW then follow the case to the CHO's reply.
 export function Result() {
-  const { personId = "" } = useParams()
-  const person = demoPerson(personId)
-  const sample: Triage = "RED"
-  const Icon = TRIAGE[sample].icon
+  const { visitId = "" } = useParams()
+  const entry = useVisit(visitId)
+
+  if (!entry) {
+    return (
+      <div className="space-y-4 px-4 pt-8 text-center">
+        <p className="hindi text-lg font-semibold">यह जाँच इस फ़ोन पर नहीं मिली</p>
+        <p className="text-sm text-muted-foreground">This visit isn't saved on this phone.</p>
+        <BackLink />
+      </div>
+    )
+  }
+  if (entry.body.outcome === "UNREACHABLE") return <Unreachable entry={entry} />
+  return <Seen entry={entry} />
+}
+
+function Seen({ entry }: { entry: OutboxEntry }) {
+  const person = demoPerson(entry.personId)
+  const server = entry.result
+  const triage = (server?.triage ?? entry.local.triage ?? "GREEN") as TriageLevel
+  const reasons = server?.reasons ?? entry.local.reasons
+  const count = server?.countForTriage ?? entry.local.countForTriage
+  const t = TRIAGE[triage]
+  const Icon = t.icon
+  const fastBpm = rules.fastBpm(entry.ageGroup)
+  const m = entry.body.measurement
 
   return (
     <div className="space-y-4 px-4 pt-4">
       <Card className="gap-0 overflow-hidden rounded-2xl py-0">
-        <div className="flex items-center gap-4 bg-triage-red p-5 text-white">
+        <div className={cn("flex items-center gap-4 p-5", t.solid)}>
           <Icon className="size-12 shrink-0" aria-hidden="true" />
           <div>
-            <p className="hindi text-2xl font-bold">{TRIAGE[sample].hindi}</p>
-            <p className="hindi text-lg">{TRIAGE[sample].action}</p>
+            <p className="hindi text-2xl font-bold">{t.hindi}</p>
+            <p className="hindi text-lg">{t.action}</p>
           </div>
         </div>
         <div className="grid grid-cols-2 divide-x">
           <div className="p-4">
             <p className="text-xs text-muted-foreground">Breaths / min</p>
-            <p className="text-3xl font-bold tabular-nums">64</p>
-            <p className="text-xs text-muted-foreground">fast for age (≥ 60)</p>
+            <p className="text-3xl font-bold tabular-nums">{count ?? "—"}</p>
+            <p className="text-xs text-muted-foreground">
+              {methodLabel(m)}
+              {fastBpm !== null && ` · fast ≥ ${fastBpm}`}
+            </p>
           </div>
           <div className="p-4">
             <p className="text-xs text-muted-foreground">Patient</p>
             <p className="truncate text-base font-semibold">{person.name}</p>
-            <p className="text-xs text-muted-foreground">sample result · demo</p>
+            <p className="text-xs text-muted-foreground">{person.age} · demo</p>
           </div>
         </div>
+        {reasons.length > 0 && (
+          <ul className="space-y-1 border-t px-4 py-3">
+            {reasons.map((r) => (
+              <li key={r} className="hindi flex items-start gap-2 text-sm">
+                <TriangleAlert className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                {rules.reasonHi(r, entry.ageGroup)}
+              </li>
+            ))}
+          </ul>
+        )}
+        {m?.verification === "DISAGREED" && (
+          <p className="border-t px-4 py-2 text-xs text-muted-foreground">
+            Camera {m.breathsPerMin} · hand count {m.manualBpm}: the higher count sets the triage.
+          </p>
+        )}
       </Card>
 
+      {triage === "EMERGENCY" && (
+        <Link
+          href="/emergency"
+          className="flex h-16 items-center justify-center gap-3 rounded-2xl bg-triage-emergency text-xl font-bold text-white shadow-lg"
+        >
+          <Siren className="size-7" aria-hidden="true" />
+          <span className="hindi">आपातकाल मोड खोलें</span>
+        </Link>
+      )}
+
+      {/* Hindi audio comes with the Polly clips; until then the text is the advice. */}
       <Button size="xl" variant="outline" className="w-full" disabled>
         <Volume2 aria-hidden="true" />
         <span className="hindi">हिंदी में सुनें</span>
+        <span className="text-xs opacity-70">(soon)</span>
       </Button>
 
-      <Card className="gap-3 rounded-2xl">
-        <p className="px-4 text-sm font-semibold">Case card → CHO on WhatsApp</p>
-        <ol className="space-y-2 px-4">
-          {["Case card saved", "CHO alerted on WhatsApp", "CHO's reply, read out in Hindi"].map((step, i) => (
-            <li key={step} className="flex items-center gap-2.5 text-sm">
-              {i === 0 ? (
-                <CheckCircle2 className="size-5 text-triage-green" aria-hidden="true" />
-              ) : (
-                <Circle className="size-5 text-muted-foreground/50" aria-hidden="true" />
-              )}
-              <span className={i === 0 ? "" : "text-muted-foreground"}>{step}</span>
-            </li>
-          ))}
-        </ol>
-        <div className="px-4">
-          <Button size="xl" className="w-full" disabled>
-            <Send aria-hidden="true" />
-            <span className="hindi">CHO को भेजें</span>
-          </Button>
-        </div>
-      </Card>
+      {(server?.handCountNeeded ?? entry.local.handCountNeeded) ? (
+        <HandCountNeeded personId={entry.personId} />
+      ) : (
+        (triage === "RED" || triage === "YELLOW") && <CaseCard entry={entry} />
+      )}
+      {triage === "GREEN" && <HomeCare />}
 
-      <div className="flex flex-wrap justify-center gap-2 pt-1">
-        {LEVELS.map((t) => (
-          <TriageBadge key={t} triage={t} size="sm" variant="soft" />
-        ))}
-      </div>
+      <SyncStatus entry={entry} />
 
-      <Link href="/" className={cn(buttonVariants({ variant: "ghost", size: "lg" }), "w-full")}>
-        Back to watch list
-      </Link>
+      {server && entry.local.triage && server.triage !== entry.local.triage && (
+        <p className="text-center text-xs text-muted-foreground">
+          The phone said <TriageBadge triage={entry.local.triage} size="sm" variant="soft" />; the server's result is
+          shown.
+        </p>
+      )}
+
+      <p className="hindi text-center text-xs text-muted-foreground">
+        साँस गिनने में मदद, यह निदान नहीं है · Counting aid, not a diagnosis
+      </p>
+      <BackLink />
     </div>
   )
+}
+
+/** RED or YELLOW: the case card's path to the CHO and back (ReferralFlow). */
+function CaseCard({ entry }: { entry: OutboxEntry }) {
+  const referralId = entry.result?.referralId
+  const ref = useReferral(referralId)
+  const answered = isAnswered(ref)
+  const sent = entry.state === "sent"
+
+  const steps: { done: boolean; label: ReactNode }[] = [
+    { done: true, label: <><span className="hindi">केस कार्ड फ़ोन पर सहेजा</span> · saved on the phone</> },
+    { done: sent && !!referralId, label: <><span className="hindi">CHO को WhatsApp पर भेजा</span> · CHO alerted</> },
+    { done: answered, label: <><span className="hindi">CHO का जवाब</span> · CHO's reply</> },
+  ]
+
+  return (
+    <Card className="gap-3 rounded-2xl">
+      <p className="px-4 text-sm font-semibold">Case card → CHO</p>
+      <ol className="space-y-2 px-4">
+        {steps.map((s, i) => (
+          <li key={i} className="flex items-center gap-2.5 text-sm">
+            {s.done ? (
+              <CheckCircle2 className="size-5 shrink-0 text-triage-green" aria-hidden="true" />
+            ) : (
+              <Circle className="size-5 shrink-0 text-muted-foreground/50" aria-hidden="true" />
+            )}
+            <span className={s.done ? "" : "text-muted-foreground"}>{s.label}</span>
+          </li>
+        ))}
+      </ol>
+
+      {answered && ref?.choAction && (
+        <div className="mx-4 rounded-xl bg-triage-green-soft p-4">
+          <p className="flex items-center gap-2 text-xs font-semibold text-triage-green">
+            <MessageCircleReply className="size-4" aria-hidden="true" />
+            CHO {ref.choVia === "dashboard" ? "(dashboard)" : "(WhatsApp)"}
+          </p>
+          <p className="hindi mt-1 text-xl font-bold">{ADVICE[ref.choAction].hi}</p>
+          <p className="text-sm text-muted-foreground">{ADVICE[ref.choAction].en}</p>
+        </div>
+      )}
+      {!answered && ref?.status === "ESCALATED_SLA" && (
+        <p className="hindi mx-4 rounded-xl bg-triage-yellow-soft p-3 text-sm">
+          CHO ने समय पर जवाब नहीं दिया: ब्लॉक अधिकारी को सूचना भेजी गई है। मरीज़ की हालत बिगड़े तो आपातकाल बटन दबाएँ।
+        </p>
+      )}
+      {sent && referralId && !answered && ref?.status !== "ESCALATED_SLA" && (
+        <p className="flex items-center gap-2 px-4 text-sm text-muted-foreground">
+          <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+          <span className="hindi">CHO के जवाब का इंतज़ार</span>
+        </p>
+      )}
+    </Card>
+  )
+}
+
+/** The camera count alone raised the triage: no referral until a hand count confirms it (v2 §6). */
+function HandCountNeeded({ personId }: { personId: string }) {
+  return (
+    <Card className="gap-2 rounded-2xl border-triage-yellow px-4">
+      <p className="hindi text-lg font-semibold">60 सेकंड हाथ से साँसें गिनें</p>
+      <p className="hindi text-sm">
+        कैमरे की गिनती अकेले केस भेजने के लिए काफ़ी नहीं है। हाथ से गिनकर दोबारा सहेजें, तब केस CHO को जाएगा।
+      </p>
+      <p className="text-xs text-muted-foreground">
+        A camera count alone never sends a case. Count by hand for 60 s and save again; then the case goes to the CHO.
+      </p>
+      <Link href={`/measure/${personId}`} className={cn(buttonVariants({ size: "lg" }), "w-full")}>
+        <span className="hindi">हाथ से गिनें</span> · Count by hand
+      </Link>
+    </Card>
+  )
+}
+
+function HomeCare() {
+  return (
+    <Card className="gap-1 rounded-2xl px-4">
+      <p className="hindi text-lg font-semibold">घर पर देखभाल</p>
+      <p className="hindi text-sm">गरम रखें, दूध / पानी पिलाते रहें। हालत बिगड़े या कोई खतरे का संकेत दिखे तो दोबारा जाँचें।</p>
+      <p className="text-xs text-muted-foreground">Keep warm, keep feeding. Recheck if worse or if any danger sign appears.</p>
+    </Card>
+  )
+}
+
+/** Where the visit is: on the phone only, sent, or refused by the server. */
+function SyncStatus({ entry }: { entry: OutboxEntry }) {
+  if (entry.state === "sent") {
+    return (
+      <p className="flex items-center justify-center gap-2 text-sm text-triage-green">
+        <CheckCircle2 className="size-4" aria-hidden="true" />
+        <span className="hindi">भेजा गया</span> · saved on the server
+      </p>
+    )
+  }
+  if (entry.state === "rejected") {
+    return (
+      <div className="rounded-xl border border-triage-red/30 bg-triage-red-soft p-3 text-sm">
+        <p className="font-semibold text-triage-red">The server refused this visit ({entry.error}).</p>
+        <p className="text-muted-foreground">It is still saved on this phone. Tell your CHO if this keeps happening.</p>
+        <Button variant="outline" size="sm" className="mt-2" onClick={() => retry(entry.visitId)}>
+          <RefreshCw aria-hidden="true" /> Try again
+        </Button>
+      </div>
+    )
+  }
+  return (
+    <div className="flex items-center justify-between gap-3 rounded-xl bg-muted p-3 text-sm">
+      <span className="flex items-center gap-2">
+        <CloudOff className="size-4 shrink-0" aria-hidden="true" />
+        <span>
+          <span className="hindi">फ़ोन पर सहेजा, नेटवर्क मिलते ही भेजा जाएगा</span>
+          <span className="block text-xs text-muted-foreground">
+            Saved on the phone; sends when online{entry.attempts > 0 ? ` · ${entry.attempts} ${entry.attempts === 1 ? "try" : "tries"}` : ""}
+            {entry.error === "no_api_url" ? " · API URL not set" : ""}
+          </span>
+        </span>
+      </span>
+      <Button variant="outline" size="sm" onClick={() => retry(entry.visitId)}>
+        <RefreshCw aria-hidden="true" /> Send
+      </Button>
+    </div>
+  )
+}
+
+function Unreachable({ entry }: { entry: OutboxEntry }) {
+  const person = demoPerson(entry.personId)
+  return (
+    <div className="space-y-4 px-4 pt-6">
+      <Card className="gap-1 rounded-2xl px-4">
+        <p className="hindi text-xl font-bold">संपर्क नहीं हो सका</p>
+        <p className="text-sm text-muted-foreground">Couldn't reach {person.name}.</p>
+        <p className="hindi pt-2 text-sm">यह घर अगली सूची में फिर आएगा। दो बार संपर्क न होने पर CHO को दिखेगा।</p>
+        <p className="text-xs text-muted-foreground">The home stays on the next list; after 2 tries the CHO sees it.</p>
+      </Card>
+      <SyncStatus entry={entry} />
+      <BackLink />
+    </div>
+  )
+}
+
+function BackLink() {
+  return (
+    <Link href="/" className={cn(buttonVariants({ variant: "ghost", size: "lg" }), "w-full")}>
+      Back to watch list
+    </Link>
+  )
+}
+
+function methodLabel(m: OutboxEntry["body"]["measurement"]): string {
+  if (!m) return "no count"
+  if (m.method === "tap") return "hand count"
+  if (m.verification === "CONFIRMED") return "camera, hand-checked"
+  if (m.manualBpm !== undefined) return "camera + hand count"
+  return "camera"
 }

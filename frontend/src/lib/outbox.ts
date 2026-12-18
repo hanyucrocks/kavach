@@ -1,0 +1,289 @@
+// Send-when-online queue for visits (v2: offline capture is core).
+//
+// saveVisit() is the hand-off from the Measure screen: it makes the visitId, works out triage
+// on the phone with the same rules as the server, and stores the visit here before anything is
+// sent. The queue then posts it to POST /visits whenever the phone is online, retrying with
+// backoff. visitsFn is idempotent on visitId, so a retry after a lost response is safe.
+//
+// Stored in localStorage on the ASHA's phone: ids, counts, signs and triage. No names.
+import { useSyncExternalStore } from "react"
+
+import type { RefusalReason } from "./api-types"
+import { API_URL, ASHA_ID } from "./config"
+import { rules } from "./rules"
+import type { TriageLevel } from "./triage-core"
+
+const KEY = "kavach.outbox.v1"
+const KEEP_SENT_MS = 7 * 24 * 3600 * 1000
+const TIMEOUT_MS = 15_000
+const POLL_MS = 20_000
+const MAX_BACKOFF_MS = 5 * 60_000
+
+/** What one breath count produces. Same shape as A's CaptureOutcome (frontend/src/asha/capture/outcome.ts). */
+export interface Measurement {
+  method: "camera" | "tap"
+  breathsPerMin: number
+  manualBpm?: number
+  confidence?: number
+  estimates?: { fft: number; peaks: number }
+  consentAt?: string
+  quality: "PASS" | "REFUSED" | "NOT_USED"
+  refusals: RefusalReason[]
+  verification: "UNVERIFIED" | "CONFIRMED" | "DISAGREED" | "MANUAL"
+  algoVersion?: string
+}
+
+/** POST /visits request (docs/VISITS-API.md). */
+export interface VisitBody {
+  visitId: string
+  personId: string
+  ashaId: string
+  ts: string
+  outcome: "SEEN" | "UNREACHABLE"
+  dangerSigns?: string[]
+  measurement?: Measurement | null
+  clientTriage?: TriageLevel
+  attemptNote?: "nobody_home" | "refused" | "other"
+  caregiverAsked?: boolean
+}
+
+/** POST /visits response. */
+export interface VisitResult {
+  ok: true
+  visitId: string
+  outcome: "SEEN" | "UNREACHABLE"
+  triage: TriageLevel | null
+  reasons: string[]
+  countForTriage: number | null
+  referralId: string | null
+  openEmergency: boolean
+  /** The camera count alone raised the triage: saved, but no referral until a hand count confirms it. */
+  handCountNeeded?: boolean
+  rulesVersion: string
+  duplicate: boolean
+}
+
+export type EntryState = "queued" | "sent" | "rejected"
+
+export interface OutboxEntry {
+  visitId: string
+  personId: string
+  ageGroup: string
+  body: VisitBody
+  /** Triage worked out on the phone, shown at once; the server's replaces it once sent. */
+  local: { triage: TriageLevel | null; reasons: string[]; countForTriage: number | null; handCountNeeded?: boolean }
+  state: EntryState
+  attempts: number
+  nextTryAt: number
+  savedAt: number
+  result?: VisitResult
+  /** Why the last try failed: "offline", "server_error", "no_api_url", or the server's reason. */
+  error?: string
+}
+
+type Outbox = Record<string, OutboxEntry>
+
+// ---------------------------------------------------------------- store
+
+let cache: Outbox = load()
+const listeners = new Set<() => void>()
+
+function load(): Outbox {
+  try {
+    const all = JSON.parse(localStorage.getItem(KEY) ?? "{}") as Outbox
+    const cutoff = Date.now() - KEEP_SENT_MS
+    return Object.fromEntries(Object.entries(all).filter(([, e]) => e.state !== "sent" || e.savedAt > cutoff))
+  } catch {
+    return {}
+  }
+}
+
+function write(next: Outbox) {
+  cache = next
+  try {
+    localStorage.setItem(KEY, JSON.stringify(next))
+  } catch {
+    // Storage full or blocked: the visit stays in memory and is still sent while the app is open.
+  }
+  listeners.forEach((l) => l())
+}
+
+function update(visitId: string, patch: Partial<OutboxEntry>) {
+  const e = cache[visitId]
+  if (e) write({ ...cache, [visitId]: { ...e, ...patch } })
+}
+
+function subscribe(l: () => void) {
+  listeners.add(l)
+  return () => listeners.delete(l)
+}
+
+export function useOutbox(): Outbox {
+  return useSyncExternalStore(subscribe, () => cache)
+}
+
+export function useVisit(visitId: string): OutboxEntry | undefined {
+  return useOutbox()[visitId]
+}
+
+/** Visits saved on the phone and not yet accepted by the server. */
+export function usePendingCount(): number {
+  const all = useOutbox()
+  return Object.values(all).filter((e) => e.state === "queued").length
+}
+
+// ---------------------------------------------------------------- saving
+
+function newVisitId(): string {
+  const rand = globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`
+  return `V-${rand}`
+}
+
+/** The time with the phone's own offset, so the record reads in IST. */
+function localIso(d = new Date()): string {
+  const off = -d.getTimezoneOffset()
+  const sign = off >= 0 ? "+" : "-"
+  const pad = (n: number) => String(Math.floor(Math.abs(n))).padStart(2, "0")
+  const local = new Date(d.getTime() + off * 60_000).toISOString().slice(0, 19)
+  return `${local}${sign}${pad(off / 60)}:${pad(off % 60)}`
+}
+
+function enqueue(entry: OutboxEntry): string {
+  write({ ...cache, [entry.visitId]: entry })
+  void flush()
+  return entry.visitId
+}
+
+/**
+ * v2 §6: a camera count is never the only evidence for a referral. Same rule as visitsFn's
+ * hand_count_needed(): an unconfirmed camera count, no sign, and a RED or YELLOW result.
+ */
+export function handCountNeeded(m: Measurement | null | undefined, signs: string[], triage: TriageLevel): boolean {
+  return !!m && m.method === "camera" && m.verification === "UNVERIFIED" && m.manualBpm === undefined
+    && signs.length === 0 && (triage === "RED" || triage === "YELLOW")
+}
+
+/** The count triage uses: the higher of the camera and hand counts (the safer side). */
+export function countForTriage(m: Measurement | null | undefined): number | null {
+  if (!m) return null
+  return Math.max(m.breathsPerMin, m.manualBpm ?? 0)
+}
+
+/**
+ * The Measure screen's hand-off. Saves the visit on the phone first, then sends it.
+ * Returns the visitId: open /result/:visitId, or emergency mode when the triage is EMERGENCY.
+ */
+export function saveVisit(input: {
+  personId: string
+  ageGroup: string
+  dangerSigns: string[]
+  measurement: Measurement | null
+}): { visitId: string; triage: TriageLevel } {
+  const count = countForTriage(input.measurement)
+  const local = rules.triage(input.ageGroup, count, input.dangerSigns)
+  const visitId = newVisitId()
+  const body: VisitBody = {
+    visitId,
+    personId: input.personId,
+    ashaId: ASHA_ID,
+    ts: localIso(),
+    outcome: "SEEN",
+    dangerSigns: [...new Set(input.dangerSigns)],
+    measurement: input.measurement,
+    clientTriage: local.triage,
+  }
+  enqueue({
+    visitId, personId: input.personId, ageGroup: input.ageGroup, body,
+    local: { ...local, countForTriage: count, handCountNeeded: handCountNeeded(input.measurement, body.dangerSigns ?? [], local.triage) },
+    state: "queued", attempts: 0, nextTryAt: 0, savedAt: Date.now(),
+  })
+  return { visitId, triage: local.triage }
+}
+
+/** The "Couldn't reach" button: an UNREACHABLE visit, so the home carries over to the next list. */
+export function saveUnreachable(input: {
+  personId: string
+  ageGroup: string
+  attemptNote: "nobody_home" | "refused" | "other"
+  caregiverAsked: boolean
+}): string {
+  const visitId = newVisitId()
+  return enqueue({
+    visitId, personId: input.personId, ageGroup: input.ageGroup,
+    body: {
+      visitId, personId: input.personId, ashaId: ASHA_ID, ts: localIso(), outcome: "UNREACHABLE",
+      attemptNote: input.attemptNote, caregiverAsked: input.caregiverAsked,
+    },
+    local: { triage: null, reasons: [], countForTriage: null },
+    state: "queued", attempts: 0, nextTryAt: 0, savedAt: Date.now(),
+  })
+}
+
+// ---------------------------------------------------------------- sending
+
+/** Errors a retry can't fix: the visit itself is wrong. Everything else is retried. */
+const PERMANENT = new Set([400, 404, 409, 422])
+
+async function send(e: OutboxEntry): Promise<Partial<OutboxEntry>> {
+  if (!API_URL) return { error: "no_api_url" }
+  const ctrl = new AbortController()
+  const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS)
+  try {
+    const res = await fetch(`${API_URL}/visits`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(e.body),
+      signal: ctrl.signal,
+    })
+    const data = await res.json().catch(() => ({}))
+    if (res.ok && data.ok) return { state: "sent", result: data as VisitResult, error: undefined }
+    if (PERMANENT.has(res.status)) return { state: "rejected", error: data.reason ?? `http_${res.status}` }
+    return { error: "server_error" }
+  } catch {
+    return { error: "offline" }
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+let flushing: Promise<void> | null = null
+
+/** Sends every queued visit that is due. One run at a time; safe to call as often as you like. */
+export function flush(force = false): Promise<void> {
+  if (flushing) return flushing
+  flushing = (async () => {
+    const due = Object.values(cache)
+      .filter((e) => e.state === "queued" && (force || e.nextTryAt <= Date.now()))
+      .sort((a, b) => a.savedAt - b.savedAt)
+    for (const e of due) {
+      const patch = await send(e)
+      const attempts = e.attempts + 1
+      const backoff = Math.min(MAX_BACKOFF_MS, 5_000 * 2 ** Math.min(attempts, 10))
+      update(e.visitId, { ...patch, attempts, nextTryAt: patch.state ? 0 : Date.now() + backoff })
+      if (patch.error === "offline" || patch.error === "no_api_url") break // the rest would fail the same way
+    }
+  })().finally(() => {
+    flushing = null
+  })
+  return flushing
+}
+
+/** Send one visit again now: the "Try again" button, also for a visit the server refused. */
+export function retry(visitId: string) {
+  update(visitId, { state: "queued", nextTryAt: 0 })
+  void flush(true)
+}
+
+let started = false
+
+/** Call once at app start: sends on start, when the phone comes online, when the app is reopened, and every 20 s. */
+export function startOutbox() {
+  if (started) return
+  started = true
+  void flush(true)
+  window.addEventListener("online", () => void flush(true))
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") void flush(true)
+  })
+  setInterval(() => void flush(), POLL_MS)
+}

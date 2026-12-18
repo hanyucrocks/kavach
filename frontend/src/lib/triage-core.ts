@@ -1,0 +1,94 @@
+// Offline triage: a line-for-line mirror of backend/functions/visits/triage.py.
+// Pure and import-free, so a Node script can check it against the Python version.
+// The rules themselves come from the one shared file, triage_rules.json (see rules.ts).
+//
+// Order, first match wins:
+//   EMERGENCY  any emergency sign
+//   RED        any danger sign for the age band; an infant with fast breathing;
+//              or an infant or child above 70/min
+//   YELLOW     fast breathing for age, no danger sign
+//   GREEN      otherwise
+// Danger signs always override the count. A count alone never gives EMERGENCY.
+// A visit is never refused for its signs: one from another age band, or one this rules file
+// doesn't know, still counts as at least RED (PR #6 review; same as the server).
+
+export type TriageLevel = "EMERGENCY" | "RED" | "YELLOW" | "GREEN"
+export type Band = "infant" | "child" | "elder"
+
+export interface Sign {
+  id: string
+  en: string
+  hi: string
+}
+
+export interface TriageRules {
+  version: string
+  ageGroups: Record<string, { band: Band; fastBpm: number; source: string }>
+  fastIsRed: { bands: Band[] }
+  veryFastRed: { bands: Band[]; aboveBpm: number }
+  emergencySigns: { signs: Sign[] }
+  dangerSigns: Record<Band, { signs: Sign[] }>
+}
+
+export interface TriageOutcome {
+  triage: TriageLevel
+  /** Sign ids and rule names, as the server returns them: "sign:chest_indrawing", "rule:fast_for_age". */
+  reasons: string[]
+}
+
+export function makeTriage(rules: TriageRules) {
+  const emergencyIds = new Set(rules.emergencySigns.signs.map((s) => s.id))
+  function bandOf(ageGroup: string): Band {
+    const g = rules.ageGroups[ageGroup]
+    if (!g) throw new Error(`unknown ageGroup ${ageGroup}`)
+    return g.band
+  }
+
+  /** The signs the ASHA may tick for this age group: emergency signs first, then the band's danger signs. */
+  function signsFor(ageGroup: string): { emergency: Sign[]; danger: Sign[] } {
+    return { emergency: rules.emergencySigns.signs, danger: rules.dangerSigns[bandOf(ageGroup)].signs }
+  }
+
+  /** Throws only for an unknown age group. */
+  function triage(ageGroup: string, bpm: number | null, signs: string[]): TriageOutcome {
+    const band = bandOf(ageGroup)
+    const unique = [...new Set(signs)]
+
+    const emergency = unique.filter((s) => emergencyIds.has(s))
+    if (emergency.length) return { triage: "EMERGENCY", reasons: emergency.map((s) => `sign:${s}`) }
+
+    // Every other sign is a danger sign: this band's, another band's, or one we don't know.
+    const reasons = unique.filter((s) => !emergencyIds.has(s)).map((s) => `sign:${s}`)
+    const fast = bpm !== null && bpm >= rules.ageGroups[ageGroup].fastBpm
+    if (fast && rules.fastIsRed.bands.includes(band)) reasons.push("rule:infant_fast_breathing")
+    const vf = rules.veryFastRed
+    if (bpm !== null && vf.bands.includes(band) && bpm > vf.aboveBpm) reasons.push("rule:very_fast_breathing")
+    if (reasons.length) return { triage: "RED", reasons }
+
+    if (fast) return { triage: "YELLOW", reasons: ["rule:fast_for_age"] }
+    return { triage: "GREEN", reasons: [] }
+  }
+
+  const allSigns = new Map<string, Sign>(
+    [rules.emergencySigns.signs, ...Object.values(rules.dangerSigns).map((g) => g.signs)].flat().map((s) => [s.id, s]),
+  )
+
+  /** A reason as the ASHA reads it, in Hindi. */
+  function reasonHi(reason: string, ageGroup: string): string {
+    const [kind, id] = reason.split(":")
+    if (kind === "sign") return allSigns.get(id)?.hi ?? id
+    const fastBpm = rules.ageGroups[ageGroup]?.fastBpm
+    if (id === "infant_fast_breathing") return `2 महीने से छोटे शिशु की तेज़ साँस (${fastBpm} या अधिक)`
+    if (id === "very_fast_breathing") return `बहुत तेज़ साँस (${vf()} से अधिक)`
+    if (id === "fast_for_age") return `उम्र के हिसाब से तेज़ साँस (${fastBpm} या अधिक)`
+    return reason
+  }
+  const vf = () => rules.veryFastRed.aboveBpm
+
+  /** The fast-breathing threshold for an age group, or null if the group is unknown. */
+  function fastBpm(ageGroup: string): number | null {
+    return rules.ageGroups[ageGroup]?.fastBpm ?? null
+  }
+
+  return { triage, signsFor, bandOf, fastBpm, reasonHi, version: rules.version }
+}
