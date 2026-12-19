@@ -11,7 +11,7 @@ import { Container, Reveal, Section, SectionHeading, StatusChip } from "./ui"
 export function FeatureGrid() {
   return (
     <Section id="features" tone="light" labelledBy="features-title" className="pt-8 pb-24 sm:pb-32">
-      <div aria-hidden="true" className="bg-grid-light absolute inset-x-0 top-0 -z-10 h-[40rem] [mask-image:linear-gradient(to_bottom,black,transparent)]" />
+      <div aria-hidden="true" className="bg-grid-light absolute inset-x-0 -top-px -z-10 h-[40rem] [mask-image:linear-gradient(to_bottom,black,transparent)]" />
       <Container>
         <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
           <SectionHeading

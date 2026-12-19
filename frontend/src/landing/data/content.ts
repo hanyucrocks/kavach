@@ -445,11 +445,16 @@ export const FEATURES: Feature[] = [
 export const BREATH_STEPS = [
   { title: "Ask first", text: "The camera opens only after the family agrees." },
   { title: "Tap the tummy", text: "Kavach watches that spot, and a still patch of background beside it." },
-  { title: "Hold for 60 seconds", text: "Background movement is taken away, which cancels a shaky hand." },
-  { title: "Send numbers, never video", text: "The phone turns each frame into motion numbers and sends only those." },
-  { title: "Count twice", text: "In the cloud, two separate methods count the breaths." },
-  { title: "Check the reading", text: "Both counts must agree, both halves of the minute must match, and the background must be still." },
-  { title: "Try again, or count by hand", text: "If a check fails, she's told what to fix. After two failed tries, she counts by hand." },
+  { title: "Hold for 60 seconds", text: "The phone sends movement numbers, never video." },
+  { title: "Check the reading", text: "Two methods count the breaths. If they don't agree, she tries again." },
+]
+
+/** Behind "How the check works". */
+export const BREATH_CHECKS = [
+  "The background's movement is taken away from the tummy's, which cancels a shaky hand.",
+  "Two methods count the breaths on AWS Lambda. One finds the main rhythm (FFT), the other counts the peaks.",
+  "Both counts must agree, both halves of the minute must match, and the background must be still.",
+  "If a check fails, she's told what to fix. After two failed tries, she counts by hand.",
 ]
 
 /** Child 1–5 years: the WHO fast-breathing cut-off used by SAANS and F-IMNCI. */

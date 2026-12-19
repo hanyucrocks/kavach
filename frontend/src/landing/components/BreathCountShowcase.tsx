@@ -1,12 +1,16 @@
-import { Activity, CircleCheck, Hand, Info, Play, RotateCcw, ShieldCheck, TriangleAlert, Vibrate } from "lucide-react"
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react"
+import { Camera, CameraOff, ChevronDown, CircleCheck, Hand, Info, Play, RotateCcw, ShieldCheck, TriangleAlert, Vibrate, type LucideIcon } from "lucide-react"
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react"
 
+import { KavachMark } from "@/components/KavachMark"
 import { TriageBadge } from "@/components/TriageBadge"
 import type { Triage } from "@/lib/api-types"
 import { cn } from "@/lib/utils"
 
-import { BREATH_STEPS, CHILD_DANGER_SIGNS, CHILD_FAST_BPM } from "../data/content"
-import { DemoTag, Reveal, StatusChip } from "./ui"
+import { BREATH_CHECKS, BREATH_STEPS, CHILD_DANGER_SIGNS, CHILD_FAST_BPM } from "../data/content"
+import { useReducedMotion } from "../hooks"
+import { BreathRoom } from "./BreathRoom"
+import { BreathWave, COUNT_MS, type WaveLook } from "./BreathWave"
+import { Container, DemoTag, StatusChip } from "./ui"
 
 type Phase = "idle" | "consent" | "recording" | "processing" | "result" | "refused" | "hand"
 
@@ -14,6 +18,8 @@ type Phase = "idle" | "consent" | "recording" | "processing" | "result" | "refus
 const PLAY_S = 9
 const HZ = 8
 const N = 60 * HZ
+/** A reading shaken at any point before this much of the minute is refused. */
+const LAST_SHAKE = 0.97
 
 function samples(rate: number, shaky: boolean, seed: number): number[] {
   let s = seed * 9973 + 17
@@ -25,10 +31,11 @@ function samples(rate: number, shaky: boolean, seed: number): number[] {
   let drift = 0
   return Array.from({ length: N }, (_, i) => {
     const t = i / HZ
-    drift += shaky ? (rnd() - 0.5) * 0.9 : (rnd() - 0.5) * 0.04
-    drift *= shaky ? 0.97 : 0.9
-    const jolt = shaky && rnd() < 0.025 ? (rnd() - 0.5) * 3.2 : 0
-    return Math.sin(2 * Math.PI * f * t) + (rnd() - 0.5) * (shaky ? 0.5 : 0.18) + drift + jolt
+    drift += shaky ? (rnd() - 0.5) * 0.8 : (rnd() - 0.5) * 0.04
+    drift *= shaky ? 0.93 : 0.9
+    const jolt = shaky && rnd() < 0.05 ? (rnd() - 0.5) * 3.2 : 0
+    const depth = shaky ? 0.7 : 0.88 + 0.12 * Math.sin(t * 0.7 + seed)
+    return Math.sin(2 * Math.PI * f * t) * depth + (rnd() - 0.5) * (shaky ? 0.9 : 0.1) + drift + jolt
   })
 }
 
@@ -39,66 +46,96 @@ function triageFor(count: number | null, signs: Set<string>): Triage | null {
 }
 
 export function BreathCountShowcase() {
+  const reduced = useReducedMotion()
   const [rate, setRate] = useState(34)
-  const [shaky, setShaky] = useState(false)
   const [phase, setPhase] = useState<Phase>("idle")
-  const [progress, setProgress] = useState(0)
+  /** The point in the minute, 0 to 1, where the phone started to shake. */
+  const [shakenAt, setShakenAt] = useState<number | null>(null)
+  /** She asked to see a shaky reading before the family had been asked. */
+  const [shakeNext, setShakeNext] = useState(false)
+  const [agreed, setAgreed] = useState(false)
+  const [secs, setSecs] = useState(0)
   const [refusals, setRefusals] = useState(0)
   const [signs, setSigns] = useState<Set<string>>(new Set())
   const [count, setCount] = useState<number | null>(null)
-  const raf = useRef<number | null>(null)
+  const progress = useRef(0)
+  /** Which reading this is, so each one has its own wave and keeps it after it's refused. */
+  const [take, setTake] = useState(1)
 
-  const wave = useMemo(() => samples(rate, shaky, refusals + 1), [rate, shaky, refusals])
+  const section = useRef<HTMLElement>(null)
+  const closeUp = useRef<HTMLDivElement>(null)
+  const phone = useRef<HTMLCanvasElement>(null)
+
+  const wave = useMemo(() => {
+    const steady = samples(rate, false, take)
+    if (shakenAt === null) return steady
+    const shaken = samples(rate, true, take)
+    return steady.map((v, i) => (i / N < shakenAt ? v : shaken[i]))
+  }, [rate, shakenAt, take])
 
   useEffect(() => {
     if (phase !== "recording") return
     const start = performance.now()
+    const length = (reduced ? 3 : PLAY_S) * 1000
+    let raf = 0
     const step = (now: number) => {
-      const p = Math.min(1, (now - start) / (PLAY_S * 1000))
-      setProgress(p)
-      if (p < 1) raf.current = requestAnimationFrame(step)
+      const p = Math.min(1, Math.max(0, (now - start) / length))
+      progress.current = p
+      setSecs(Math.round(p * 60))
+      if (p < 1) raf = requestAnimationFrame(step)
       else setPhase("processing")
     }
-    raf.current = requestAnimationFrame(step)
-    return () => {
-      if (raf.current) cancelAnimationFrame(raf.current)
-    }
-  }, [phase])
+    raf = requestAnimationFrame(step)
+    return () => cancelAnimationFrame(raf)
+  }, [phase, reduced])
 
   useEffect(() => {
     if (phase !== "processing") return
-    const t = setTimeout(() => {
-      if (shaky) {
-        setRefusals((r) => r + 1)
-        setPhase("refused")
-      } else {
-        setCount(rate)
-        setPhase("result")
-      }
-    }, 900)
+    const t = setTimeout(
+      () => {
+        if (shakenAt !== null) {
+          setRefusals((r) => r + 1)
+          setPhase("refused")
+        } else {
+          setCount(rate)
+          setPhase("result")
+        }
+      },
+      shakenAt !== null ? 900 : COUNT_MS + 250,
+    )
     return () => clearTimeout(t)
-  }, [phase, shaky, rate])
+  }, [phase, shakenAt, rate])
 
-  const begin = () => {
-    setProgress(0)
+  const record = (shaky: boolean) => {
+    progress.current = 0
+    setSecs(0)
     setCount(null)
-    setPhase("consent")
-  }
-  const record = () => {
-    setProgress(0)
+    setTake((t) => t + 1)
+    setShakenAt(shaky ? 0.12 : null)
     setPhase("recording")
   }
-  const reset = () => {
-    setPhase("idle")
-    setProgress(0)
-    setRefusals(0)
-    setCount(null)
-    setSigns(new Set())
+  const start = (shaky: boolean) => {
+    if (phase === "result" || phase === "hand") setRefusals(0)
+    if (agreed) return record(shaky)
+    setShakeNext(shaky)
+    setPhase("consent")
   }
+  const agree = () => {
+    setAgreed(true)
+    record(shakeNext)
+  }
+  const shakeNow = () => setShakenAt((at) => at ?? Math.min(LAST_SHAKE, progress.current))
   const handCount = () => {
     setCount(rate)
     setPhase("hand")
   }
+  const changeRate = useCallback((next: number) => {
+    setRate(next)
+    setCount(null)
+    setPhase((p) => (p === "result" || p === "hand" || p === "refused" ? "idle" : p))
+    setShakenAt(null)
+    setRefusals(0)
+  }, [])
   const toggleSign = (s: string) =>
     setSigns((prev) => {
       const next = new Set(prev)
@@ -107,348 +144,394 @@ export function BreathCountShowcase() {
       return next
     })
 
-  const triage = triageFor(count, signs)
-  const activeStep =
-    phase === "consent"
-      ? 0
-      : phase === "recording"
-        ? progress < 0.08
-          ? 1
-          : progress < 0.9
-            ? 2
-            : 3
-        : phase === "processing"
-          ? 4
-          : phase === "result"
-            ? 5
-            : phase === "refused" || phase === "hand"
-              ? 6
-              : -1
-  const secs = Math.round(progress * 60)
   const busy = phase === "recording" || phase === "processing"
+  const shaking = phase === "recording" && shakenAt !== null && secs / 60 >= shakenAt - 0.02
+  const triage = triageFor(count, signs)
+  /** How many of the four steps have been reached, and which one is going on. */
+  const step = { idle: -1, consent: 0, recording: secs < 5 ? 1 : 2, processing: 3, result: 4, refused: 3, hand: 4 }[phase]
+  const look: WaveLook = phase === "recording" ? "reading" : phase === "processing" ? (shakenAt === null ? "counting" : "refused") : phase === "result" ? "counted" : phase === "refused" ? "refused" : "resting"
+
+  const said = {
+    idle: "",
+    consent: "The phone asks: may I use the camera to count the child's breathing for one minute? No video is sent.",
+    recording: shaking ? "The phone is moving." : "Reading. Hold still.",
+    processing: "Checking the reading.",
+    result: `${count} breaths a minute. The two counts agree.`,
+    hand: `${count} breaths a minute, counted by hand.`,
+    refused: `No number this time. The phone was moving. ${refusals} of 2 tries used.`,
+  }[phase]
 
   return (
-    <div id="breath" className="relative scroll-mt-28 overflow-hidden rounded-[2rem] bg-ink-900 text-snow">
-      <div aria-hidden="true" className="bg-grid-dark mask-fade absolute inset-0 opacity-60" />
-      <div aria-hidden="true" className="absolute -top-24 -left-24 size-96 rounded-full bg-glacier/10 blur-3xl" />
+    <section id="breath" ref={section} aria-labelledby="breath-title" className="relative isolate -scroll-mt-24 overflow-clip bg-night text-snow">
+      {/* The room stays put while the words scroll over it. */}
+      <div className="absolute inset-0 -z-10">
+        <div className="sticky top-0 h-svh min-h-[40rem] overflow-hidden">
+          <BreathRoom
+            section={section}
+            closeUp={closeUp}
+            phone={phone}
+            rate={rate}
+            mood={signs.size > 0 ? "danger" : phase === "refused" ? "dim" : phase === "result" || phase === "hand" ? "good" : "calm"}
+            cameraOn={busy}
+            shaking={shaking}
+          />
+        </div>
+      </div>
 
-      <div className="relative grid grid-cols-1 gap-10 p-6 sm:p-10 lg:grid-cols-[0.95fr_1.25fr] lg:gap-14 lg:p-14">
-        <Reveal>
-          <StatusChip status="built" tone="dark" />
-          <h2 className="display mt-4 text-[2.6rem] text-balance sm:text-5xl">The phone's camera counts the breaths</h2>
-          <p className="mt-4 text-base text-pretty text-[#b9c6dc]">
-            Fast breathing is the sign WHO uses for pneumonia in young children, and it's hard to count by eye. So the camera helps.
-            When a reading is too shaky to trust, Kavach asks for another try and shows no number.
+      {/* ------------------------------------------------ the count */}
+      <div className="relative flex min-h-svh flex-col">
+        <div aria-hidden="true" className="room-melt pointer-events-none absolute inset-x-0 top-0 -z-10 h-[37rem] lg:h-[30rem]" />
+        <Container className="pt-[6.9rem] text-center">
+          <div className="mb-3 flex justify-center gap-2">
+            <StatusChip status="built" tone="dark" className="bg-night/70" />
+            <DemoTag tone="dark" className="bg-night/70">
+              Simulation
+            </DemoTag>
+          </div>
+          <h2 id="breath-title" className="display on-scene text-[2.5rem] text-balance sm:text-5xl lg:text-[3.5rem]">
+            The phone's camera counts the breaths
+          </h2>
+          <p className="on-scene mx-auto mt-2 max-w-[40rem] text-base text-balance text-[#e3ebf8]">
+            WHO uses fast breathing as a sign of pneumonia in young children, and it's hard to count by eye. When a reading is too shaky to
+            trust, Kavach shows no number.
           </p>
+        </Container>
 
-          <ol className="mt-8 space-y-1">
-            {BREATH_STEPS.map((s, i) => (
-              <li
-                key={s.title}
-                className={cn(
-                  "flex gap-4 rounded-2xl p-3 transition-colors duration-300",
-                  activeStep === i ? "bg-white/[0.07] ring-1 ring-ice/30" : "ring-1 ring-transparent",
-                )}
-              >
-                <span
-                  className={cn(
-                    "grid size-8 shrink-0 place-items-center rounded-full text-sm font-bold tabular-nums transition-colors",
-                    activeStep === i ? "bg-ice text-ink-900" : activeStep > i ? "bg-glacier/25 text-[#7fe0d4]" : "bg-white/[0.06] text-mist",
-                  )}
-                >
-                  {activeStep > i ? <CircleCheck className="size-4" aria-hidden="true" /> : i + 1}
-                </span>
-                <span>
-                  <span className="block text-sm font-semibold text-snow">{s.title}</span>
-                  <span className="block text-sm leading-relaxed text-mist">{s.text}</span>
-                </span>
-              </li>
-            ))}
-          </ol>
-        </Reveal>
+        {/* One sentence for each change, so a screen reader isn't read the clock. */}
+        <p aria-live="polite" className="sr-only">
+          {said}
+        </p>
 
-        <Reveal delay={120}>
-          <div className="rounded-3xl bg-ink-950/60 p-4 ring-1 ring-white/10 sm:p-6">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <p className="text-sm font-semibold text-snow">Try a pretend reading</p>
-              <DemoTag tone="dark">Simulation</DemoTag>
-            </div>
+        <div className="relative mt-5">
+          <BreathWave look={look} rate={rate} data={wave} progress={progress} className="absolute inset-x-0 top-[11.2rem] z-20 h-32 lg:top-[14.9rem] lg:h-36" />
 
-            {/* camera preview */}
-            <div className="relative mt-4 aspect-[16/10] overflow-hidden rounded-2xl bg-[radial-gradient(120%_90%_at_50%_30%,#22324f,#0b1222)] ring-1 ring-white/10">
-              <div
-                className={cn("absolute inset-0", phase === "recording" && shaky && "motion-safe:animate-shake")}
-                aria-hidden="true"
-              >
-                <svg viewBox="0 0 320 200" className="absolute inset-0 size-full">
-                  {/* a blanket and a resting body, seen from above: abstract */}
-                  <rect x={30} y={120} width={260} height={70} rx={18} fill="#2a3b5c" opacity={0.7} />
-                  <g
-                    className={cn(phase === "recording" && "motion-safe:animate-breathe")}
-                    style={{ transformOrigin: "160px 150px", animationDuration: `${60 / rate}s` } as CSSProperties}
-                  >
-                    <ellipse cx={160} cy={118} rx={62} ry={40} fill="#3b4f74" />
-                    <ellipse cx={160} cy={112} rx={44} ry={26} fill="#4a6090" opacity={0.7} />
-                  </g>
-                  <circle cx={160} cy={58} r={24} fill="#3b4f74" />
-                  {/* tummy box and background box */}
-                  <rect x={120} y={96} width={80} height={46} rx={6} fill="none" stroke="#8fdcef" strokeWidth={2} strokeDasharray="6 5" />
-                  <text x={124} y={91} fontSize={10} fill="#8fdcef" fontWeight={600}>
-                    tummy
-                  </text>
-                  <rect x={236} y={22} width={60} height={38} rx={6} fill="none" stroke="#e8eef8" strokeOpacity={0.6} strokeWidth={1.5} strokeDasharray="5 5" />
-                  <text x={240} y={74} fontSize={10} fill="#e8eef8" opacity={0.7}>
-                    background
-                  </text>
-                </svg>
-                {phase === "recording" && (
-                  <span className="absolute inset-x-6 top-4 h-px bg-gradient-to-r from-transparent via-ice to-transparent motion-safe:animate-scan [--scan-h:150px]" />
-                )}
-              </div>
-
-              <div className="absolute top-3 left-3 flex items-center gap-2 rounded-full bg-ink-950/80 px-2.5 py-1 text-xs font-semibold">
-                <span
-                  className={cn(
-                    "size-2 rounded-full",
-                    phase === "recording" ? "bg-alert motion-safe:animate-pulse" : "bg-white/30",
-                  )}
-                />
-                {phase === "recording" ? `REC 0:${String(secs).padStart(2, "0")} / 1:00` : "Camera"}
-              </div>
-              <div className="absolute right-3 bottom-3 rounded-full bg-ink-950/80 px-3 py-1 text-xs text-mist">
-                No video leaves the phone
-              </div>
-
-              {phase === "idle" && (
-                <Overlay>
-                  <button type="button" onClick={begin} className={btnPrimary}>
-                    <Play className="size-4" aria-hidden="true" />
-                    Start a reading
-                  </button>
-                </Overlay>
-              )}
-              {phase === "consent" && (
-                <Overlay>
-                  <p className="max-w-xs text-center text-sm text-snow">
-                    “May I use the camera to count the child's breathing for one minute? No video is sent.”
-                  </p>
-                  <button type="button" onClick={record} className={btnPrimary}>
-                    <ShieldCheck className="size-4" aria-hidden="true" />
-                    The family agrees
-                  </button>
-                </Overlay>
-              )}
-            </div>
-
-            {/* waveform */}
-            <div className="mt-4 rounded-2xl bg-ink-900/80 p-3 ring-1 ring-white/[0.07]">
-              <div className="flex items-center justify-between text-xs text-mist">
-                <span className="flex items-center gap-1.5">
-                  <Activity className="size-3.5 text-ice" aria-hidden="true" />
-                  Tummy movement minus background
-                </span>
-                <SignalQuality phase={phase} shaky={shaky} />
-              </div>
-              <Wave data={wave} progress={phase === "idle" || phase === "consent" ? 0 : progress} />
-              <div
-                role="progressbar"
-                aria-label="Reading progress"
-                aria-valuenow={Math.round(progress * 100)}
-                aria-valuemin={0}
-                aria-valuemax={100}
-                className="mt-2 h-1.5 overflow-hidden rounded-full bg-white/[0.08]"
-              >
-                <div className="h-full rounded-full bg-ice" style={{ width: `${progress * 100}%` }} />
-              </div>
-            </div>
-
-            {/* outcome */}
-            <div aria-live="polite" className="mt-4 min-h-[5.5rem] rounded-2xl bg-ink-900/80 p-4 ring-1 ring-white/[0.07]">
-              {phase === "processing" && <p className="text-sm text-mist">Counting twice and comparing the two…</p>}
-              {(phase === "result" || phase === "hand") && count !== null && (
-                <div className="flex flex-wrap items-end justify-between gap-3">
-                  <div>
-                    <p className="text-xs text-mist">{phase === "hand" ? "Counted by hand for 60 seconds" : "Breathing rate, estimated"}</p>
-                    <p className="numeral text-5xl leading-none">
-                      {count}
-                      <span className="ml-2 font-sans text-xl font-normal tracking-normal text-mist">breaths a minute</span>
-                    </p>
-                  </div>
-                  <p className="flex items-center gap-1.5 text-sm text-[#7fe0d4]">
-                    <CircleCheck className="size-4" aria-hidden="true" />
-                    {phase === "hand" ? "Saved as a hand count" : `The two counts agree (${count} and ${count + 1})`}
-                  </p>
-                </div>
-              )}
-              {phase === "refused" && (
-                <div className="space-y-3">
-                  <p className="flex items-start gap-2 text-sm text-amber">
-                    <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-                    <span>
-                      <span className="font-semibold">No number this time. The phone was moving.</span>{" "}
-                      <span className="text-snow/90">Rest your elbow and hold it still.</span>
-                    </span>
-                  </p>
-                  <div className="flex flex-wrap gap-2">
-                    {refusals < 2 ? (
-                      <button type="button" onClick={record} className={btnGhost}>
-                        <RotateCcw className="size-4" aria-hidden="true" />
-                        Try again ({refusals} of 2 tries used)
-                      </button>
-                    ) : (
-                      <button type="button" onClick={handCount} className={btnPrimary}>
-                        <Hand className="size-4" aria-hidden="true" />
-                        Count by hand instead
-                      </button>
-                    )}
-                  </div>
-                </div>
-              )}
-              {(phase === "idle" || phase === "consent" || phase === "recording") && (
-                <p className="text-sm text-mist">
-                  {phase === "recording" ? "Recording. Keep the phone still." : "Start a reading, then try it again with a shaky hand."}
-                </p>
-              )}
-            </div>
-
-            {/* controls */}
-            <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-[1fr_auto] sm:items-end">
-              <label className="block">
-                <span className="flex justify-between text-xs text-mist">
-                  <span>Breathing rate to imitate</span>
-                  <span className="font-semibold text-snow tabular-nums">{rate}/min</span>
-                </span>
-                <input
-                  type="range"
-                  min={20}
-                  max={60}
-                  value={rate}
-                  disabled={busy}
-                  onChange={(e) => {
-                    setRate(Number(e.target.value))
-                    if (phase === "result" || phase === "hand") {
-                      setCount(null)
-                      setPhase("idle")
-                    }
-                  }}
-                  className="mt-2 w-full disabled:opacity-50"
-                />
-              </label>
-              <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  aria-pressed={shaky}
-                  disabled={busy}
-                  onClick={() => setShaky((v) => !v)}
-                  className={cn(btnGhost, shaky && "bg-amber/15 text-amber ring-amber/40")}
-                >
-                  <Vibrate className="size-4" aria-hidden="true" />
-                  Shaky hand {shaky ? "on" : "off"}
-                </button>
-                <button type="button" onClick={reset} className={btnGhost}>
-                  <RotateCcw className="size-4" aria-hidden="true" />
-                  Reset
-                </button>
-              </div>
-            </div>
+          <div className={cn("relative z-10 mx-auto w-[12.5rem] lg:w-[13.5rem]", shaking && "motion-safe:animate-shake")}>
+            <Phone canvas={phone} phase={phase} secs={secs} shaking={shaking} count={count} refusals={refusals} />
           </div>
 
-          {/* triage: danger signs override the count */}
-          <div className="mt-4 rounded-3xl bg-ink-950/60 p-4 ring-1 ring-white/10 sm:p-6">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <p className="text-sm font-semibold text-snow">Then the danger signs, for a child aged 1 to 5</p>
-              <p className="text-xs text-mist">WHO calls {CHILD_FAST_BPM} or more a minute fast</p>
-            </div>
-            <fieldset className="mt-3">
-              <legend className="text-sm text-mist">Tick what the ASHA sees</legend>
-              <div className="mt-2 flex flex-wrap gap-2">
-                {CHILD_DANGER_SIGNS.map((s) => {
-                  const on = signs.has(s)
-                  return (
-                    <label
-                      key={s}
-                      className={cn(
-                        "flex min-h-11 cursor-pointer items-center gap-2 rounded-xl px-3 text-sm ring-1 transition has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ice",
-                        on ? "bg-alert/15 text-snow ring-alert/50" : "bg-white/[0.04] text-snow/90 ring-white/10 hover:ring-white/25",
-                      )}
-                    >
-                      <input type="checkbox" checked={on} onChange={() => toggleSign(s)} className="size-4 accent-[#e5476a]" />
-                      {s}
-                    </label>
-                  )
-                })}
+          <div
+            className="on-scene absolute top-0 left-[calc(50%+9.5rem)] z-10 hidden h-[13.5rem] w-[23rem] flex-col justify-center lg:flex"
+          >
+            <Outcome phase={phase} count={count} refusals={refusals} shaky={shakenAt !== null} />
+          </div>
+        </div>
+
+        <div className="relative z-10 mx-auto mt-5 flex w-full max-w-5xl flex-col items-center gap-x-6 gap-y-4 px-5 lg:flex-row lg:justify-center">
+          <div className="flex flex-wrap justify-center gap-2 sm:gap-3">
+            {phase === "consent" ? (
+              <Action icon={ShieldCheck} onClick={agree} main>
+                The family agrees
+              </Action>
+            ) : phase === "refused" && refusals >= 2 ? (
+              <Action icon={Hand} onClick={handCount} main>
+                Count by hand instead
+              </Action>
+            ) : phase === "refused" ? (
+              <Action icon={RotateCcw} onClick={() => record(false)} main>
+                Try again, hold still
+              </Action>
+            ) : phase === "result" || phase === "hand" ? (
+              <Action icon={RotateCcw} onClick={() => start(false)} main>
+                Take another reading
+              </Action>
+            ) : (
+              <Action icon={Play} onClick={() => start(false)} main disabled={busy}>
+                {busy ? "Reading…" : "Start a reading"}
+              </Action>
+            )}
+            {!(phase === "refused" && refusals >= 2) && (
+              <Action
+                icon={Vibrate}
+                onClick={() => (phase === "recording" ? shakeNow() : start(true))}
+                disabled={phase === "processing" || phase === "consent" || (phase === "recording" && shakenAt !== null)}
+              >
+                Shake the phone
+              </Action>
+            )}
+          </div>
+          <label className="flex h-12 items-center gap-3 rounded-full bg-night/70 px-5 text-sm text-snow ring-1 ring-white/15">
+            <span className="whitespace-nowrap">Child breathes slower</span>
+            <input
+              type="range"
+              min={20}
+              max={60}
+              value={rate}
+              disabled={busy}
+              aria-label="How fast the child breathes in this simulation"
+              aria-valuetext={`${rate} breaths a minute`}
+              onChange={(e) => changeRate(Number(e.target.value))}
+              className="w-28 disabled:opacity-50 sm:w-32"
+            />
+            <span>faster</span>
+          </label>
+        </div>
+
+        <div className="relative mt-10 flex-1 pt-12 pb-16 sm:pb-20">
+          <div aria-hidden="true" className="room-dusk pointer-events-none absolute inset-0 -z-10 [mask-image:linear-gradient(to_bottom,black_78%,transparent)]" />
+          <Container>
+            <Steps at={step} />
+          </Container>
+        </div>
+      </div>
+
+      {/* ------------------------------------------------ the danger signs */}
+      <div ref={closeUp} className="relative flex min-h-svh items-end pt-[43svh] pb-12 lg:items-center lg:py-28">
+        <div
+          aria-hidden="true"
+          className="signs-sheet pointer-events-none absolute inset-x-0 top-0 -bottom-28 -z-10"
+        />
+        <Container>
+          <div className="lg:ml-auto lg:w-[31rem]">
+            <h3 className="display text-[2.4rem] text-balance sm:text-5xl">A danger sign always wins</h3>
+            <p className="mt-3 text-base text-pretty text-[#dbe5f6]">
+              Whatever the count says, any one of these makes the visit urgent. Tick what the ASHA sees, and watch the lamp.
+            </p>
+            <fieldset className="mt-6">
+              <legend className="text-sm text-[#dbe5f6]">
+                For a child aged 1 to 5, where WHO calls {CHILD_FAST_BPM} or more breaths a minute fast
+              </legend>
+              <div className="mt-3 divide-y divide-white/12 border-y border-white/12">
+                {CHILD_DANGER_SIGNS.map((s) => (
+                  <label
+                    key={s}
+                    className="flex min-h-15 cursor-pointer items-center gap-4 rounded-lg px-2 text-lg font-semibold text-snow transition-colors hover:bg-white/[0.05] has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ice has-[:checked]:text-[#ffb3bd]"
+                  >
+                    <input type="checkbox" checked={signs.has(s)} onChange={() => toggleSign(s)} className="size-6 shrink-0 accent-[#e5475a]" />
+                    {s}
+                  </label>
+                ))}
               </div>
             </fieldset>
-            <div aria-live="polite" className="mt-4 flex flex-wrap items-center gap-3">
-              {triage ? (
-                <TriageBadge triage={triage} size="lg" />
-              ) : (
-                <span className="text-sm text-mist">Take a reading or tick a sign to see the result.</span>
-              )}
-              <p className="text-sm text-mist">
+            <div aria-live="polite" className="mt-6 flex min-h-[7rem] flex-col items-start gap-3">
+              {triage && <TriageBadge triage={triage} size="lg" />}
+              <p className="text-base text-pretty text-[#dbe5f6]">
                 {triage === "RED" && count !== null && count < CHILD_FAST_BPM
                   ? `A count of ${count} looks normal, but a danger sign always wins.`
                   : triage === "RED"
-                    ? "Any danger sign means at least RED."
+                    ? "Any danger sign means at least Red."
                     : triage === "YELLOW"
                       ? "Fast breathing for this age, and no danger sign. In the app, she confirms it with a 60-second hand count first."
                       : triage === "GREEN"
                         ? "Normal count and no danger sign. Advice for care at home, and a recheck if the child gets worse."
-                        : null}
+                        : "Take a reading or tick a sign to see the result."}
               </p>
             </div>
           </div>
+        </Container>
+      </div>
 
-          <p className="mt-4 flex items-start gap-2 text-sm leading-relaxed text-mist">
-            <Info className="mt-0.5 size-4 shrink-0 text-ice" aria-hidden="true" />
-            This is a counting aid, not a diagnosis. Two methods count each reading on AWS Lambda: one finds the main rhythm (FFT), the
-            other counts the peaks. We've tested it on one adult against a metronome. It hasn't been tested on children or validated in a
-            clinic. The results and limits are in the project README.
-          </p>
-        </Reveal>
+      {/* ------------------------------------------------ what it is, and what it isn't */}
+      <div className="notes-ground relative pt-24 pb-32 sm:pb-40">
+        <Container className="grid gap-10 lg:grid-cols-2 lg:gap-16">
+          <details className="group">
+            <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-4 border-b border-white/15 pb-3 font-display text-xl font-semibold text-snow focus-visible:ring-2 focus-visible:ring-ice focus-visible:outline-none [&::-webkit-details-marker]:hidden">
+              How the check works
+              <ChevronDown className="size-5 text-ice transition-transform group-open:rotate-180" aria-hidden="true" />
+            </summary>
+            <ul className="mt-4 space-y-3 text-base text-pretty text-[#c9d6ee]">
+              {BREATH_CHECKS.map((c) => (
+                <li key={c}>{c}</li>
+              ))}
+            </ul>
+          </details>
+          <div className="flex items-start gap-3 text-base text-pretty text-[#c9d6ee]">
+            <Info className="mt-1 size-5 shrink-0 text-ice" aria-hidden="true" />
+            <p>
+              <span className="font-semibold text-snow">This is a counting aid, not a diagnosis.</span> We've tested it on one adult against a
+              metronome. It hasn't been tested on children or validated in a clinic. The results and limits are in the project README.
+            </p>
+          </div>
+        </Container>
+        {/* Back out into the snow, which is the next section's ground. */}
+        <svg aria-hidden="true" viewBox="0 0 1440 90" preserveAspectRatio="none" className="absolute inset-x-0 -bottom-px h-14 w-full text-background sm:h-20">
+          <path d="M0 58C170 20 330 12 520 36s330 40 520 12 290-34 400-6v48H0Z" fill="#cbd9ef" />
+          <path d="M0 74c190-34 400-38 610-16s380 22 530 2 220-18 300-4v34H0Z" fill="currentColor" />
+        </svg>
+      </div>
+    </section>
+  )
+}
+
+const focus = "focus-visible:ring-2 focus-visible:ring-ice focus-visible:ring-offset-2 focus-visible:ring-offset-ink-900 focus-visible:outline-none"
+
+/** Off, it stays focusable, so someone on a keyboard keeps their place through a reading. */
+function Action({ icon: Icon, main, children, onClick, disabled }: { icon: LucideIcon; main?: boolean; children: ReactNode; onClick: () => void; disabled?: boolean }) {
+  return (
+    <button
+      type="button"
+      aria-disabled={disabled || undefined}
+      onClick={disabled ? undefined : onClick}
+      className={cn(
+        "inline-flex h-12 items-center gap-2 rounded-full px-4 text-base font-semibold whitespace-nowrap transition-colors aria-disabled:cursor-default sm:px-6",
+        main ? "bg-snow text-ink-900 hover:bg-white aria-disabled:bg-[#b7c3d8]" : "bg-night/70 text-snow ring-1 ring-ice/45 hover:bg-night aria-disabled:text-mist aria-disabled:ring-white/15",
+        focus,
+      )}
+    >
+      <Icon className="size-4.5" aria-hidden="true" />
+      {children}
+    </button>
+  )
+}
+
+/** The phone in the ASHA's hand. Its camera is off until the family agrees, and off again after the minute. */
+function Phone({
+  canvas,
+  phase,
+  secs,
+  shaking,
+  count,
+  refusals,
+}: {
+  canvas: RefObject<HTMLCanvasElement | null>
+  phase: Phase
+  secs: number
+  shaking: boolean
+  count: number | null
+  refusals: number
+}) {
+  const open = phase === "recording" || phase === "processing"
+  return (
+    <div className="relative rounded-[2.2rem] bg-[#070b18] p-2 shadow-[0_30px_70px_-12px_rgb(4_6_18/0.85),0_0_0_1.5px_rgb(160_180_220/0.35)]">
+      <div className="relative h-[20.5rem] overflow-hidden lg:h-[25.5rem] rounded-[1.75rem] bg-[linear-gradient(180deg,#16244a,#0b1330)]">
+        {open && <div aria-hidden="true" className="phone-still absolute inset-0" />}
+        <canvas ref={canvas} aria-hidden="true" className={cn("absolute inset-0 size-full transition-opacity duration-500", open ? "opacity-100" : "opacity-0")} />
+
+        <p
+          className={cn(
+            "absolute top-3 left-1/2 z-10 flex h-7 -translate-x-1/2 items-center gap-1.5 rounded-full bg-ink-950/75 px-2.5 text-sm font-semibold whitespace-nowrap tabular-nums",
+            !open && "text-[#c9d6ee]",
+          )}
+        >
+          {open ? (
+            <>
+              <span aria-hidden="true" className="size-2.5 rounded-full bg-[#ff4d63] motion-safe:animate-pulse" />
+              0:{String(Math.min(secs, 59)).padStart(2, "0")} of 1:00, sped up
+            </>
+          ) : (
+            <>
+              <CameraOff className="size-4" aria-hidden="true" />
+              Camera off
+            </>
+          )}
+        </p>
+
+        {open ? (
+          <div aria-hidden="true" className={cn("absolute inset-0 text-sm font-semibold", shaking ? "text-[#ffc56b]" : "text-[#d5f5fd]")}>
+            <Box className="top-[42%] left-[32%] h-[23%] w-[56%]" label="Tummy" />
+            <Box className="top-[25%] left-[62%] h-[9%] w-[29%]" label="Still" />
+            <div className="absolute inset-x-0 bottom-0 bg-linear-to-t from-ink-950/95 via-ink-950/75 to-transparent px-4 pt-16 pb-4 text-center text-snow">
+              <p className={cn(shaking && "text-[#ffc56b]")}>{phase === "processing" ? "Counting twice…" : shaking ? "The phone is moving" : "Hold still"}</p>
+            </div>
+          </div>
+        ) : (
+          <div className="absolute inset-0 flex flex-col items-center px-4 pt-14 text-center lg:px-5 lg:pt-16">
+            {phase === "consent" ? (
+              <>
+                <Camera className="size-9 text-ice" aria-hidden="true" />
+                <p className="mt-3 text-sm leading-snug font-semibold text-snow lg:text-base lg:leading-snug">
+                  “May I use the camera to count the child's breathing for one minute? No video is sent.”
+                </p>
+              </>
+            ) : phase === "result" || phase === "hand" ? (
+              <>
+                <CircleCheck className="size-12 text-[#7fe0d4] max-lg:hidden" aria-hidden="true" />
+                <p className="mt-4 font-display text-xl leading-tight font-semibold text-snow max-lg:hidden">{phase === "hand" ? "Hand count saved" : "Reading done"}</p>
+                {/* On a narrow screen the answer is on the phone itself. */}
+                <div className="pt-3 motion-safe:animate-rise lg:hidden">
+                  <p className="numeral text-[6rem] leading-[0.8] text-snow">{count}</p>
+                  <p className="mt-2 font-display text-lg leading-tight font-semibold text-snow">breaths a minute</p>
+                </div>
+                {/* Below the wave, which crosses the phone here. */}
+                <p className="absolute inset-x-2 bottom-3 text-xs text-balance text-[#c9d6ee] lg:hidden">
+                  {phase === "hand" ? "Counted by hand" : `Both counts agree: ${count} and ${(count ?? 0) + 1}`}
+                </p>
+              </>
+            ) : phase === "refused" ? (
+              <>
+                <TriangleAlert className="size-12 text-[#ffc56b] max-lg:size-8" aria-hidden="true" />
+                <p className="mt-4 font-display text-xl leading-tight font-semibold text-snow max-lg:hidden">The phone moved</p>
+                <div className="lg:hidden">
+                  <p className="mt-2 font-display text-xl leading-tight font-semibold text-[#ffd79b]">No number this time</p>
+                  <p className="mt-1.5 text-xs text-snow">{refusals < 2 ? "The phone moved. Hold it still." : "Two tries used, so she counts by hand."}</p>
+                </div>
+              </>
+            ) : (
+              <>
+                <KavachMark className="size-14" />
+                <p className="mt-4 font-display text-2xl leading-tight font-semibold text-snow">Breath count</p>
+                <p className="mt-1 text-sm text-[#c9d6ee]">Ask the family first</p>
+              </>
+            )}
+          </div>
+        )}
       </div>
     </div>
   )
 }
 
-const btnPrimary =
-  "inline-flex h-11 items-center gap-2 rounded-full bg-snow px-5 text-sm font-semibold text-ink-900 transition hover:bg-white focus-visible:ring-2 focus-visible:ring-ice focus-visible:ring-offset-2 focus-visible:ring-offset-ink-900 focus-visible:outline-none disabled:opacity-50"
-const btnGhost =
-  "inline-flex h-11 items-center gap-2 rounded-full px-4 text-sm font-semibold text-snow ring-1 ring-white/15 transition hover:bg-white/[0.06] focus-visible:ring-2 focus-visible:ring-ice focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50"
-
-function Overlay({ children }: { children: ReactNode }) {
-  return <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 bg-ink-950/55 p-6 backdrop-blur-[2px]">{children}</div>
-}
-
-function SignalQuality({ phase, shaky }: { phase: Phase; shaky: boolean }) {
-  if (phase === "idle" || phase === "consent") return <span>Waiting</span>
-  const moved = phase === "refused" || phase === "hand" || (phase !== "result" && shaky)
-  return moved ? (
-    <span className="flex items-center gap-1 font-semibold text-amber">
-      <Vibrate className="size-3.5" aria-hidden="true" /> Phone moving
-    </span>
-  ) : (
-    <span className="flex items-center gap-1 font-semibold text-[#7fe0d4]">
-      <CircleCheck className="size-3.5" aria-hidden="true" /> Steady
-    </span>
+/** Where the phone is looking: four corners and a name. */
+function Box({ label, className }: { label: string; className: string }) {
+  return (
+    <div className={cn("absolute", className)}>
+      {["top-0 left-0 border-t-3 border-l-3 rounded-tl-lg", "top-0 right-0 border-t-3 border-r-3 rounded-tr-lg", "bottom-0 left-0 border-b-3 border-l-3 rounded-bl-lg", "right-0 bottom-0 border-r-3 border-b-3 rounded-br-lg"].map(
+        (c) => (
+          <span key={c} className={cn("absolute size-5 border-current drop-shadow-[0_0_3px_rgb(0_0_0/0.8)]", c)} />
+        ),
+      )}
+      <span className="absolute -top-7 left-0 rounded-md bg-ink-950/92 px-1.5 leading-6">{label}</span>
+    </div>
   )
 }
 
-function Wave({ data, progress }: { data: number[]; progress: number }) {
-  const shown = Math.max(1, Math.floor(data.length * progress))
-  const w = N
-  const h = 80
-  const scale = 12
-  const pts = data
-    .slice(0, shown)
-    .map((v, i) => `${i},${(h / 2 - v * scale).toFixed(1)}`)
-    .join(" ")
+function Outcome({ phase, count, refusals, shaky }: { phase: Phase; count: number | null; refusals: number; shaky: boolean }) {
+  if ((phase === "result" || phase === "hand") && count !== null)
+    return (
+      <div className="result-dusk relative motion-safe:animate-rise">
+        <p className="numeral text-[8.75rem] leading-[0.82] text-snow">{count}</p>
+        <p className="mt-3 font-display text-2xl font-semibold">breaths a minute</p>
+        <p className="mt-1 text-base text-[#e3ebf8]">
+          {phase === "hand" ? "Counted by hand for 60 seconds." : `The two counts agree: ${count} and ${count + 1}.`}
+        </p>
+      </div>
+    )
+  if (phase === "refused")
+    return (
+      <div className="result-dusk relative motion-safe:animate-rise">
+        <p className="display text-[2.75rem] whitespace-nowrap text-[#ffd79b]">No number this time</p>
+        <p className="mt-3 text-base text-pretty text-snow">
+          The phone was moving. {refusals < 2 ? "Rest your elbow and hold it still." : "That's two tries, so she counts by hand."}
+        </p>
+        <p className="mt-1 text-base text-[#e3ebf8]">{refusals} of 2 tries used</p>
+      </div>
+    )
+  if (phase === "processing")
+    return <p className="font-display text-2xl font-semibold text-balance">{shaky ? "Checking the reading…" : "Counting twice, to compare the two…"}</p>
+  return null
+}
+
+/** The four steps, on the same lamp wire as the menu. Each lamp lights as the reading gets there. */
+function Steps({ at }: { at: number }) {
+  const hang = (t: number) => 10 + 4 * 22 * t * (1 - t)
   return (
-    <svg viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" className="mt-2 h-20 w-full" aria-hidden="true">
-      <line x1={0} x2={w} y1={h / 2} y2={h / 2} stroke="#22304d" strokeWidth={1} vectorEffect="non-scaling-stroke" />
-      {progress > 0 && (
-        <polyline points={pts} fill="none" stroke="var(--color-ice)" strokeWidth={2} vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
-      )}
-    </svg>
+    <div className="relative">
+      <svg aria-hidden="true" viewBox="0 0 100 60" preserveAspectRatio="none" className="absolute inset-x-0 top-0 hidden h-[60px] w-full lg:block">
+        <path d="M0 10 Q50 54 100 10" fill="none" stroke="#c9a56f" strokeOpacity="0.6" vectorEffect="non-scaling-stroke" />
+      </svg>
+      <ol className="grid gap-x-8 gap-y-6 sm:grid-cols-2 lg:grid-cols-4">
+        {BREATH_STEPS.map((s, i) => (
+          <li
+            key={s.title}
+            data-lit={i <= at}
+            aria-current={i === at ? "step" : undefined}
+            className="relative pl-7 lg:pt-14 lg:pl-0 lg:text-center"
+          >
+            <span aria-hidden="true" className="lamp absolute top-2 left-0 lg:hidden" />
+            <span aria-hidden="true" className="lamp absolute left-1/2 hidden -translate-1/2 lg:block" style={{ top: hang((i + 0.5) / 4) }} />
+            <p className={cn("font-display text-xl font-semibold transition-colors", i <= at ? "text-[#ffdca6]" : "text-snow")}>{s.title}</p>
+            <p className="mt-1 text-sm text-balance text-[#c9d6ee]">{s.text}</p>
+          </li>
+        ))}
+      </ol>
+    </div>
   )
 }
