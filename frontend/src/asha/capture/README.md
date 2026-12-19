@@ -6,12 +6,14 @@ Owner: Member A. This is the phone half of the breath counter, following plan v2
 
 1. **Consent.** The family agrees before the camera opens, and the time is kept as `consentAt`. Saying no leads straight to counting by hand.
 2. **Aim.** The ASHA films from the side and taps the top edge of the tummy. That sets the tummy box. The background box is picked automatically: the most textured spot clear of the tummy.
-3. **Preflight.** Before counting starts, the app checks the light and the texture. If something's wrong, it says what to fix: turn the torch on, show the tummy's edge, or keep the bed in the picture. A "start anyway" button is always there.
+3. **Preflight.** Before counting starts, the app checks the light and the texture. If something's wrong, it says what to fix: turn the torch on (only where the browser can switch it), show the tummy's edge, or keep the bed in the picture. A "start anyway" button is always there.
 4. **Count.**
    - A 2 s "hold still" lead-in, then 60 s.
    - A "Camera on · video not saved" indicator shows throughout.
    - A live wave shows the breathing.
    - A warning appears if the phone moves.
+   - The screen is kept on (`wake-lock.ts`).
+   - If no frame arrives for 2 s (a call, another app, a sleeping screen), the count stops and says it was interrupted. Nothing is sent, and it doesn't count as a refusal. Cut from set 1's 8 accepted readings, a 2 s hole moved no count by more than 1/min; at 3 s one was refused.
    - The camera turns off the moment counting ends.
 5. **POST /measure.** The request is numbers only, about 1,800 of them. A refusal comes back as a plain instruction. After 2 refusals, or with no camera or no internet, the ASHA counts by hand.
 
@@ -56,7 +58,9 @@ The dev page is served only by the dev server. The production build doesn't incl
 
 ## Keeping it in step with the validation study
 
-`motion.ts` is a step-for-step port of `validation/extract.py`, so accuracy measured on the recorded clips carries over to phones. `validation/tests/test_capture_parity.py` runs both on the same inputs: grey levels, tracking with re-keying, resampling and trimming. It needs Node 23.6+.
+`motion.ts` is a step-for-step port of `validation/extract.py`, so accuracy measured on the recorded clips carries over to phones. `validation/tests/test_capture_parity.py` runs both on the same inputs: grey levels, tracking with re-keying (on a textured box and on a smooth wall), resampling and trimming. It needs Node 23.6+.
+
+Both score each candidate shift by **normalised correlation** (`camera-v2`, PLAN-CHANGES row 46). Up to set 1, `camera-v1` used a raw dot product: on a smooth background such as a plain wall it drifted 6 px a frame while nothing moved, which set off the "hold it still" warning on still phones. `validation/tests/test_extract.py` has two tests that fail on that scoring.
 
 ```sh
 cd validation && uv run pytest -q
@@ -74,5 +78,6 @@ The preflight thresholds in `preflight.ts` (`DARK_MEAN`, `FLAT_STD`, `SHAKE_PX`)
   - a count on a real person (iPhone, dev page): validation set 1, Fri 18 (`validation/session-log.md`).
 - **Not verified yet:**
   - the Measure screen on a real phone (it was tested there only through the dev page);
+  - the wake lock, an incoming call and the end-of-count buzz on a real phone (headless Chrome only);
   - Android.
-- **Hindi copy** in `copy.ts` is a draft. Check it in Saturday's UI copy check.
+- **Hindi copy** in `copy.ts`: checked in Saturday's UI copy check (PLAN-CHANGES row 49, Sat 19 Dec), except three lines added after it: `stillBox`, `interrupted` and `TOO_DARK_NO_TORCH`.

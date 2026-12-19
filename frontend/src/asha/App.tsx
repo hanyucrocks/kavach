@@ -1,9 +1,10 @@
 import { CloudUpload, Siren } from "lucide-react"
-import { useEffect } from "react"
+import { useEffect, useLayoutEffect } from "react"
 import { Link, Redirect, Route, Router, Switch, useLocation } from "wouter"
 import { useHashLocation } from "wouter/use-hash-location"
 
 import { DemoBanner } from "@/components/DemoBanner"
+import { ErrorBoundary } from "@/components/ErrorBoundary"
 import { KavachMark } from "@/components/KavachMark"
 import { startOutbox, usePendingCount } from "@/lib/outbox"
 import { Emergency, EmergencyFromVisit, EmergencyStart } from "./screens/Emergency"
@@ -25,22 +26,31 @@ function Shell() {
   const [location] = useLocation()
   const inEmergency = location.startsWith("/emergency")
 
+  // Every screen opens at its top. Without this the watch list's scroll position carries over, and
+  // Measure opens past the patient's name and the emergency signs.
+  // Braces on purpose: scrollTo returns a promise in new Chrome, and React would call it as a cleanup.
+  useLayoutEffect(() => {
+    window.scrollTo(0, 0)
+  }, [location])
+
   return (
     <div className="mx-auto flex min-h-dvh max-w-md flex-col bg-background shadow-[0_0_0_1px_var(--border)]">
       <DemoBanner />
       {!inEmergency && <Header />}
       <main className={inEmergency ? "flex flex-1 flex-col" : "flex-1 pb-28"}>
-        <Switch>
-          <Route path="/" component={WatchList} />
-          <Route path="/measure/:personId" component={Measure} />
-          <Route path="/result/:visitId" component={Result} />
-          <Route path="/emergency" component={EmergencyStart} />
-          <Route path="/emergency/visit/:visitId" component={EmergencyFromVisit} />
-          <Route path="/emergency/e/:id" component={Emergency} />
-          <Route>
-            <Redirect to="/" />
-          </Route>
-        </Switch>
+        <ErrorBoundary key={location}>
+          <Switch>
+            <Route path="/" component={WatchList} />
+            <Route path="/measure/:personId" component={Measure} />
+            <Route path="/result/:visitId" component={Result} />
+            <Route path="/emergency" component={EmergencyStart} />
+            <Route path="/emergency/visit/:visitId" component={EmergencyFromVisit} />
+            <Route path="/emergency/e/:id" component={Emergency} />
+            <Route>
+              <Redirect to="/" />
+            </Route>
+          </Switch>
+        </ErrorBoundary>
       </main>
       {!inEmergency && <EmergencyBar />}
     </div>

@@ -52,23 +52,26 @@ function Seen({ entry }: { entry: OutboxEntry }) {
         <div className={cn("flex items-center gap-4 p-5", t.solid)}>
           <Icon className="size-12 shrink-0" aria-hidden="true" />
           <div>
-            <p className="hindi text-2xl font-bold">{t.hindi}</p>
-            <p className="hindi text-lg">{t.action}</p>
+            <p className="text-3xl font-bold">
+              <span className="hindi">{t.hindi}</span> <span className="text-xl font-semibold">· {t.english}</span>
+            </p>
+            <p className="hindi text-xl">{t.action}</p>
           </div>
         </div>
         <div className="grid grid-cols-2 divide-x">
           <div className="p-4">
-            <p className="text-xs text-muted-foreground">Breaths / min</p>
+            <p className="text-sm text-muted-foreground">Breaths / min</p>
             <p className="text-3xl font-bold tabular-nums">{count ?? "—"}</p>
-            <p className="text-xs text-muted-foreground">
+            <p className="text-sm text-muted-foreground">
               {methodLabel(m)}
               {fastBpm !== null && ` · fast ≥ ${fastBpm}`}
             </p>
           </div>
           <div className="p-4">
-            <p className="text-xs text-muted-foreground">Patient</p>
+            <p className="text-sm text-muted-foreground">Patient</p>
             <p className="truncate text-base font-semibold">{person.name}</p>
-            <p className="text-xs text-muted-foreground">{[person.age, person.householdId && `House ${person.householdId}`].filter(Boolean).join(" · ")}</p>
+            <p className="text-sm text-muted-foreground">{person.age}</p>
+            <p className="text-sm whitespace-nowrap text-muted-foreground">{person.householdId && `House ${person.householdId}`}</p>
           </div>
         </div>
         {reasons.length > 0 && (
@@ -82,7 +85,7 @@ function Seen({ entry }: { entry: OutboxEntry }) {
           </ul>
         )}
         {m?.verification === "DISAGREED" && (
-          <p className="border-t px-4 py-2 text-xs text-muted-foreground">
+          <p className="border-t px-4 py-2 text-sm text-muted-foreground">
             Camera {m.breathsPerMin} · hand count {m.manualBpm}: the higher count sets the triage.
           </p>
         )}
@@ -115,13 +118,13 @@ function Seen({ entry }: { entry: OutboxEntry }) {
       <SyncStatus entry={entry} />
 
       {server && entry.local.triage && server.triage !== entry.local.triage && (
-        <p className="text-center text-xs text-muted-foreground">
+        <p className="text-center text-sm text-muted-foreground">
           The phone said <TriageBadge triage={entry.local.triage} size="sm" variant="soft" />; the server's result is
           shown.
         </p>
       )}
 
-      <p className="hindi text-center text-xs text-muted-foreground">
+      <p className="hindi text-center text-sm text-balance text-muted-foreground">
         साँस गिनने में मदद, यह निदान नहीं है · Counting aid, not a diagnosis
       </p>
       <BackLink />
@@ -191,7 +194,7 @@ function HandCountNeeded({ personId }: { personId: string }) {
       <p className="hindi text-sm">
         कैमरे की गिनती अकेले केस भेजने के लिए काफ़ी नहीं है। हाथ से गिनकर दोबारा सहेजें, तब केस CHO को जाएगा।
       </p>
-      <p className="text-xs text-muted-foreground">
+      <p className="text-sm text-muted-foreground">
         A camera count alone never sends a case. Count by hand for 60 s and save again; then the case goes to the CHO.
       </p>
       <Link href={`/measure/${personId}`} className={cn(buttonVariants({ size: "lg" }), "w-full")}>
@@ -206,7 +209,7 @@ function HomeCare() {
     <Card className="gap-1 rounded-2xl px-4">
       <p className="hindi text-lg font-semibold">घर पर देखभाल</p>
       <p className="hindi text-sm">गरम रखें, दूध / पानी पिलाते रहें। हालत बिगड़े या कोई खतरे का संकेत दिखे तो दोबारा जाँचें।</p>
-      <p className="text-xs text-muted-foreground">Keep warm, keep feeding. Recheck if worse or if any danger sign appears.</p>
+      <p className="text-sm text-muted-foreground">Keep warm, keep feeding. Recheck if worse or if any danger sign appears.</p>
     </Card>
   )
 }
@@ -238,7 +241,7 @@ function SyncStatus({ entry }: { entry: OutboxEntry }) {
         <CloudOff className="size-4 shrink-0" aria-hidden="true" />
         <span>
           <span className="hindi">फ़ोन पर सहेजा, नेटवर्क मिलते ही भेजा जाएगा</span>
-          <span className="block text-xs text-muted-foreground">
+          <span className="block text-sm text-muted-foreground">
             Saved on the phone; sends when online{entry.attempts > 0 ? ` · ${entry.attempts} ${entry.attempts === 1 ? "try" : "tries"}` : ""}
             {entry.error === "no_api_url" ? " · API URL not set" : ""}
           </span>
@@ -259,7 +262,7 @@ function Unreachable({ entry }: { entry: OutboxEntry }) {
         <p className="hindi text-xl font-bold">संपर्क नहीं हो सका</p>
         <p className="text-sm text-muted-foreground">Couldn't reach {person.name}.</p>
         <p className="hindi pt-2 text-sm">यह घर अगली सूची में फिर आएगा। दो बार संपर्क न होने पर CHO को दिखेगा।</p>
-        <p className="text-xs text-muted-foreground">The home stays on the next list; after 2 tries the CHO sees it.</p>
+        <p className="text-sm text-muted-foreground">The home stays on the next list; after 2 tries the CHO sees it.</p>
       </Card>
       <SyncStatus entry={entry} />
       <BackLink />
@@ -269,8 +272,8 @@ function Unreachable({ entry }: { entry: OutboxEntry }) {
 
 function BackLink() {
   return (
-    <Link href="/" className={cn(buttonVariants({ variant: "ghost", size: "lg" }), "w-full")}>
-      Back to watch list
+    <Link href="/" className={cn(buttonVariants({ variant: "outline", size: "lg" }), "h-12 w-full rounded-xl text-base")}>
+      <span className="hindi">सूची पर वापस</span> · Back to the list
     </Link>
   )
 }

@@ -1,4 +1,4 @@
-import { BellOff, BellRing, CheckCircle2, Clock, CloudOff, Hospital, Phone, RefreshCw, X } from "lucide-react"
+import { BellOff, BellRing, CheckCircle2, Clock, CloudOff, Phone, RefreshCw, X } from "lucide-react"
 import { useEffect, useState } from "react"
 import { Link, Redirect, useParams } from "wouter"
 
@@ -72,7 +72,7 @@ export function Emergency() {
         </Link>
       </div>
 
-      <PersonLine em={em} />
+      {em.personId && <Patient personId={em.personId} />}
 
       <div className="mt-4 space-y-3">
         {lines.map((l) => {
@@ -104,10 +104,13 @@ export function Emergency() {
           <p className="text-center text-xs font-semibold text-white/80">
             {DEMO_DIAL
               ? "DEMO: these buttons ring the team's demo phone, never 108, 102 or 112"
-              : "DEMO: no call is placed (VITE_DEMO_DIAL not set); the tap is recorded"}
+              : "DEMO: no call is placed; the tap is recorded"}
           </p>
         )}
       </div>
+
+      {/* Below the dial buttons: the call comes first (v2 §9), the name can wait. */}
+      {!em.personId && <ChoosePatient em={em} />}
 
       {em.calls.length > 0 && (
         <ul className="mt-4 space-y-1 rounded-2xl bg-white/10 p-3 text-sm">
@@ -121,12 +124,8 @@ export function Emergency() {
         </ul>
       )}
 
-      <div className="mt-4 grid grid-cols-2 gap-3 text-sm">
+      <div className="mt-4 text-sm">
         <AlertStatus em={em} />
-        <div className="flex items-center gap-2 rounded-xl bg-white/10 p-3 text-white/70">
-          <Hospital className="size-5 shrink-0" aria-hidden="true" />
-          Nearest 24-hour facility: planned
-        </div>
       </div>
 
       {first && <HospitalCheck em={em} due={first.ts + CHECK_AFTER_MS} now={now} />}
@@ -143,16 +142,10 @@ export function Emergency() {
             </li>
           ))}
         </ul>
-        <p className="mt-3 text-xs text-white/60">From the Delhi DGHS cold-wave advisory. Not reviewed by a clinician.</p>
+        <p className="mt-3 text-xs text-white/85">From the Delhi DGHS cold-wave advisory. Not reviewed by a clinician.</p>
       </section>
     </div>
   )
-}
-
-/** Who the emergency is for. The always-on button starts without one: the alert waits for it. */
-function PersonLine({ em }: { em: EmergencyState }) {
-  if (em.personId) return <Patient personId={em.personId} />
-  return <ChoosePatient em={em} />
 }
 
 function Patient({ personId }: { personId: string }) {
@@ -166,12 +159,15 @@ function Patient({ personId }: { personId: string }) {
   )
 }
 
-/** Tonight's list first: the patient is almost always one of these homes. */
+/**
+ * Who the emergency is for. The always-on button starts without one, and the alert waits for it.
+ * Tonight's list first: the patient is almost always one of these homes.
+ */
 function ChoosePatient({ em }: { em: EmergencyState }) {
   const list = useWatchList()
   const register = people.use().data
   return (
-    <div className="mt-3 rounded-2xl bg-white/10 p-3">
+    <div className="mt-4 rounded-2xl bg-white/10 p-3">
       <p className="text-sm font-semibold">
         <span className="hindi">मरीज़ कौन है?</span> · Who is the patient?
         {em.calls.length > 0 && <span className="block text-xs text-white/70">The CHO is alerted once you choose.</span>}
@@ -184,7 +180,7 @@ function ChoosePatient({ em }: { em: EmergencyState }) {
               key={item.personId}
               type="button"
               onClick={() => setPerson(em.id, item.personId)}
-              className="rounded-full bg-white px-3 py-1.5 text-sm font-semibold text-triage-emergency"
+              className="min-h-11 rounded-full bg-white px-4 text-base font-semibold text-triage-emergency"
             >
               {p?.name ?? item.personId}
             </button>
@@ -202,7 +198,7 @@ function AlertStatus({ em }: { em: EmergencyState }) {
 
   if (state === "not_delivered" || state === "refused") {
     return (
-      <div className="col-span-2 space-y-2 rounded-xl bg-white p-3 text-base text-triage-emergency" role="alert">
+      <div className="space-y-2 rounded-xl bg-white p-3 text-base text-triage-emergency" role="alert">
         <p className="flex items-start gap-2 font-semibold">
           <BellOff className="mt-0.5 size-5 shrink-0" aria-hidden="true" />
           <span>
