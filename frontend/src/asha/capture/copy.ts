@@ -50,6 +50,9 @@ export const COPY = {
   ready: { hi: "तैयार है, गिनती शुरू करें", en: "Ready: start the count" },
   waveCaption: { hi: "पेट की हलचल", en: "Tummy movement" },
   countStarted: { hi: "गिनती शुरू हो गई", en: "The count has started" },
+  // Added after the judge review (Sat 19 Dec). The Hindi still needs a native check.
+  stillBox: { hi: "स्थिर", en: "Still" },
+  interrupted: { hi: "गिनती बीच में रुक गई। यह स्क्रीन खुली रखें और फिर से गिनें।", en: "The count was interrupted. Keep this screen open and count again." },
 } satisfies Record<string, Line>
 
 /** Lines with a number in them. */
@@ -66,6 +69,9 @@ export const PREFLIGHT_HELP: Record<PreflightIssue, Line> = {
   nothing_to_track: { hi: "कंबल थोड़ा सरकाएँ ताकि पेट का किनारा दिखे; गिनती के बाद फिर ढक दें।", en: "Move the blanket a little to show the tummy's edge; cover them again after." },
   no_still_area: { hi: "बिस्तर या तकिया भी फ़्रेम में रखें।", en: "Keep the bed or a pillow in the picture too." },
 }
+
+/** Too dark on a phone whose torch the browser can't switch: there is no torch button to point at. */
+export const TOO_DARK_NO_TORCH: Line = { hi: "रोशनी कम है। उजाले में जाएँ या बत्ती जलाएँ।", en: "Too dark. Move to the light, or switch a light on." }
 
 /** After a refusal from POST /measure: what to do differently next time. */
 export const REFUSAL_HELP: Record<RefusalReason, Line> = {

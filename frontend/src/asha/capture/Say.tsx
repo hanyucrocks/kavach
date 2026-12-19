@@ -5,15 +5,29 @@ import { cn } from "@/lib/utils"
 
 import type { Line } from "./copy.ts"
 
-/** One line of copy: Hindi first, English after it in a quieter colour. */
-export function Say({ line, className, stacked = false }: { line: Line; className?: string; stacked?: boolean }) {
+/**
+ * One line of copy: Hindi first, English after it in a quieter colour. On text that is already
+ * muted, pass dim={false}: dimming it again drops the contrast to 3:1 (WCAG AA asks for 4.5:1).
+ */
+export function Say({
+  line,
+  className,
+  stacked = false,
+  dim = true,
+}: {
+  line: Line
+  className?: string
+  stacked?: boolean
+  dim?: boolean
+}) {
+  const quiet = dim ? "opacity-75" : undefined
   return (
     <span className={cn(stacked ? "flex flex-col" : "", className)}>
       <span className="hindi">{line.hi}</span>
       {stacked ? (
-        <span className="text-sm opacity-70">{line.en}</span>
+        <span className={cn("text-sm", quiet)}>{line.en}</span>
       ) : (
-        <span className="opacity-70"> · {line.en}</span>
+        <span className={quiet}> · {line.en}</span>
       )}
     </span>
   )
