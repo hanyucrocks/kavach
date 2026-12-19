@@ -9,7 +9,6 @@ import { Footer } from "./components/Footer"
 import { HeroSection } from "./components/HeroSection"
 import { Navbar } from "./components/Navbar"
 import { SafetySection } from "./components/SafetySection"
-import { Container, Section } from "./components/ui"
 import { WorkflowTimeline } from "./components/WorkflowTimeline"
 
 export function App() {
@@ -24,11 +23,7 @@ export function App() {
       <Navbar />
       <main>
         <HeroSection />
-        <Section tone="light" className="py-16 sm:py-24">
-          <Container>
-            <BreathCountShowcase />
-          </Container>
-        </Section>
+        <BreathCountShowcase />
         <FeatureGrid />
         <WorkflowTimeline />
         <AdminDashboardPreview />

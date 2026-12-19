@@ -44,6 +44,7 @@ export default defineConfig(({ mode }) => {
             '**/*-{cyrillic,cyrillic-ext,greek,greek-ext,vietnamese}-*.woff2',
             'landing/**',
             'assets/landing-*',
+            'assets/three*',
             'assets/anek-*',
             'assets/mukta-*',
           ],
