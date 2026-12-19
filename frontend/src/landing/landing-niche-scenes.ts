@@ -899,26 +899,78 @@ const cameraCount: Niche = {
         p.strokeRect(-10, i * n - 8, 900, 16)
       }
     })
-    const ACROSS = 40
+    // Folded back to the waist, so the phone sees the tummy rise and not the quilt.
+    const EDGE = 0.3
+    cloth.repeat.x = (1 - EDGE) / 1.42
+    cloth.offset.x = (EDGE + 0.42) / 1.42
+    const ACROSS = 24
     const DOWN = 26
     const quilt = k.put(bed, new THREE.PlaneGeometry(1, 1, ACROSS, DOWN), k.matte("#ffffff", { map: cloth, side: THREE.DoubleSide }))
     quilt.frustumCulled = false
-    const bell = (d: number, w: number) => Math.exp(-((d / w) ** 2))
-    const lay = (breath: number) => {
-      const at = quilt.geometry.attributes.position
-      for (let j = 0, n = 0; j <= DOWN; j++)
-        for (let i = 0; i <= ACROSS; i++, n++) {
-          const x = lerp(-0.42, 1.0, i / ACROSS)
-          const s = (j / DOWN) * 1.3
-          const z = -0.43 + Math.min(s, 0.88)
-          const hang = Math.max(0, s - 0.88)
-          const over = 1 / (1 + (z / 0.25) ** 4)
-          const body = 0.16 * bell(x + 0.28, 0.2) + (0.21 + 0.075 * breath) * bell(x - 0.05, 0.27) + 0.17 * bell(x - 0.45, 0.28) + 0.14 * bell(x - 0.78, 0.14)
-          const fold = Math.sin(x * 15 + 0.6) * 0.6 + Math.sin(x * 26) * 0.3
-          at.setXYZ(n, x, 0.59 + body * over + 0.006 * Math.sin(x * 14 + z * 9) - hang * (1 - 0.06 * fold), z + Math.min(hang, 0.04) + hang * 0.14 * fold)
+    const TURNED = 10
+    const lining = k.put(bed, new THREE.PlaneGeometry(1, 1, TURNED, DOWN), k.matte("#f0dfbd", { side: THREE.DoubleSide }))
+    lining.frustumCulled = false
+    const SHIRT = "#d4623c"
+    const shirt = k.paint(400, 260, (p) => {
+      p.fillStyle = SHIRT
+      p.fillRect(0, 0, 400, 260)
+      p.fillStyle = C.cream
+      for (let y = 0; y < 7; y++)
+        for (let x = 0; x < 11; x++) {
+          p.beginPath()
+          p.arc(16 + x * 37 + (y % 2) * 18, 16 + y * 38, 4.6, 0, 7)
+          p.fill()
         }
-      at.needsUpdate = true
-      quilt.geometry.computeVertexNormals()
+    })
+    const LONG = 24
+    const ROUND = 16
+    const torso = k.put(bed, new THREE.PlaneGeometry(1, 1, LONG, ROUND), k.matte("#ffffff", { map: shirt, side: THREE.DoubleSide }))
+    torso.frustumCulled = false
+    k.put(bed, new THREE.SphereGeometry(0.15, 22, 16), k.matte(SHIRT), [-0.42, 0.67, 0]).scale.set(1.1, 0.8, 1.25)
+    const sleeve = k.put(bed, new THREE.CapsuleGeometry(0.052, 0.2, 6, 14), k.matte(SHIRT), [-0.27, 0.655, 0.23])
+    sleeve.rotation.set(0, -0.3, Math.PI / 2 - 0.22)
+    const forearm = k.put(bed, new THREE.CapsuleGeometry(0.038, 0.16, 6, 14), k.lacquer(C.skin, { roughness: 0.6 }), [-0.03, 0.62, 0.285])
+    forearm.rotation.set(0, -0.1, Math.PI / 2 - 0.06)
+    const bell = (d: number, w: number) => Math.exp(-((d / w) ** 2))
+    const body = (x: number, breath: number) => 0.16 * bell(x + 0.28, 0.2) + (0.21 + 0.075 * breath) * bell(x - 0.05, 0.27) + 0.17 * bell(x - 0.45, 0.28) + 0.14 * bell(x - 0.78, 0.14)
+    const lay = (breath: number) => {
+      const skinAt = torso.geometry.attributes.position
+      for (let j = 0, n = 0; j <= ROUND; j++)
+        for (let i = 0; i <= LONG; i++, n++) {
+          const x = lerp(-0.5, 0.5, i / LONG)
+          const a = Math.PI * (1 - j / ROUND)
+          const wide = 0.13 + 0.05 * bell(x + 0.26, 0.2) + (0.06 + 0.012 * breath) * bell(x - 0.05, 0.27)
+          skinAt.setXYZ(n, x, 0.575 + Math.sin(a) ** 0.85 * body(x, breath), Math.cos(a) * wide)
+        }
+      skinAt.needsUpdate = true
+      torso.geometry.computeVertexNormals()
+      const drape = (mesh: THREE.Mesh, across: number, place: (u: number) => [number, number]) => {
+        const at = mesh.geometry.attributes.position
+        for (let j = 0, n = 0; j <= DOWN; j++)
+          for (let i = 0; i <= across; i++, n++) {
+            const [x, lift] = place(i / across)
+            const s = (j / DOWN) * 1.3
+            const z = -0.43 + Math.min(s, 0.88)
+            const hang = Math.max(0, s - 0.88)
+            const out = clamp01(hang / 0.08)
+            const over = 1 / (1 + (z / 0.25) ** 4)
+            const fold = Math.sin(x * 15 + 0.6) * 0.6 + Math.sin(x * 26) * 0.3
+            at.setXYZ(
+              n,
+              x,
+              0.6 + body(x, breath) * over + 0.006 * Math.sin(x * 14 + z * 9) - hang * (1 - 0.06 * fold) + lift * (1 - out),
+              z + Math.min(hang, 0.04) + hang * 0.14 * fold + lift * out,
+            )
+          }
+        at.needsUpdate = true
+        mesh.geometry.computeVertexNormals()
+      }
+      drape(quilt, ACROSS, (u) => [lerp(EDGE, 1.0, u), 0])
+      // Round the fold, then lying back on the quilt.
+      drape(lining, TURNED, (u) => {
+        const round = Math.min(1, u / 0.24)
+        return [EDGE + u * 0.19 - 0.02 * Math.sin(round * Math.PI), 0.05 * Math.sqrt(1 - (1 - round) ** 2) * (1 - 0.4 * u)]
+      })
     }
     /* the phone, on its arm */
     const iron = k.lacquer(C.dark)
@@ -932,7 +984,14 @@ const cameraCount: Niche = {
     const view = k.paint(168, 320, (p) => {
       p.fillStyle = "#12264a"
       p.fillRect(0, 0, 168, 320)
-      for (let i = 0; i < 12; i++) pill(p, 34 + (i % 3) * 34, 86 + Math.floor(i / 3) * 32, 32, 30, 4, [C.madder, C.marigold, C.leaf, C.cream, C.indigo][(i * 3) % 5])
+      p.fillStyle = "#eadfc9"
+      p.fillRect(0, 168, 168, 62)
+      p.fillStyle = SHIRT
+      p.beginPath()
+      p.ellipse(74, 178, 66, 62, 0, Math.PI, TURN)
+      p.fill()
+      pill(p, 122, 120, 46, 110, 8, C.cream)
+      pill(p, 138, 120, 30, 110, 4, C.madder)
       p.strokeStyle = "#a8ecff"
       p.lineWidth = 7
       p.strokeRect(24, 76, 120, 148)
