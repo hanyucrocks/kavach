@@ -136,13 +136,13 @@ export function Reveal({
   )
 }
 
-export function Wordmark({ className, compact }: { className?: string; compact?: boolean }) {
+export function Wordmark({ className, compact, onLight }: { className?: string; compact?: boolean; onLight?: boolean }) {
   return (
-    <span className={cn("flex items-center gap-2.5", className)}>
+    <span className={cn("flex items-center gap-2.5", className)} style={onLight ? ({ "--frost": "#5c1a10", "--ember": "#c2501c" } as CSSProperties) : undefined}>
       <KavachMark className="size-9" />
       <span className="flex flex-col leading-none">
-        <span className="display text-[1.7rem] leading-none text-snow">Kavach</span>
-        {!compact && <span className="hindi mt-0.5 text-sm leading-none font-semibold text-ice/80">कवच</span>}
+        <span className={cn("display text-[1.7rem] leading-none", onLight ? "text-[#4a160d]" : "text-snow")}>Kavach</span>
+        {!compact && <span className={cn("hindi mt-0.5 text-sm leading-none font-semibold", onLight ? "text-[#6a1f10]" : "text-ice/80")}>कवच</span>}
       </span>
     </span>
   )

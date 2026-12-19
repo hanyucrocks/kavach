@@ -67,7 +67,6 @@
     --color-viz-bar: #3aa5c2;
     --color-viz-grid: #22304d;
 
-    --animate-snowfall: snowfall linear infinite;
     --animate-flow: flow 1.6s linear infinite;
     --animate-ping-slow: ping-slow 2.4s cubic-bezier(0, 0, 0.2, 1) infinite;
     --animate-scan: scan 3.2s ease-in-out infinite;
@@ -79,11 +78,6 @@
     --animate-packet: packet 7s linear infinite;
     --animate-packet-y: packet-y 7s linear infinite;
 
-    @keyframes snowfall {
-        0% { transform: translate3d(0, -10vh, 0); opacity: 0; }
-        10% { opacity: var(--snow-o, 0.7); }
-        100% { transform: translate3d(var(--snow-drift, 20px), 110vh, 0); opacity: 0; }
-    }
     @keyframes flow {
         to { stroke-dashoffset: -24; }
     }
@@ -517,6 +511,117 @@ html {
         0 0.9rem 1.4rem rgb(2 4 12 / 0.6);
 }
 
+/* The sixth screen: a patchwork quilt, close up. landing-quilt.ts paints it behind the words, over the whole screen; the
+   colours here are what shows before it's painted, or without WebGL. It comes out of the dark the fifth screen ends in. */
+@utility quilt {
+    background: linear-gradient(180deg, var(--color-ink-900) 0, rgb(10 18 36 / 0) 15rem), linear-gradient(#6d2224, #6d2224);
+    background-size: 100% calc(100% - 72px);
+    background-repeat: no-repeat;
+    touch-action: pan-y;
+    &[data-ready="true"] {
+        background: none;
+    }
+}
+/* Room for the shadow the foot of it throws on the next screen's wall. Same as FOOT in landing-quilt.ts. */
+@utility quilt-foot {
+    padding-bottom: 72px;
+    margin-bottom: -72px;
+}
+@utility quilt-cloth {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    overflow: hidden;
+    opacity: 0;
+    transition: opacity 0.7s;
+    [data-ready="true"] > & {
+        opacity: 1;
+    }
+}
+@utility patch {
+    background: var(--dye);
+    outline: 2px dashed rgb(249 236 211 / 0.35);
+    outline-offset: -0.55rem;
+    & .picture {
+        background: var(--dye);
+        color: var(--ink);
+    }
+    [data-ready="true"] & {
+        background: none;
+        outline: none;
+        & .picture {
+            background: none;
+            & svg {
+                visibility: hidden;
+            }
+        }
+    }
+}
+@utility quilt-round {
+    background: #e9d6ad;
+    [data-ready="true"] & {
+        background: none;
+        & svg {
+            visibility: hidden;
+        }
+    }
+}
+@utility quilt-back {
+    background: #e4cfa6;
+    border-top: 0.8rem solid #7a2320;
+    [data-ready="true"] > & {
+        background: none;
+        border-color: transparent;
+    }
+}
+
+/* The last screen: the same wall of a home, in the morning. landing-door.ts draws it over the whole of it, the footer too,
+   which lies on the snow. The colours here are what shows before that, or without WebGL. */
+@utility morning {
+    background: linear-gradient(180deg, #e2c897 0, #ecd6a9 60%);
+    & footer {
+        background: linear-gradient(180deg, #d9d2cf 0, #eeeae8 5rem);
+    }
+    &[data-ready="true"] footer {
+        background: none;
+    }
+}
+@utility morning-scene {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    overflow: hidden;
+    opacity: 0;
+    transition: opacity 0.8s;
+    [data-ready="true"] > & {
+        opacity: 1;
+    }
+}
+/* Painted on the plaster, so its grain shows through */
+@utility wall-paint {
+    mix-blend-mode: multiply;
+}
+@utility door-slot {
+    position: relative;
+    justify-self: center;
+    height: min(128vw, 34rem);
+    aspect-ratio: 2.1 / 2.82;
+    @media (width >= 64rem) {
+        height: clamp(33rem, calc(100svh - 12rem), 46rem);
+    }
+    &::before {
+        position: absolute;
+        inset: 0;
+        background: url("./assets/landing-door-still.webp") center / contain no-repeat;
+        mask-image: linear-gradient(90deg, transparent, #000 5%, #000 95%, transparent);
+        transition: opacity 0.8s;
+        content: "";
+    }
+    &[data-ready="true"]::before {
+        opacity: 0;
+    }
+}
+
 @utility text-ice-gradient {
     background: linear-gradient(100deg, #e8eef8 0%, #8fdcef 45%, #2bb3a3 100%);
     background-clip: text;
@@ -549,9 +654,6 @@ html {
     .reveal {
         opacity: 1;
         transform: none;
-    }
-    .snow {
-        display: none;
     }
 }
 

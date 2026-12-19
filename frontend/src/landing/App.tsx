@@ -5,7 +5,6 @@ import { AdminDashboardPreview } from "./components/AdminDashboardPreview"
 import { BreathCountShowcase } from "./components/BreathCountShowcase"
 import { FeatureGrid } from "./components/FeatureGrid"
 import { FinalCta } from "./components/FinalCta"
-import { Footer } from "./components/Footer"
 import { HeroSection } from "./components/HeroSection"
 import { Navbar } from "./components/Navbar"
 import { SafetySection } from "./components/SafetySection"
@@ -30,7 +29,6 @@ export function App() {
         <SafetySection />
         <FinalCta />
       </main>
-      <Footer />
     </div>
   )
 }
