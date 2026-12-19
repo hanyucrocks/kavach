@@ -3,11 +3,11 @@
 **A winter shield for children and elders, run from the ASHA worker's phone.**
 Built in four days for Winter Hacks 2026 (AWS).
 
-> Tonight drops to 5 °C. At 6 PM the ASHA gets a WhatsApp list of the homes to check first, and why. Next morning her phone camera counts each patient's breaths in 60 seconds, a danger-sign checklist sets the triage, and the case reaches the CHO on WhatsApp. One tap sends the advice back to her in Hindi, and Kavach follows the case until care is confirmed. A home nobody answered is never marked safe.
+> Tonight drops to 5 °C. At 6 PM the ASHA gets a WhatsApp list of the homes to check first, and why. Next morning her phone camera counts each patient's breaths in 60 seconds, a danger-sign checklist sets the triage, and the case reaches the CHO on WhatsApp. One tap sends the advice back to her in Hindi, and 48 hours later Kavach reminds her to check on the patient again. A home nobody answered is never marked safe.
 
-**Try it:** [ASHA app](https://main.d147n7se5ruzje.amplifyapp.com) · [CHO dashboard](https://main.d147n7se5ruzje.amplifyapp.com/cho/). The hosted app is in demo mode, with demo data only.
+**Try it:** [ASHA app](https://main.d147n7se5ruzje.amplifyapp.com) · [CHO dashboard](https://main.d147n7se5ruzje.amplifyapp.com/cho/). The hosted app is in demo mode: the village, homes and people are made up, and there is no login yet.
 
-Kavach is a **counting aid, not a diagnosis**. In demo mode it never dials 108, 102 or 112: the emergency buttons ring a team phone, and a DEMO banner stays on screen.
+Kavach is a **counting aid, not a diagnosis**. In demo mode it never dials 108, 102 or 112: on the hosted app the emergency buttons only record the tap, and a DEMO banner stays on screen.
 
 ## Why it matters
 
@@ -19,8 +19,8 @@ Kavach is a **counting aid, not a diagnosis**. In demo mode it never dials 108, 
 
 1. **6 PM: the cold-night watch list.** On a night forecast at 10 °C or colder, `watchlistFn` ranks the ASHA's homes. Urgent cases come first (recent fast breathing, a danger sign, an open referral). Then come the most vulnerable homes she can walk to in the time she has. Each home shows its reasons, and she gets the list on WhatsApp.
 2. **The visit.** The phone camera counts breaths for 60 seconds while she ticks a danger-sign checklist. The triage is worked out on the phone, so it works offline, and again in the cloud. **Any danger sign means at least RED**, whatever the count. When the camera count alone would send a case onward, she first counts by hand for 60 seconds. The higher count is used, and the CHO sees both.
-3. **The referral.** A RED or YELLOW case starts a Step Functions workflow. The CHO gets the case on WhatsApp with reply buttons, and one tap sends the advice back to the ASHA in Hindi. If nobody answers in time, the case escalates. Every referral ends as `COMPLETED` or `NOT_COMPLETED`, with a reason.
-4. **Emergency.** One button shows the ambulance numbers, alerts the CHO and the block officer once, and asks "Reached hospital?" two hours later.
+3. **The referral.** A RED or YELLOW case starts a Step Functions workflow. The CHO gets the case on WhatsApp with reply buttons, and one tap sends the advice back to the ASHA in Hindi. If nobody answers in time, the case goes to the block officer. After 48 hours the ASHA gets a follow-up reminder. Closing the referral from that follow-up visit is planned, not built.
+4. **Emergency.** One button opens the ambulance numbers and first aid, even offline. The first call tap alerts the CHO and the block officer once. The app then asks "Reached hospital?", and the case closes as `COMPLETED`, or as `NOT_COMPLETED` with a reason. If nobody has answered after two hours, the CHO and the block officer are reminded.
 5. **Nothing goes quiet.** Every listed home ends `VERIFIED`, or stays visible as `UNVERIFIED` or `UNREACHABLE`. A home that hasn't been reached is never marked safe.
 
 ## The camera breath count
@@ -44,7 +44,7 @@ Kavach is a **counting aid, not a diagnosis**. In demo mode it never dials 108, 
   - One adult team member, lying down and breathing to a metronome, with the phone hand-held by a volunteer.
   - No child is filmed, and this is not a clinical validation.
   - The health-worker figures come from real patients in other studies, so they are context, not a head-to-head comparison.
-  - Set 1 ran on counter version `camera-v1`. Sets 2 and 3, on `camera-v2`, follow on Saturday.
+  - Set 1 ran on counter version `camera-v1`. The app now runs `camera-v2`, which tracks movement better against plain backgrounds. The counting itself hasn't changed, but `camera-v2` hasn't had its own validation set yet.
 
 **Fast-breathing thresholds.** Children: the WHO cut-offs, as used in SAANS and F-IMNCI (60, 50 and 40/min for under 2 months, 2–12 months and 1–5 years). Elders: 30/min, from NICE CG191's CRB-65. With no doctor mentor available, each rule cites a published guideline instead ([SPEC §3](docs/SPEC.md#3-triage-rules-and-thresholds)).
 
@@ -86,9 +86,8 @@ flowchart LR
 | AWS Lambda (7 functions, Python 3.13 on arm64) | Counting breaths, triage, referrals, the watch list, emergencies, sending WhatsApp, receiving taps |
 | AWS Step Functions | `ReferralFlow` waits for the CHO's tap with a task token, escalates on timeout and follows up. `EmergencyFlow` runs the 2-hour hospital check |
 | Amazon EventBridge Scheduler | Runs the watch list at 6 PM IST every evening |
-| Amazon DynamoDB (6 tables) | People, staff, visits, referrals, watch lists, emergencies |
+| Amazon DynamoDB (6 tables) | People, staff, visits, referrals (emergencies included), watch lists, and the WhatsApp messages already handled |
 | AWS Systems Manager Parameter Store | The WhatsApp token and secrets, never in the repo |
-| Amazon S3 | The bucket for Hindi audio clips (Amazon Polly, in progress) |
 | AWS SAM | The whole stack as code in [`template.yaml`](template.yaml), deployed to ap-southeast-2 (Sydney) |
 
 WhatsApp goes through Meta's WhatsApp Cloud API on its free test number.
@@ -99,17 +98,35 @@ WhatsApp goes through Meta's WhatsApp Cloud API on its free test number.
 - **WhatsApp messages are minimal.** They carry only a first name, a household code, the triage and the breath count.
 - **No personal data in logs.** Request bodies and phone numbers are never logged.
 - **Secrets stay out of the repo.** They live only in Parameter Store.
+- **No login yet.** Anyone with the link can open the demo, so it holds only made-up people. Login, with separate ASHA, CHO and block officer roles, has to come before any real household data.
 - **Demo mode never dials an emergency number.** There are no links to 108, 102 or 112, and the DEMO banner shows on every screen.
 - **No child is filmed.** The video's patients are adult team members, captioned as a recreated scene.
 
-## Status (Fri 18 Dec)
+## What's real, simulated and planned
 
-- ✅ Watch list: scoring, routing, forecast and the once-per-list WhatsApp, with tests.
-- ✅ ASHA app: watch list, visit with the camera count and hand-count check, result with the CHO's reply, emergency screen.
-- ✅ CHO dashboard and block view.
-- ✅ Camera count on a real iPhone (validation set 1).
-- ⏳ Fri 23:00 checkpoint: the full loop on real phones, from the CHO's WhatsApp tap to the reply on the ASHA's phone.
-- ⏳ Sat: validation sets 2 and 3, Hindi audio, real-phone testing of every scenario.
+| Part | State | Detail |
+|---|---|---|
+| Camera breath count | Implemented | Runs on the phone and `measureFn`. Tested on one adult, not on patients |
+| Weather forecast | Implemented | Live from Open-Meteo. For the demo we can set a cold night by hand, and the app then says "Simulated forecast" |
+| WhatsApp messages and reply buttons | Implemented | Through Meta's WhatsApp Cloud API on its free test number, which reaches only the team's registered phones |
+| Referral and emergency workflows | Implemented | Step Functions. Demo mode shortens the waits: 1 minute for the CHO's reply (real use: 2 or 12 hours), 2 minutes for the follow-up (48 hours) and for the hospital check (2 hours) |
+| Village, homes, patients and staff | Simulated | 30 made-up households in a demo village |
+| Calls to 108, 102 and 112 | Simulated | Demo mode never places one. Kavach has no link to the ambulance service's systems |
+| Closing a referral from the follow-up visit | Planned | The reminder is sent, but the follow-up visit doesn't close the case yet |
+| Block-level totals, support needed, home readiness check | Planned | The CHO dashboard lists cases, with no block-wide summary |
+| Hindi audio | Planned | The [script](docs/AUDIO.md) is written. The app shows the advice as Hindi text |
+| Login and roles | Planned | See [Privacy and safety](#privacy-and-safety) |
+| eSanjeevani teleconsultation | Planned | "Send to doctor" is recorded, and the CHO arranges the doctor outside Kavach |
+| IMD cold-wave warnings | Planned | Only the forecast minimum decides a cold night today |
+
+## Status (Sat 19 Dec, 17:15)
+
+- ✅ The watch list reached a real phone on WhatsApp, once per list.
+- ✅ The camera count works on a real iPhone (validation set 1).
+- ✅ The ASHA app and the CHO dashboard are live on the hosted site.
+- ✅ 186 automated tests pass: 147 for the backend, 39 for the breath count.
+- ⏳ Still to confirm on real phones: the CHO's WhatsApp tap reaching the ASHA as a reply, the alert to the block officer, the follow-up reminder, the emergency alert, sending saved visits after being offline, and the scheduled 6 PM run.
+- ⏳ Still to do: a validation set on `camera-v2`.
 
 ## Run it
 
@@ -163,6 +180,7 @@ cd frontend && npm run build && npm run lint                      # before mergi
 - [PLAN-CHANGES](docs/PLAN-CHANGES.md): every departure from the plan, and why.
 - [E2E](docs/E2E.md): the end-to-end run sheet.
 - [TEMPLATES](docs/TEMPLATES.md): the WhatsApp message templates.
+- [AUDIO](docs/AUDIO.md): the Hindi audio script, with its first-aid sources.
 
 ## Team
 
@@ -174,7 +192,7 @@ cd frontend && npm run build && npm run lint                      # before mergi
 ## AI tools used
 
 - **Claude Code (Anthropic)**, used by both members to write and review code, tests and docs. It was also used to draft the contract from the plan and to generate the repo skeleton.
-- **ui-ux-pro-max** design skill (third-party, MIT), used for the watch-list screen's accessibility pass.
+- **ui-ux-pro-max** design skill (third-party, MIT), used to polish the watch list and the camera screens.
 
 ## Credits
 
@@ -193,6 +211,7 @@ cd frontend && npm run build && npm run lint                      # before mergi
   - Inter and Noto Sans Devanagari (SIL OFL 1.1);
   - NumPy and SciPy (BSD-3-Clause);
   - boto3 (Apache-2.0).
+- **Fonts in the plan PDFs:** DejaVu (Bitstream Vera licence).
 - **Tools behind the validation study:** OpenCV (Apache-2.0) and Matplotlib (Matplotlib License, PSF-based).
 
 [saans]: https://ncdc.mohfw.gov.in/uploads/pdf/SAANS%202025%20Guidance%20Note.pdf
