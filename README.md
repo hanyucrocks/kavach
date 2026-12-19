@@ -5,7 +5,7 @@ Built in four days for Winter Hacks 2026 (AWS).
 
 > Tonight drops to 5 °C. At 6 PM the ASHA gets a WhatsApp list of the homes to check first, and why. Next morning her phone camera counts each patient's breaths in 60 seconds, a danger-sign checklist sets the triage, and the case reaches the CHO on WhatsApp. One tap sends the advice back to her in Hindi, and 48 hours later Kavach reminds her to check on the patient again. A home nobody answered is never marked safe.
 
-**Try it:** [ASHA app](https://main.d147n7se5ruzje.amplifyapp.com) · [CHO dashboard](https://main.d147n7se5ruzje.amplifyapp.com/cho/). The hosted app is in demo mode: the village, homes and people are made up, and there is no login yet.
+**Try it:** [Tour](https://main.d147n7se5ruzje.amplifyapp.com/landing/) · [ASHA app](https://main.d147n7se5ruzje.amplifyapp.com) · [CHO dashboard](https://main.d147n7se5ruzje.amplifyapp.com/cho/). The hosted app is in demo mode: the village, homes and people are made up, and there is no login yet.
 
 Kavach is a **counting aid, not a diagnosis**. In demo mode it never dials 108, 102 or 112: on the hosted app the emergency buttons only record the tap, and a DEMO banner stays on screen.
 
@@ -168,7 +168,7 @@ cd frontend && npm run build && npm run lint                      # before mergi
 | `template.yaml`, `samconfig.toml` | The AWS SAM stack |
 | `backend/functions/<name>/app.py` | The Lambda handlers. `backend/tests/` holds the tests and `backend/seed/` the demo data |
 | `statemachine/` | `referral.asl.json` and `emergency.asl.json` (Step Functions) |
-| `frontend/` | The ASHA app and the CHO dashboard (`cho/`): React, Vite, Tailwind, shadcn/ui, PWA. The camera count is in `src/asha/capture/` |
+| `frontend/` | The ASHA app, the CHO dashboard (`cho/`) and the tour page (`landing/`): React, Vite, Tailwind, shadcn/ui, PWA. The camera count is in `src/asha/capture/` |
 | `validation/` | The breath-count study: protocol, metronome, extractor, counter runs, session log |
 | `docs/` | The plan, the contract and the run sheets (below) |
 | `amplify.yml` | The Amplify Hosting build |
@@ -204,13 +204,14 @@ cd frontend && npm run build && npm run lint                      # before mergi
   - SAANS 2025 ([NCDC][saans]);
   - the Delhi DGHS and [NCDC][coldwave] cold-wave advisories.
 - **Open-source libraries:**
-  - React, Vite, Tailwind CSS, shadcn/ui, Radix UI, tw-animate-css and vite-plugin-pwa (MIT);
+  - React, Vite, Tailwind CSS, shadcn/ui, Radix UI, three.js, tw-animate-css and vite-plugin-pwa (MIT);
   - lucide (ISC);
   - wouter (Unlicense);
   - class-variance-authority (Apache-2.0);
-  - Inter and Noto Sans Devanagari (SIL OFL 1.1);
+  - Inter, Noto Sans Devanagari, Anek Latin and Mukta (SIL OFL 1.1);
   - NumPy and SciPy (BSD-3-Clause);
   - boto3 (Apache-2.0).
+- **Ice letters on the tour page:** outlines of Climate Crisis, by The Climate Crisis Project Authors (SIL OFL 1.1).
 - **Fonts in the plan PDFs:** DejaVu (Bitstream Vera licence).
 - **Tools behind the validation study:** OpenCV (Apache-2.0) and Matplotlib (Matplotlib License, PSF-based).
 
