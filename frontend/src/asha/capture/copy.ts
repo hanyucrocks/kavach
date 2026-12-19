@@ -45,7 +45,19 @@ export const COPY = {
   tapStart: { hi: "शुरू करें", en: "Start" },
   tapButton: { hi: "साँस", en: "Breath" },
   tapRestart: { hi: "दोबारा गिनें", en: "Count again" },
+  // Added in the capture polish (Sat 19 Dec): labels on the camera picture and screen-reader lines.
+  tummyBox: { hi: "पेट", en: "Tummy" },
+  ready: { hi: "तैयार है, गिनती शुरू करें", en: "Ready: start the count" },
+  waveCaption: { hi: "पेट की हलचल", en: "Tummy movement" },
+  countStarted: { hi: "गिनती शुरू हो गई", en: "The count has started" },
 } satisfies Record<string, Line>
+
+/** Lines with a number in them. */
+export const COPY_N = {
+  secondsLeft: (n: number): Line => ({ hi: `${n} सेकंड बाकी`, en: `${n} seconds left` }),
+  tryOf: (n: number, of: number): Line => ({ hi: `कोशिश ${n} / ${of}`, en: `Try ${n} of ${of}` }),
+  perMin: (n: number): Line => ({ hi: `${n} ${COPY.perMin.hi}`, en: `${n} ${COPY.perMin.en}` }),
+}
 
 /** Before counting: what to fix, in plain words. */
 export const PREFLIGHT_HELP: Record<PreflightIssue, Line> = {
