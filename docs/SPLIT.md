@@ -70,6 +70,20 @@ Syncs: 15 minutes at 9 AM and 6 PM daily. Every checkpoint in the plan's schedul
 
 If A needs a change in `template.yaml` (numpy for measureFn, more memory), ask B or open a small pull request.
 
+### Looks are B's call
+
+B can change how anything in `frontend/` looks without asking A: colours, type, spacing, corners, icons, animation. This includes the styling and layout in A's `frontend/src/asha/capture/*.tsx`. (PLAN-CHANGES row 60)
+
+Still A's: the words in `capture/copy.ts`, what the capture steps do, and the `.ts` files there.
+
+Any design keeps these:
+
+- **Triage:** the four levels look clearly different from each other, and each always has its icon and word.
+- **Readable outdoors:** text at least 4.5:1 against its background, checkbox and input outlines at least 3:1, tap targets at least 44 px.
+- **Always visible:** the DEMO banner, the EMERGENCY button, and "Camera on · video not saved" while the camera is on.
+
+Colours live in one place: the `:root` block of `frontend/src/index.css` (`frontend/src/theme.css` once #18 merges). Change the values and keep the names, and every screen follows, the capture screens included. A few copies don't follow: `theme-color` in `index.html` and `cho/index.html`, the manifest colours in `vite.config.ts`, `public/icon.svg`, and the dark yellow text in `lib/triage.ts` and `WatchList.tsx`.
+
 ## Git
 
 - `main` must always build. Before merging, run:
