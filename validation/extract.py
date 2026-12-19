@@ -46,17 +46,31 @@ def to_work(frame: np.ndarray) -> np.ndarray:
 
 def row_profile(gray: np.ndarray, box: Box) -> np.ndarray:
     x, y, w, h = box
-    p = gray[y : y + h, x : x + w].mean(axis=1)
+    p = gray[y : y + h, x : x + w].mean(axis=1, dtype=np.float64)  # float64, as the phone
     p = p - p.mean()
     s = p.std()
     return p / s if s > 0 else p
 
 
+def _ncc(core: np.ndarray, seg: np.ndarray) -> float:
+    """core (already centred) against seg, centred and scaled to unit length here."""
+    s = seg - seg.mean()
+    norm = float(np.sqrt(s @ s))
+    return float(core @ s) / norm if norm > 0 else 0.0
+
+
 def profile_shift(ref: np.ndarray, cur: np.ndarray, max_lag: int = MAX_LAG) -> float:
-    """Sub-pixel shift of cur against ref in px; positive means it moved down the image."""
+    """Sub-pixel shift of cur against ref in px; positive means it moved down the image.
+
+    Each lag is scored by normalised correlation: the stretch of cur it compares is centred and
+    scaled first. A raw dot product favours whichever stretch is brightest, so on a smooth
+    gradient (a lit wall, a blanket) it picked the end of the search every frame and the tracker
+    walked 6 px a frame while nothing moved (set 1, p135005_12: 10,799 px in a minute).
+    """
     n = len(ref)
     core = ref[max_lag : n - max_lag]
-    scores = np.array([core @ cur[max_lag + k : n - max_lag + k] for k in range(-max_lag, max_lag + 1)])
+    core = core - core.mean()
+    scores = np.array([_ncc(core, cur[max_lag + k : n - max_lag + k]) for k in range(-max_lag, max_lag + 1)])
     i = int(np.argmax(scores))
     shift = float(i - max_lag)
     if 0 < i < len(scores) - 1:  # parabolic refinement around the best whole-pixel lag
