@@ -562,14 +562,18 @@ const risk: Niche = {
     k.put(pans[1], k.turned([[0, 0], [0.13, 0], [0.135, 0.03], [0.12, 0.2], [0.05, 0.22], [0.045, 0.26], [0.06, 0.29], [0, 0.31]], 24), k.metal("#8a8f9c"), [-0.08, -CHAIN + 0.01, 0.02])
     k.put(pans[1], k.turned([[0, 0], [0.085, 0], [0.09, 0.02], [0.08, 0.13], [0.03, 0.15], [0.04, 0.19], [0, 0.2]], 24), k.metal("#8a8f9c"), [0.15, -CHAIN + 0.03, 0.08])
     const reasons = [
-      ["75+", C.marigold, C.ink],
-      ["Alone", C.cream, C.madder],
-      ["Cold", C.indigo, "#ffffff"],
-    ].map(([word, color, ink], i) => {
+      // Only what weighs on this one home. The cold counts for every home alike, so it isn't here.
+      { words: ["75+"], color: C.marigold, ink: C.ink },
+      { words: ["Alone"], color: C.cream, ink: C.madder },
+      { words: ["No warm", "bedding"], color: C.indigo, ink: "#ffffff" },
+    ].map(({ words, color, ink }, i) => {
       const b = k.group(pans[0], [0, 0, 0])
-      k.put(b, k.block(0.6, 0.235, 0.34, 0.04), k.lacquer(color))
-      decal(k, b, 0.56, 0.2, [0, 0, 0.175], 420, (p, W, H) => write(p, word, W / 2, H * 0.56, 78, ink))
-      return { b, at: 1.4 + i * 1.35, y: -CHAIN + 0.2 + i * 0.24, turn: [0.06, -0.09, 0.05][i] }
+      const [wide, high] = words.length > 1 ? [0.74, 0.38] : [0.6, 0.235]
+      k.put(b, k.block(wide, high, 0.34, 0.04), k.lacquer(color))
+      decal(k, b, wide - 0.04, high - 0.035, [0, 0, 0.175], 420, (p, W, H) =>
+        words.forEach((w, n) => write(p, w, W / 2, H * (words.length > 1 ? 0.49 : 0.56) + (n - (words.length - 1) / 2) * 62, words.length > 1 ? 72 : 78, ink)),
+      )
+      return { b, at: 1.4 + i * 1.35, y: -CHAIN + 0.0825 + i * 0.24 + high / 2, turn: [0.06, -0.09, 0.05][i] }
     })
     return (t) => {
       // Tilt is the sum of what each landing did, wobble and all.
@@ -1404,7 +1408,7 @@ const followup: Niche = {
     const ringM = k.metal("#e2e6ee")
     for (const x of [-0.5, 0.5]) k.put(desk, new THREE.TorusGeometry(0.1, 0.02, 10, 28), ringM, [x, axis, 0.0]).rotation.y = Math.PI / 2
     // One sheet for each day: sent, a day later, two days later.
-    const sheet = (big: string, small: string, color: string, tick = false) => {
+    const sheet = (big: string, small: string, color: string) => {
       const hinge = k.group(desk, [0, axis, 0.045])
       const paper = k.group(hinge, [0, -H / 2 - 0.02, 0])
       const m = face(k, W, H - 0.06, 260, (p, w, h) => {
@@ -1418,21 +1422,15 @@ const followup: Niche = {
           p.arc(w * x, h * 0.09, 13, 0, 7)
           p.fill()
         }
-        if (tick) {
-          write(p, big, w * 0.5, h * 0.335, 100, C.ink)
-          write(p, small, w * 0.5, h * 0.51, 46, "#6b4128", LATIN, "center", 600)
-        } else {
-          write(p, big, w * 0.5, h * 0.52, big.length > 2 ? 128 : 236, C.ink)
-          write(p, small, w * 0.5, h * 0.8, 58, "#6b4128", LATIN, "center", 600)
-        }
+        write(p, big, w * 0.5, h * 0.52, big.length > 2 ? 128 : 236, C.ink)
+        write(p, small, w * 0.5, h * 0.8, small.length > 12 ? 52 : 58, "#6b4128", LATIN, "center", 600)
       }, { side: THREE.DoubleSide, roughness: 0.85 })
       k.put(paper, new THREE.PlaneGeometry(W, H - 0.06), m)
       return hinge
     }
-    const sheets = [sheet("Sent", "to the CHO", C.madder), sheet("1", "day later", C.leaf), sheet("2 days", "time to recheck", C.plum, true)]
+    const sheets = [sheet("Sent", "to the CHO", C.madder), sheet("1", "day later", C.leaf), sheet("2 days", "time to recheck", C.plum)]
     sheets.forEach((s, i) => (s.position.z = 0.056 - i * 0.007))
-    const tick = bigTick(k, desk, [0, 0.42, 0.09], 0.62, k.lacquer(C.green))
-    // A bell on top, for the reminder.
+    // A bell on top, for the reminder. No tick: whether the recheck was done isn't recorded yet.
     const brass = k.metal("#dba647")
     const bell = k.group(desk, [0, axis + 0.14, -0.03])
     k.put(bell, k.turned([[0, 0.24], [0.04, 0.23], [0.11, 0.16], [0.14, 0.04], [0.18, 0], [0.16, -0.01], [0, 0.04]], 28), brass)
@@ -1446,9 +1444,7 @@ const followup: Niche = {
         // Once it's over the top it lies behind the others.
         sheets[i].visible = f < 0.985
       }
-      tick.scale.setScalar(Math.max(0.0001, 0.62 * pop(t, 4.7, 0.6) * (1 - span(t, 8.2, 8.6))))
-      tick.rotation.z = 0.2 * ring(t, 4.8, 7, 2.5)
-      bell.rotation.z = 0.5 * ring(t, 4.15, 24, 1.8) * (1 - span(t, 7, 8))
+      bell.rotation.z = 0.5 * (ring(t, 4.15, 24, 1.8) + ring(t, 5.75, 24, 1.8)) * (1 - span(t, 7.4, 8.4))
     }
   },
 }
