@@ -1,0 +1,331 @@
+/* Landing page only (frontend/landing/index.html). Builds on the app's shared theme and adds the
+   deep-night palette, surfaces and motion the landing page uses. Nothing here reaches the ASHA app
+   or the block view: they use index.css, which leaves this folder out of its scan. */
+@import "tailwindcss";
+@import "../theme.css";
+
+/* The landing page's own type, both by Ek Type, Mumbai (SIL Open Font License). Anek sets headlines
+   and big numbers; Mukta sets everything that is read, and draws Hindi and English as one family.
+   The ASHA app keeps Inter and Noto: vite.config.ts leaves these files out of its offline download. */
+@import "@fontsource-variable/anek-latin/wdth.css";
+@import "@fontsource/mukta/400.css";
+@import "@fontsource/mukta/600.css";
+@import "@fontsource/mukta/700.css";
+
+/* The ASHA app's and block view's own screens aren't on this page. */
+@source not "../asha";
+@source not "../cho";
+
+@theme inline {
+    --font-sans: "Mukta", "Noto Sans Devanagari", system-ui, sans-serif;
+    --font-display: "Anek Latin Variable", "Mukta", system-ui, sans-serif;
+}
+
+@theme {
+    /* Mukta is drawn small on its body, so every step is a little larger than Tailwind's. Nothing is under 14 px. */
+    --text-xs: 0.875rem;
+    --text-xs--line-height: 1.45;
+    --text-sm: 1rem;
+    --text-sm--line-height: 1.5;
+    --text-base: 1.125rem;
+    --text-base--line-height: 1.55;
+    --text-lg: 1.25rem;
+    --text-lg--line-height: 1.5;
+    --text-xl: 1.375rem;
+    --text-xl--line-height: 1.45;
+
+    /* Night surfaces, deepest first */
+    --color-ink-950: #060b18;
+    --color-ink-900: #0a1224;
+    --color-ink-850: #0e1830;
+    --color-ink-800: #14213d;
+    --color-ink-700: #1d2c4d;
+    /* The first screen's dusk: the blue its snow falls into */
+    --color-night: #0d183a;
+
+    /* Text on dark */
+    --color-snow: #e8eef8;
+    --color-mist: #9aa9c2;
+
+    /* Accents */
+    --color-ice: #8fdcef;
+    --color-glacier: #2bb3a3;
+    --color-amber: #f2b648;
+    --color-alert: #e5476a;
+
+    /* Chart roles on the dark surface (#0e1830). Validated with the dataviz palette checker:
+       lightness band, chroma, CVD (worst all-pairs ΔE 8.5) and contrast all pass. */
+    --color-viz-verified: #2bb3a3;
+    --color-viz-unverified: #cc8f1a;
+    --color-viz-unreachable: #e5476a;
+    --color-viz-bar: #3aa5c2;
+    --color-viz-grid: #22304d;
+
+    --animate-snowfall: snowfall linear infinite;
+    --animate-flow: flow 1.6s linear infinite;
+    --animate-ping-slow: ping-slow 2.4s cubic-bezier(0, 0, 0.2, 1) infinite;
+    --animate-scan: scan 3.2s ease-in-out infinite;
+    --animate-bob: bob 2.2s ease-in-out infinite;
+    --animate-feed-in: feed-in 0.5s ease-out both;
+    --animate-rise: rise 0.8s ease-out 0.2s both;
+    --animate-breathe: breathe 1.8s ease-in-out infinite;
+    --animate-shake: shake 0.45s linear infinite;
+    --animate-packet: packet 7s linear infinite;
+    --animate-packet-y: packet-y 7s linear infinite;
+
+    @keyframes snowfall {
+        0% { transform: translate3d(0, -10vh, 0); opacity: 0; }
+        10% { opacity: var(--snow-o, 0.7); }
+        100% { transform: translate3d(var(--snow-drift, 20px), 110vh, 0); opacity: 0; }
+    }
+    @keyframes flow {
+        to { stroke-dashoffset: -24; }
+    }
+    @keyframes ping-slow {
+        0% { transform: scale(1); opacity: 0.55; }
+        80%, 100% { transform: scale(2.6); opacity: 0; }
+    }
+    @keyframes scan {
+        0%, 100% { transform: translateY(0); opacity: 0; }
+        15%, 85% { opacity: 1; }
+        50% { transform: translateY(var(--scan-h, 140px)); }
+    }
+    @keyframes bob {
+        0%, 100% { transform: translateY(0); }
+        50% { transform: translateY(6px); }
+    }
+    @keyframes breathe {
+        0%, 100% { transform: scaleY(1); }
+        50% { transform: scaleY(1.075); }
+    }
+    @keyframes shake {
+        0% { transform: translate(0, 0) rotate(0deg); }
+        25% { transform: translate(-3px, 2px) rotate(-0.6deg); }
+        50% { transform: translate(2px, -2px) rotate(0.5deg); }
+        75% { transform: translate(-2px, -1px) rotate(-0.3deg); }
+        100% { transform: translate(0, 0) rotate(0deg); }
+    }
+    @keyframes packet {
+        0% { left: 0%; opacity: 0; }
+        6% { opacity: 1; }
+        94% { opacity: 1; }
+        100% { left: 100%; opacity: 0; }
+    }
+    @keyframes packet-y {
+        0% { top: 0%; opacity: 0; }
+        6% { opacity: 1; }
+        94% { opacity: 1; }
+        100% { top: 100%; opacity: 0; }
+    }
+    /* Load-in for content in the first screen, where a scroll-triggered reveal may never fire. */
+    @keyframes rise {
+        from { opacity: 0; transform: translateY(18px); }
+        to { opacity: 1; transform: none; }
+    }
+    @keyframes feed-in {
+        from { opacity: 0; transform: translateY(8px); }
+        to { opacity: 1; transform: translateY(0); }
+    }
+}
+
+html {
+    scroll-padding-top: 6rem;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    html {
+        scroll-behavior: smooth;
+    }
+}
+
+/* Headlines and big numbers: narrow, heavy and close-set, like a hand-painted village signboard */
+@utility display {
+    font-family: var(--font-display);
+    font-stretch: 90%;
+    font-weight: 680;
+    letter-spacing: -0.004em;
+    line-height: 1.04;
+}
+@utility numeral {
+    font-family: var(--font-display);
+    font-stretch: 94%;
+    font-weight: 620;
+    letter-spacing: -0.01em;
+    font-variant-numeric: tabular-nums;
+}
+
+/* Hindi sits in the same family as the English around it */
+.landing .hindi {
+    font-family: "Mukta", "Noto Sans Devanagari", system-ui, sans-serif;
+    line-height: 1.5;
+}
+
+/* Hairline grid, faded at the edges */
+@utility bg-grid-dark {
+    background-image:
+        linear-gradient(to right, rgb(143 220 239 / 0.06) 1px, transparent 1px),
+        linear-gradient(to bottom, rgb(143 220 239 / 0.06) 1px, transparent 1px);
+    background-size: 44px 44px;
+}
+@utility bg-grid-light {
+    background-image:
+        linear-gradient(to right, rgb(28 43 74 / 0.05) 1px, transparent 1px),
+        linear-gradient(to bottom, rgb(28 43 74 / 0.05) 1px, transparent 1px);
+    background-size: 44px 44px;
+}
+@utility mask-fade {
+    mask-image: radial-gradient(ellipse 70% 60% at 50% 40%, black 30%, transparent 75%);
+}
+
+/* Layered glass on dark sections */
+@utility glass {
+    background: linear-gradient(180deg, rgb(255 255 255 / 0.065), rgb(255 255 255 / 0.025));
+    border: 1px solid rgb(255 255 255 / 0.09);
+    backdrop-filter: blur(14px);
+}
+@utility glass-strong {
+    background: linear-gradient(180deg, rgb(20 33 61 / 0.92), rgb(14 24 48 / 0.92));
+    border: 1px solid rgb(143 220 239 / 0.14);
+    backdrop-filter: blur(18px);
+}
+
+/* Night sky behind the hero and the closing call to action */
+@utility night-sky {
+    background:
+        radial-gradient(60% 55% at 82% 0%, rgb(58 165 194 / 0.22), transparent 62%),
+        radial-gradient(45% 45% at 0% 25%, rgb(43 179 163 / 0.1), transparent 60%),
+        radial-gradient(40% 30% at 50% 100%, rgb(242 182 72 / 0.06), transparent 70%),
+        linear-gradient(180deg, #060b18 0%, #0a1224 55%, #0e1830 100%);
+}
+
+/* Behind the hero until its 3D scene is drawn: the same sky, haze and snow, so the swap isn't a jump.
+   On a narrow screen the scene melts into its last colour, which then carries the words and numbers. */
+@utility hero-night {
+    background: linear-gradient(180deg, #0a1330 0%, #16264d 34%, var(--color-night) 64%);
+}
+
+/* Dusk over the nearest snow, so what stands on it can be read. No edge, no box. */
+@utility hero-ground {
+    background: linear-gradient(0deg, var(--color-night), transparent);
+    @media (width >= 80rem) {
+        bottom: 0;
+        background: linear-gradient(0deg, rgb(13 24 58 / 0.86) 0%, rgb(13 24 58 / 0.62) 46%, rgb(13 24 58 / 0.22) 74%, rgb(13 24 58 / 0) 100%);
+    }
+}
+
+@utility hero-words {
+    background: linear-gradient(180deg, transparent 0, var(--color-night) 6.5rem);
+    & h1,
+    & p {
+        text-shadow: 0 1px 16px rgb(13 24 58 / 0.75);
+    }
+    @media (width >= 80rem) {
+        background: none;
+        /* On a short screen the ice stands closer, so the sentence and its dusk keep lower. */
+        @media (height < 52rem) {
+            & h1 {
+                font-size: 2.05rem;
+            }
+        }
+        &::before {
+            content: "";
+            position: absolute;
+            z-index: -1;
+            inset: -8rem -19rem -8rem -16rem;
+            background: radial-gradient(closest-side, rgb(13 24 58 / 0.84) 0%, rgb(13 24 58 / 0.74) 48%, rgb(13 24 58 / 0) 100%);
+            @media (height < 52rem) {
+                top: -5.5rem;
+            }
+        }
+    }
+}
+
+/* Words in the headline that work the scene: lamplight when you point at them, ice for the cold. */
+@utility phrase {
+    --lit: #ffcf8a;
+    --glow: rgb(255 180 74 / 0.8);
+    cursor: pointer;
+    border-radius: 0.2em;
+    text-decoration: underline;
+    text-decoration-color: rgb(143 220 239 / 0.55);
+    text-decoration-thickness: 0.055em;
+    text-underline-offset: 0.17em;
+    transition:
+        color 0.25s,
+        text-shadow 0.25s,
+        text-decoration-color 0.25s;
+    &:hover,
+    &:focus-visible {
+        color: var(--lit);
+        text-decoration-color: var(--lit);
+        text-shadow: 0 0 0.75em var(--glow);
+    }
+    &:focus-visible {
+        outline: 2px solid var(--color-ice);
+        outline-offset: 0.12em;
+    }
+}
+@utility phrase-cold {
+    --lit: #bff0ff;
+    --glow: rgb(143 220 239 / 0.95);
+}
+
+/* A lamp on the menu's wire. It's lit while its section is being read, or pointed at. */
+@utility lamp {
+    width: 0.5rem;
+    height: 0.5rem;
+    border-radius: 50%;
+    background: #a9824a;
+    transition:
+        background-color 0.25s,
+        box-shadow 0.25s;
+    :is(a:hover, a:focus-visible, a[aria-current]) > & {
+        background: #ffd08a;
+        box-shadow:
+            0 0 0.6rem 0.15rem rgb(255 190 92 / 0.75),
+            0 1rem 2.2rem 0.9rem rgb(255 180 74 / 0.2);
+    }
+}
+
+@utility text-ice-gradient {
+    background: linear-gradient(100deg, #e8eef8 0%, #8fdcef 45%, #2bb3a3 100%);
+    background-clip: text;
+    -webkit-background-clip: text;
+    color: transparent;
+}
+
+/* Scroll-triggered reveal. The Reveal component adds .is-visible; with reduced motion it is visible at once. */
+.reveal {
+    opacity: 0;
+    transform: translateY(18px);
+    transition:
+        opacity 0.7s ease-out,
+        transform 0.7s cubic-bezier(0.2, 0.7, 0.2, 1);
+    transition-delay: var(--reveal-delay, 0ms);
+}
+.reveal.is-visible {
+    opacity: 1;
+    transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .landing *,
+    .landing *::before,
+    .landing *::after {
+        animation-duration: 0.001ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.001ms !important;
+    }
+    .reveal {
+        opacity: 1;
+        transform: none;
+    }
+    .snow {
+        display: none;
+    }
+}
+
+/* Range input for the breath-count simulation */
+.landing input[type="range"] {
+    accent-color: #8fdcef;
+}
