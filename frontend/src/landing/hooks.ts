@@ -49,7 +49,8 @@ export function useOnScreen<T extends Element>(): [RefObject<T | null>, boolean]
   useEffect(() => {
     const el = ref.current
     if (!el || noObserver()) return
-    const io = new IntersectionObserver((entries) => setOn(entries.some((e) => e.isIntersecting)), { threshold: 0.05 })
+    // The newest entry is the last one: after a quick jump, one batch can say both "on screen" and "gone".
+    const io = new IntersectionObserver((entries) => setOn(entries[entries.length - 1].isIntersecting), { threshold: 0.05 })
     io.observe(el)
     return () => io.disconnect()
   }, [])

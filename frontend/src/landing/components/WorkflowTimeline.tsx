@@ -1,316 +1,346 @@
-import { ArrowLeft, ArrowRight, CircleCheck, CircleDashed, Clock3, MessageCircle, Pause, Play, Snowflake } from "lucide-react"
-import { useState, type ReactNode } from "react"
+import { ArrowLeft, ArrowRight, Check, CircleCheck, CircleDashed, Clock3, Pause, Play } from "lucide-react"
+import { useEffect, useRef, useState, type ReactNode } from "react"
 
 import { TriageBadge } from "@/components/TriageBadge"
 import { cn } from "@/lib/utils"
 
 import { STORY_HOME, WORKFLOW } from "../data/content"
-import { useInterval, useOnScreen, useReducedMotion } from "../hooks"
-import { Container, DemoTag, Reveal, Section, SectionHeading } from "./ui"
+import { useReducedMotion } from "../hooks"
+import type { ShadowHandle } from "../landing-shadow"
+import { Container, DemoTag, SectionHeading } from "./ui"
 
-const STEP_MS = 4200
-
+/**
+ * The fourth screen: the courtyard, and a shadow play of one cold night. Each step of Kavach is a scene on the cloth.
+ * The puppets only act: everything they show is also said in words under the cloth.
+ */
 export function WorkflowTimeline() {
   const reduced = useReducedMotion()
-  const [ref, onScreen] = useOnScreen<HTMLDivElement>()
+  const section = useRef<HTMLElement>(null)
+  const canvas = useRef<HTMLCanvasElement>(null)
+  const waiting = useRef<(HTMLCanvasElement | null)[]>([])
+  const shadow = useRef<ShadowHandle | null>(null)
+  const [ready, setReady] = useState(false)
   const [step, setStep] = useState(0)
-  const [playing, setPlaying] = useState(true)
-  const auto = playing && !reduced && onScreen
+  const [auto, setAuto] = useState(true)
+  const last = WORKFLOW.length - 1
 
-  useInterval(() => setStep((s) => (s + 1) % WORKFLOW.length), STEP_MS, auto)
+  useEffect(() => {
+    const el = section.current
+    if (!el || !("IntersectionObserver" in window)) return
+    let gone = false
+    // Fetched as the reader gets near, so it doesn't slow the first screen down.
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (!entries.some((e) => e.isIntersecting)) return
+        io.disconnect()
+        import("../landing-shadow")
+          .then(async ({ createShadow, drawWaiting }) => {
+            if (gone || !canvas.current) return
+            const made = await createShadow(canvas.current, {
+              still: reduced,
+              light: window.matchMedia("(max-width: 1023px), (pointer: coarse)").matches,
+              onEnd: () => setStep((s) => (s + 1) % WORKFLOW.length),
+            })
+            if (gone) return made.dispose()
+            drawWaiting(waiting.current)
+            shadow.current = made
+            setReady(true)
+          })
+          // The file didn't arrive: the cloth stays empty, and the words still tell the story.
+          .catch(() => {})
+      },
+      { rootMargin: "60% 0px" },
+    )
+    io.observe(el)
+    return () => {
+      gone = true
+      io.disconnect()
+      shadow.current?.dispose()
+      shadow.current = null
+      setReady(false)
+    }
+  }, [reduced])
 
+  useEffect(() => shadow.current?.show(step), [ready, step])
+  useEffect(() => shadow.current?.setAuto(auto), [ready, auto])
+
+  /** Choosing a scene plays it once and stops there, so there's time to read. */
   const pick = (i: number) => {
+    setAuto(false)
+    if (i === step) shadow.current?.show(i)
     setStep(i)
-    setPlaying(false)
   }
-  const s = WORKFLOW[step]
-  const pct = (step / (WORKFLOW.length - 1)) * 100
+  const toggle = () => {
+    if (auto) shadow.current?.freeze()
+    setAuto(!auto)
+  }
 
   return (
-    <Section id="how" tone="dark" labelledBy="how-title" className="py-24 sm:py-32">
-      <div aria-hidden="true" className="absolute inset-0 -z-10 bg-[radial-gradient(60%_50%_at_50%_0%,rgb(58_165_194/0.12),transparent_70%)]" />
+    <section ref={section} id="how" aria-labelledby="how-title" className="courtyard relative isolate overflow-hidden pt-6 pb-6 text-lime sm:pt-10">
       <Container>
         <SectionHeading
           id="how-title"
           tone="dark"
-          title="One cold night, one home"
+          title={<span className="text-lime">One cold night, one home</span>}
           sub={
-            <>
+            <span className="text-straw">
               Follow {STORY_HOME.name} through all seven steps. He's made up: over 75, living alone in home {STORY_HOME.code}.
-            </>
+            </span>
           }
         />
+      </Container>
 
-        <div ref={ref} className="mt-14">
-          {/* rail, desktop */}
-          <Reveal className="hidden lg:block">
-            <div className="relative px-[calc(100%/14)] pt-12">
-              <div className="relative h-1 rounded-full bg-white/10">
-                <div className="absolute inset-y-0 left-0 rounded-full bg-gradient-to-r from-glacier to-ice transition-[width] duration-700" style={{ width: `${pct}%` }} />
-                <div
-                  aria-hidden="true"
-                  className="absolute -top-11 -translate-x-1/2 transition-[left] duration-700 ease-out"
-                  style={{ left: `${pct}%` }}
-                >
-                  <span className="flex items-center gap-1.5 rounded-full bg-snow px-2.5 py-1 text-xs font-bold whitespace-nowrap text-ink-900 shadow-[0_8px_24px_-6px_rgb(143_220_239/0.7)]">
-                    <span className="size-1.5 rounded-full bg-alert" />
-                    {STORY_HOME.code}
-                  </span>
-                  <span className="mx-auto mt-1 block h-3 w-px bg-snow/60" />
+      <div className="play mt-6" data-ready={ready}>
+        <canvas key={String(reduced)} ref={canvas} aria-hidden="true" />
+        <div className="absolute inset-x-0 bottom-0 flex items-center justify-center gap-2 sm:bottom-1">
+          <button type="button" onClick={() => pick(step ? step - 1 : last)} className={cn(button, "w-11")} aria-label="Previous step">
+            <ArrowLeft className="size-4" aria-hidden="true" />
+          </button>
+          {!reduced && (
+            <button type="button" onClick={toggle} disabled={!ready} className={cn(button, "w-28")}>
+              {auto ? <Pause className="size-4" aria-hidden="true" /> : <Play className="size-4" aria-hidden="true" />}
+              {auto ? "Pause" : "Play"}
+            </button>
+          )}
+          <button type="button" onClick={() => pick((step + 1) % WORKFLOW.length)} className={cn(button, "w-11")} aria-label="Next step">
+            <ArrowRight className="size-4" aria-hidden="true" />
+          </button>
+        </div>
+      </div>
+
+      <Container className="relative flex flex-col">
+        {/* All seven captions share one space, so the page doesn't jump when the scene changes. */}
+        <div className="mt-6 grid" aria-live={auto && !reduced ? "off" : "polite"}>
+          {WORKFLOW.map((w, i) => (
+            <div
+              key={w.n}
+              className={cn(
+                "col-start-1 row-start-1 grid content-start gap-x-16 gap-y-7 transition-opacity duration-500 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.08fr)]",
+                i === step ? "opacity-100" : "invisible opacity-0",
+              )}
+            >
+              <div>
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                  <h3 className="display w-full text-4xl text-lime sm:w-auto sm:text-[2.6rem]">{w.title}</h3>
+                  <p className="text-sm text-straw">
+                    Step {w.n} of {WORKFLOW.length}
+                  </p>
+                  <DemoTag tone="dark">Made-up home</DemoTag>
                 </div>
-              </div>
-            </div>
-            <ol className="mt-5 grid grid-cols-7">
-              {WORKFLOW.map((w, i) => (
-                <li key={w.n} className="px-1.5">
-                  <StepButton i={i} step={step} onPick={pick} />
-                </li>
-              ))}
-            </ol>
-          </Reveal>
-
-          {/* steps, mobile */}
-          <ol className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:hidden">
-            {WORKFLOW.map((w, i) => (
-              <li key={w.n}>
-                <StepButton i={i} step={step} onPick={pick} compact />
-              </li>
-            ))}
-          </ol>
-
-          <div className="mt-8 grid grid-cols-1 gap-4 lg:grid-cols-[1fr_1.1fr]">
-            <div className="glass rounded-3xl p-6 sm:p-8" aria-live="polite">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-sm font-semibold text-ice">Step {s.n} of {WORKFLOW.length}</p>
-                <DemoTag tone="dark">Made-up home</DemoTag>
-              </div>
-              <h3 className="display mt-2 text-4xl text-snow">{s.title}</h3>
-              <p className="mt-3 text-lg text-[#b9c6dc]">{s.text}</p>
-              <div className="mt-6 rounded-2xl bg-ink-950/50 p-4 ring-1 ring-white/[0.08]">
-                <p className="text-sm font-semibold text-mist">
-                  What happens to {STORY_HOME.name}
-                </p>
-                <p className="mt-1.5 text-base text-snow">{s.story}</p>
-                {s.note && (
-                  <p className="mt-3 flex items-start gap-2 text-sm text-amber">
-                    <Clock3 className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-                    {s.note}
+                <p className="mt-2 text-base text-pretty text-straw">{w.text}</p>
+                <p className="mt-3 text-lg text-pretty text-lime">{w.story}</p>
+                {w.note && (
+                  <p className="mt-3 flex items-start gap-2 text-sm text-straw">
+                    <Clock3 className="mt-1 size-4 shrink-0" aria-hidden="true" />
+                    {w.note}
                   </p>
                 )}
               </div>
-
-              <div className="mt-6 flex flex-wrap items-center gap-2">
-                <button type="button" onClick={() => pick((step - 1 + WORKFLOW.length) % WORKFLOW.length)} className={btn} aria-label="Previous step">
-                  <ArrowLeft className="size-4" aria-hidden="true" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setPlaying((p) => !p)}
-                  disabled={reduced}
-                  title={reduced ? "Your system asks for reduced motion, so the steps don't play by themselves" : undefined}
-                  className={cn(btn, "px-4")}
-                  aria-pressed={auto}
-                >
-                  {auto ? <Pause className="size-4" aria-hidden="true" /> : <Play className="size-4" aria-hidden="true" />}
-                  {reduced ? "Won't play by itself" : auto ? "Pause" : "Play"}
-                </button>
-                <button type="button" onClick={() => pick((step + 1) % WORKFLOW.length)} className={btn} aria-label="Next step">
-                  <ArrowRight className="size-4" aria-hidden="true" />
-                </button>
-              </div>
+              <Facts step={i} />
             </div>
+          ))}
+        </div>
 
-            <div className="glass flex min-h-[20rem] items-center justify-center rounded-3xl p-6 sm:p-8">
-              <Artifact step={step} key={step} />
-            </div>
-          </div>
+        {/* The other puppets wait their turn, stuck in a banana stem by their rods, as puppeteers keep them. On a phone
+            they stand right under the cloth, so it stays in view while you choose. */}
+        <div className="relative mx-auto mt-4 w-full max-w-[68rem] max-sm:-order-1 sm:mt-10">
+          <div aria-hidden="true" className="stem absolute inset-x-0 top-[4.4rem] z-10 sm:top-[6.9rem]" />
+          <ol className="grid grid-cols-7 px-1 sm:px-4">
+            {WORKFLOW.map((w, i) => (
+              <li key={w.n}>
+                <Waiting
+                  title={w.title}
+                  now={i === step}
+                  onPick={() => pick(i)}
+                  canvas={(el) => {
+                    waiting.current[i] = el
+                  }}
+                />
+              </li>
+            ))}
+          </ol>
         </div>
       </Container>
-    </Section>
+    </section>
   )
 }
 
-const btn =
-  "inline-flex h-11 min-w-11 items-center justify-center gap-2 rounded-full text-sm font-semibold text-snow ring-1 ring-white/15 transition hover:bg-white/[0.06] focus-visible:ring-2 focus-visible:ring-ice focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60"
+const button =
+  "inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-full text-sm font-semibold text-lime ring-1 ring-lime/35 transition-colors hover:bg-lime/10 focus-visible:ring-2 focus-visible:ring-[#ffcf8a] focus-visible:outline-none disabled:opacity-60"
 
-function StepButton({ i, step, onPick, compact }: { i: number; step: number; onPick: (i: number) => void; compact?: boolean }) {
-  const w = WORKFLOW[i]
-  const state = i < step ? "done" : i === step ? "now" : "next"
+/** A puppet on its rod. The one whose scene is on is lifted into the light. */
+function Waiting({ title, now, onPick, canvas }: { title: string; now: boolean; onPick: () => void; canvas: (el: HTMLCanvasElement | null) => void }) {
   return (
     <button
       type="button"
-      onClick={() => onPick(i)}
-      aria-current={state === "now" ? "step" : undefined}
-      className={cn(
-        "flex w-full items-center gap-3 rounded-2xl text-left transition focus-visible:ring-2 focus-visible:ring-ice focus-visible:outline-none",
-        compact ? "min-h-14 px-3 ring-1" : "flex-col p-2 text-center",
-        compact && (state === "now" ? "bg-white/10 ring-ice/50" : "ring-white/10 hover:bg-white/[0.04]"),
-      )}
+      onClick={onPick}
+      aria-current={now ? "step" : undefined}
+      title={title}
+      className="group flex w-full flex-col items-center rounded-2xl focus-visible:ring-2 focus-visible:ring-[#ffcf8a] focus-visible:outline-none"
     >
       <span
+        aria-hidden="true"
         className={cn(
-          "grid shrink-0 place-items-center rounded-full font-bold tabular-nums transition-colors",
-          compact ? "size-8 text-xs" : "size-11 text-sm",
-          state === "now" ? "bg-ice text-ink-900 shadow-[0_0_24px_-2px_rgb(143_220_239/0.7)]" : state === "done" ? "bg-glacier/25 text-[#7fe0d4]" : "bg-white/[0.06] text-mist ring-1 ring-white/10",
+          "relative flex h-[4.4rem] items-start justify-center transition duration-500 ease-out sm:h-[6.9rem]",
+          now ? "drop-shadow-[0_0_0.9rem_rgb(255_190_104/0.8)]" : "translate-y-2 brightness-[0.62] saturate-[0.85] group-hover:translate-y-1 group-hover:brightness-100",
         )}
       >
-        {state === "done" ? <CircleCheck className="size-4" aria-hidden="true" /> : w.n}
+        <span className="absolute top-1/2 bottom-[-1rem] w-[3px] rounded-full bg-gradient-to-b from-[#f0c98c] to-[#8a6238]" />
+        <canvas ref={canvas} width={200} height={200} className="relative h-13 w-11 object-contain object-bottom sm:size-[5.4rem]" />
       </span>
-      <span className={cn("text-sm font-semibold", state === "now" ? "text-snow" : "text-snow/75")}>{w.title}</span>
+      <span className="block h-[1.9rem]" aria-hidden="true" />
+      <span className={cn("sr-only text-sm leading-tight text-balance sm:not-sr-only sm:mt-2.5 sm:min-h-10 sm:px-1", now ? "font-bold text-lime" : "font-semibold text-straw")}>{title}</span>
     </button>
   )
 }
 
-function Bubble({ from, time, children, tone = "in" }: { from: string; time: string; children: ReactNode; tone?: "in" | "out" }) {
+/** A name and what belongs to it, joined by dots put on with a fingertip, as round the alcoves above. */
+function Row({ icon, children, value }: { icon?: ReactNode; children: ReactNode; value: ReactNode }) {
   return (
-    <div className={cn("max-w-sm rounded-2xl px-4 py-3 text-sm leading-relaxed shadow-lg", tone === "in" ? "rounded-tl-md bg-[#1f2c34] text-[#e9edef]" : "ml-auto rounded-tr-md bg-[#005c4b] text-[#e9edef]")}>
-      <p className="text-xs font-semibold text-[#53bdeb]">{from}</p>
-      <div className="mt-1">{children}</div>
-      <p className="mt-1 text-right text-xs text-[#8696a0]">{time}</p>
-    </div>
+    <li className="flex items-baseline gap-3">
+      {icon && <span className="self-center">{icon}</span>}
+      <span className="text-base text-lime">{children}</span>
+      <span aria-hidden="true" className="min-w-6 flex-1 translate-y-[-0.25em] border-b-[3px] border-dotted border-straw/35" />
+      <span className="text-base font-semibold whitespace-nowrap text-[#ffcf8a]">{value}</span>
+    </li>
   )
 }
+const small = "text-sm text-pretty text-straw"
 
-function Artifact({ step }: { step: number }) {
-  const wrap = "w-full max-w-md animate-feed-in"
+/** What Kavach itself shows or does at each step. The wording and the numbers match the app and the rules. */
+function Facts({ step }: { step: number }) {
   switch (step) {
     case 0:
       return (
-        <div className={cn(wrap, "text-center")}>
-          <Snowflake className="mx-auto size-10 text-ice" aria-hidden="true" />
-          <p className="mt-4 text-sm text-mist">Tomorrow's low</p>
-          <p className="numeral text-8xl leading-none text-snow">5 °C</p>
-          <div className="mt-5 flex flex-wrap justify-center gap-2 text-sm">
-            <span className="rounded-full bg-amber/12 px-3 py-1 font-semibold text-amber ring-1 ring-amber/30">Cold night: 10 °C or colder</span>
-            <span className="rounded-full bg-white/[0.06] px-3 py-1 text-snow ring-1 ring-white/10">Risk counts 1.3 times</span>
+        <div>
+          <div className="flex items-end gap-5">
+            <p className="numeral text-[5.5rem] leading-[0.82] text-lime">5 °C</p>
+            <p className="pb-1 text-base text-straw">Tomorrow's low</p>
           </div>
-          <p className="mt-4 text-xs text-mist">Amazon EventBridge Scheduler starts this at 6 PM, India time</p>
+          <ul className="mt-6 space-y-2">
+            <Row value="10 °C or colder">Cold night</Row>
+            <Row value="1.3 times">Risk counts</Row>
+          </ul>
+          <p className={cn(small, "mt-4")}>Amazon EventBridge Scheduler starts this at 6 PM, India time.</p>
         </div>
       )
     case 1:
       return (
-        <div className={wrap}>
-          <p className="text-sm text-mist">From the household register</p>
-          <p className="display mt-1 text-3xl text-snow">
-            {STORY_HOME.name}, {STORY_HOME.code}
+        <div>
+          <p className={small}>
+            From the household register: {STORY_HOME.name}, {STORY_HOME.code}
           </p>
-          <ul className="mt-5 grid grid-cols-2 gap-2">
-            {[
-              ["Age 75+", "4 pts"],
-              ["Lives alone", "3 pts"],
-              ["No warm bedding", "2 pts"],
-              ["Not seen 9 days", "+1 check"],
-            ].map(([k, v]) => (
-              <li key={k} className="rounded-xl bg-white/[0.05] p-3 ring-1 ring-white/10">
-                <p className="text-sm font-semibold text-snow">{k}</p>
-                <p className="text-xs text-mist">{v}</p>
-              </li>
-            ))}
+          <ul className="mt-3 space-y-2">
+            <Row value="4 points">Age 75+</Row>
+            <Row value="3 points">Lives alone</Row>
+            <Row value="2 points">No warm bedding</Row>
+            <Row value="+1 check">Not seen for 9 days</Row>
           </ul>
-          <p className="mt-3 text-xs text-mist">Our team chose these points. They aren't clinical weights.</p>
+          <p className={cn(small, "mt-4")}>Our team chose these points. They aren't clinical weights.</p>
         </div>
       )
     case 2:
       return (
-        <ol className={cn(wrap, "space-y-2")}>
+        <ol className="space-y-4">
           {[
-            { r: 1, code: "Baby of Sunita, H-07", tag: "Urgent", why: "Fast breathing on Thursday, RED" },
-            { r: 2, code: "Ramdeen, H-12", tag: "Score 12.7", why: "Lives alone, no warm bedding, not seen for 9 days", me: true },
-            { r: 3, code: "Kamla Devi, H-15", tag: "Score 11.7", why: "Lives alone, unsafe heating" },
-          ].map((x) => (
-            <li key={x.r} className={cn("flex gap-3 rounded-2xl p-3 ring-1", x.me ? "bg-ice/10 ring-ice/40" : "bg-white/[0.04] ring-white/10")}>
-              <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-white/10 text-sm font-bold text-snow">{x.r}</span>
-              <span className="min-w-0 flex-1">
-                <span className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-sm font-semibold text-snow">{x.code}</span>
-                  <span className="rounded-md bg-white/10 px-1.5 py-0.5 text-xs font-semibold text-ice">{x.tag}</span>
-                </span>
-                <span className="mt-0.5 block text-xs text-mist">{x.why}</span>
-              </span>
+            { who: "Baby of Sunita, H-07", tag: "Urgent", why: "Fast breathing on Thursday, RED" },
+            { who: "Ramdeen, H-12", tag: "Score 12.7", why: "Lives alone, no warm bedding, not seen for 9 days" },
+            { who: "Kamla Devi, H-15", tag: "Score 11.7", why: "Lives alone, unsafe heating" },
+          ].map((x, i) => (
+            <li key={x.who} className="flex gap-5">
+              <span className={cn("numeral w-8 shrink-0 text-5xl leading-[0.95]", i === 1 ? "text-lime" : "text-straw/80")}>{i + 1}</span>
+              <div className="min-w-0 flex-1">
+                <ul>
+                  <Row value={x.tag}>
+                    <span className={cn(i === 1 && "font-bold")}>{x.who}</span>
+                  </Row>
+                </ul>
+                <p className={small}>{x.why}</p>
+              </div>
             </li>
           ))}
         </ol>
       )
     case 3:
       return (
-        <div className={cn(wrap, "space-y-2")}>
-          <Bubble from="Kavach" time="18:00">
+        <div>
+          <Message from="Kavach to Meena" time="18:00">
             Cold night tomorrow (5 °C). Check these homes first:
             <br />
             1. Baby of Sunita (H-07)
             <br />
             2. Ramdeen (H-12)
             <br />…
-          </Bubble>
-          <p className="flex items-start gap-2 text-xs text-mist">
-            <MessageCircle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-            The real message is in Hindi and names up to 10 people. The reasons stay in the app.
-          </p>
+          </Message>
+          <p className={cn(small, "mt-4")}>The real message is in Hindi and names up to 10 people. The reasons stay in the app.</p>
         </div>
       )
     case 4:
       return (
-        <div className={cn(wrap, "text-center")}>
-          <p className="text-sm text-mist">The camera counts</p>
-          <p className="numeral text-8xl leading-none text-snow">
-            26<span className="ml-2 font-sans text-2xl font-normal tracking-normal text-mist">a minute</span>
-          </p>
-          <p className="mt-1 text-sm text-mist">Under the limit of 30 for elders</p>
-          <div className="mt-5 flex flex-wrap justify-center gap-2">
+        <div>
+          <ul className="space-y-2">
+            <Row value="26 a minute">The camera counts</Row>
+            <Row value="30 a minute">Limit for elders</Row>
             {["Shivering", "Confusion"].map((x) => (
-              <span key={x} className="rounded-full bg-alert/15 px-3 py-1 text-sm font-semibold text-snow ring-1 ring-alert/50">
-                ✓ {x}
-              </span>
+              <Row key={x} value={<Check className="inline size-5" strokeWidth={3} aria-label="Yes" />}>
+                {x}
+              </Row>
             ))}
-          </div>
-          <div className="mt-5 flex justify-center">
+          </ul>
+          <div className="mt-5 flex flex-wrap items-center gap-4">
             <TriageBadge triage="RED" size="lg" />
+            <p className="text-base font-semibold text-lime">A danger sign outranks a normal count.</p>
           </div>
-          <p className="mt-3 text-sm text-snow/90">A danger sign outranks a normal count.</p>
         </div>
       )
     case 5:
       return (
-        <div className={cn(wrap, "space-y-3")}>
-          <Bubble from="Kavach → CHO" time="10:12">
+        <div className="space-y-4">
+          <Message from="Kavach to the CHO" time="10:12">
             RED case from Meena: Ramdeen (H-12), 75+, 26 breaths a minute
-            <div className="mt-2 grid gap-1.5">
+            <span className="mt-2 flex flex-wrap gap-2">
               {["आज लाएँ", "घर पर देखभाल", "डॉक्टर को भेजें"].map((b, i) => (
-                <span key={b} className={cn("hindi rounded-lg py-1.5 text-center text-sm font-semibold", i === 0 ? "bg-[#53bdeb]/25 text-white ring-1 ring-[#53bdeb]" : "bg-white/5 text-[#53bdeb]")}>
+                <span key={b} className={cn("hindi rounded-full px-3 py-1 text-sm font-semibold", i === 0 ? "bg-[#ffcf8a] text-wall-deep" : "text-straw ring-1 ring-straw/40")}>
                   {b}
                 </span>
               ))}
-            </div>
-          </Bubble>
-          <Bubble from="Kavach → Meena" time="10:16" tone="out">
-            <span className="hindi">आज ही उप-स्वास्थ्य केंद्र लाएँ।</span>
-            <span className="block text-xs text-[#cfe9e1]">Bring him to the sub-centre today.</span>
-          </Bubble>
-          <p className="text-xs text-mist">No tap in time? AWS Step Functions alerts the block officer.</p>
+            </span>
+          </Message>
+          <Message from="Kavach to Meena" time="10:16">
+            <span className="hindi">आज ही उप-स्वास्थ्य केंद्र लाएँ।</span> <span className="text-straw">(Bring him to the sub-centre today.)</span>
+          </Message>
+          <p className={small}>No tap in time? AWS Step Functions alerts the block officer.</p>
         </div>
       )
-    default:
+    default: {
+      const done = <CircleCheck className="size-5 text-[#ffcf8a]" aria-hidden="true" />
       return (
-        <div className={wrap}>
-          <ol className="space-y-3">
-            {[
-              { t: "Case sent", d: "10:12", done: true },
-              { t: "The CHO says: bring today", d: "10:16", done: true },
-              { t: "Reminder to recheck", d: "48 h later", done: true },
-              { t: "Reached the health centre?", d: "Planned", done: false },
-            ].map((x) => (
-              <li key={x.t} className="flex items-center gap-3">
-                {x.done ? (
-                  <CircleCheck className="size-5 shrink-0 text-ice" aria-hidden="true" />
-                ) : (
-                  <CircleDashed className="size-5 shrink-0 text-mist" aria-hidden="true" />
-                )}
-                <span className="flex-1 text-sm text-snow">{x.t}</span>
-                <span className="text-xs text-mist tabular-nums">{x.d}</span>
-              </li>
-            ))}
-          </ol>
-        </div>
+        <ul className="space-y-2.5">
+          <Row icon={done} value="10:12">
+            Case sent
+          </Row>
+          <Row icon={done} value="10:16">
+            The CHO says: bring today
+          </Row>
+          <Row icon={done} value="48 hours later">
+            Reminder to recheck
+          </Row>
+          <Row icon={<CircleDashed className="size-5 text-straw" aria-hidden="true" />} value={<span className="font-normal text-straw">Planned</span>}>
+            Reached the health centre?
+          </Row>
+        </ul>
       )
+    }
   }
+}
+
+function Message({ from, time, children }: { from: string; time: string; children: ReactNode }) {
+  return (
+    <div className="border-l-[3px] border-dotted border-[#ffcf8a]/70 pl-5">
+      <p className="text-sm text-straw">
+        {from}, <span className="tabular-nums">{time}</span>
+      </p>
+      <p className="mt-1 text-base text-lime">{children}</p>
+    </div>
+  )
 }
