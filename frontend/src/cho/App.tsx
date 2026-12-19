@@ -77,10 +77,10 @@ export function App() {
       <main className="mx-auto max-w-6xl space-y-6 px-6 py-6">
         <Freshness offline={offline} error={error} loadedAt={loadedAt} now={now} onReload={reload} />
 
-        <div className="grid gap-4 sm:grid-cols-3 lg:grid-cols-5">
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-4 lg:grid-cols-5">
           <Stat icon={<Siren className="size-5 text-triage-emergency" />} label="Open emergencies" value={String(emergencies.length)} />
           <Stat icon={<Inbox className="size-5" />} label="Waiting for the CHO" value={String(waiting.length)} />
-          <Stat icon={<AlarmClock className="size-5 text-triage-yellow" />} label="No reply in time" value={String(escalated.length)} />
+          <Stat icon={<AlarmClock className="size-5" />} label="No reply in time" value={String(escalated.length)} />
           <Stat icon={<OctagonAlert className="size-5 text-triage-red" />} label="Open RED cases" value={String(red)} />
           <Stat icon={<Clock className="size-5" />} label="Longest open wait" value={`${oldest} min`} />
         </div>
@@ -136,47 +136,66 @@ function Section({
       {sorted.length === 0 ? (
         <p className="px-5 py-6 text-sm text-muted-foreground">Nothing here.</p>
       ) : (
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead className="pl-5">Triage</TableHead>
-              <TableHead>Patient</TableHead>
-              <TableHead>Age group</TableHead>
-              <TableHead className="text-right">Breaths/min</TableHead>
-              <TableHead className="text-right">{answerable || status === "EMERGENCY_OPEN" ? "Waiting" : "Answered"}</TableHead>
-              <TableHead>ASHA</TableHead>
-              <TableHead className="pr-5 text-right">
-                {answerable ? "Reply" : status === "EMERGENCY_OPEN" ? "Calls" : "Decision"}
-              </TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
+        <>
+          <ul className="divide-y md:hidden">
             {sorted.map((r) => (
-              <Row key={r.referralId} r={r} viewer={viewer} now={now} readOnly={readOnly} onAnswered={onAnswered} />
+              <PhoneCase key={r.referralId} r={r} viewer={viewer} now={now} readOnly={readOnly} onAnswered={onAnswered} />
             ))}
-          </TableBody>
-        </Table>
+          </ul>
+          <div className="hidden md:block">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead className="pl-5">Triage</TableHead>
+                  <TableHead>Patient</TableHead>
+                  <TableHead>Age group</TableHead>
+                  <TableHead className="text-right">Breaths/min</TableHead>
+                  <TableHead className="text-right">{answerable || status === "EMERGENCY_OPEN" ? "Waiting" : "Answered"}</TableHead>
+                  <TableHead>ASHA</TableHead>
+                  <TableHead className="pr-5 text-right">
+                    {answerable ? "Reply" : status === "EMERGENCY_OPEN" ? "Calls" : "Decision"}
+                  </TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {sorted.map((r) => (
+                  <Row key={r.referralId} r={r} viewer={viewer} now={now} readOnly={readOnly} onAnswered={onAnswered} />
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+        </>
       )}
     </Card>
   )
 }
 
-function Row({
-  r, viewer, now, readOnly, onAnswered,
-}: {
+interface CaseProps {
   r: ReferralView
   viewer: Viewer
   now: number
   readOnly: boolean
   onAnswered: () => void
-}) {
+}
+
+/** How long the case has waited, or when it was answered. */
+function Wait({ r, now }: { r: ReferralView; now: number }) {
+  if (r.status !== "PENDING_CHO" && r.status !== "ESCALATED_SLA" && r.status !== "EMERGENCY_OPEN") {
+    return <span>{minutesSince(r.choActionAt, now) ?? "—"} min ago</span>
+  }
+  const overdue = r.status === "PENDING_CHO" && r.slaDueAt !== undefined && Date.parse(r.slaDueAt) < now
+  return (
+    <span className={cn(overdue && "font-semibold text-triage-red")}>
+      {minutesSince(r.createdAt, now) ?? "—"} min{overdue ? " · late" : ""}
+    </span>
+  )
+}
+
+/** The reply buttons while a case is open, the calls of an emergency, or the decision. */
+function Action({ r, viewer, readOnly, onAnswered }: Omit<CaseProps, "now">) {
   const [busy, setBusy] = useState<ChoDecision>()
   const [msg, setMsg] = useState<string>()
-  const answerable = r.status === "PENDING_CHO" || r.status === "ESCALATED_SLA"
   const allowed = mayAnswer(viewer, r.status)
-  const wait = minutesSince(r.createdAt, now)
-  const overdue = r.status === "PENDING_CHO" && r.slaDueAt !== undefined && Date.parse(r.slaDueAt) < now
-  const p = r.person ?? {}
 
   const answer = async (decision: ChoDecision) => {
     setBusy(decision)
@@ -187,6 +206,81 @@ function Row({
     else setMsg(REPLY_ERRORS[out.reason] ?? `Not sent (${out.reason}).`)
   }
 
+  if (r.status === "PENDING_CHO" || r.status === "ESCALATED_SLA") {
+    return (
+      <div className="flex flex-col gap-1 md:items-end">
+        <div className="grid grid-cols-3 gap-1.5 md:flex md:justify-end">
+          {BUTTONS.map((b) => (
+            <Button
+              key={b.decision}
+              variant={b.variant}
+              className="h-auto min-h-12 flex-col gap-0 px-2.5 py-1 whitespace-normal md:min-h-11"
+              disabled={readOnly || !allowed || busy !== undefined}
+              onClick={() => answer(b.decision)}
+            >
+              <span className="hindi flex items-center gap-1 leading-tight">
+                {busy === b.decision && <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden="true" />}
+                {b.hi}
+              </span>
+              <span className="text-xs leading-tight font-normal">{b.en}</span>
+            </Button>
+          ))}
+        </div>
+        {!allowed && !readOnly && <p className="text-xs text-muted-foreground">Only the CHO answers while the case waits.</p>}
+        {msg && <p role="alert" className="text-xs text-triage-red">{msg}</p>}
+      </div>
+    )
+  }
+  if (r.status === "EMERGENCY_OPEN") {
+    return (
+      <ul className="text-sm md:text-right">
+        {(r.calls ?? []).map((c, i) => (
+          <li key={i} className="flex items-center gap-1.5 md:justify-end">
+            <Phone className="size-3.5" aria-hidden="true" />
+            {c.line} at {istClock(c.at)}
+          </li>
+        ))}
+      </ul>
+    )
+  }
+  if (!r.choAction) return null
+  return (
+    <div className="md:text-right">
+      <p className="hindi text-sm font-medium">{ADVICE[r.choAction].hi}</p>
+      <p className="text-xs text-muted-foreground">
+        {ADVICE[r.choAction].en} · {STAFF_NAME[r.choActorId ?? ""] ?? r.choActorId ?? "—"}, {r.choVia === "dashboard" ? "dashboard" : "WhatsApp"}
+      </p>
+    </div>
+  )
+}
+
+/** One case on a phone: the CHO's own device. The table would hide the reply off the right edge. */
+function PhoneCase(props: CaseProps) {
+  const { r, now } = props
+  const p = r.person ?? {}
+  return (
+    <li className="space-y-3 px-5 py-4">
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <p className="font-semibold">{p.firstName ?? "—"}</p>
+          <p className="text-sm text-muted-foreground">
+            {[p.householdId, AGE_EN[p.ageGroup ?? ""] ?? p.ageGroup].filter(Boolean).join(" · ")}
+          </p>
+        </div>
+        <TriageBadge triage={(r.triage as Triage) ?? "YELLOW"} size="sm" />
+      </div>
+      <p className="text-sm">
+        <span className="text-lg font-semibold tabular-nums">{r.countForTriage ?? r.breathsPerMin ?? "—"}</span> breaths/min
+        <span className="text-muted-foreground"> · {methodNote(r)} · <Wait r={r} now={now} /></span>
+      </p>
+      <Action {...props} />
+    </li>
+  )
+}
+
+function Row(props: CaseProps) {
+  const { r, now } = props
+  const p = r.person ?? {}
   return (
     <TableRow>
       <TableCell className="pl-5 align-top">
@@ -204,55 +298,11 @@ function Row({
         <p className="text-xs text-muted-foreground">{methodNote(r)}</p>
       </TableCell>
       <TableCell className="text-right align-top tabular-nums">
-        {answerable || r.status === "EMERGENCY_OPEN" ? (
-          <span className={cn(overdue && "font-semibold text-triage-red")}>
-            {wait ?? "—"} min{overdue ? " · late" : ""}
-          </span>
-        ) : (
-          <span>{minutesSince(r.choActionAt, now) ?? "—"} min ago</span>
-        )}
+        <Wait r={r} now={now} />
       </TableCell>
       <TableCell className="align-top">{STAFF_NAME[r.ashaId ?? ""] ?? r.ashaId ?? "—"}</TableCell>
       <TableCell className="pr-5 align-top">
-        {answerable ? (
-          <div className="flex flex-col items-end gap-1">
-            <div className="flex flex-wrap justify-end gap-1.5">
-              {BUTTONS.map((b) => (
-                <Button
-                  key={b.decision}
-                  size="sm"
-                  variant={b.variant}
-                  disabled={readOnly || !allowed || busy !== undefined}
-                  onClick={() => answer(b.decision)}
-                  title={b.en}
-                >
-                  {busy === b.decision && <Loader2 className="animate-spin" aria-hidden="true" />}
-                  <span className="hindi">{b.hi}</span>
-                </Button>
-              ))}
-            </div>
-            {!allowed && !readOnly && <p className="text-xs text-muted-foreground">Only the CHO answers while the case waits.</p>}
-            {msg && <p className="text-xs text-triage-red">{msg}</p>}
-          </div>
-        ) : r.status === "EMERGENCY_OPEN" ? (
-          <ul className="text-right text-sm">
-            {(r.calls ?? []).map((c, i) => (
-              <li key={i} className="flex items-center justify-end gap-1.5">
-                <Phone className="size-3.5" aria-hidden="true" />
-                {c.line} at {istClock(c.at)}
-              </li>
-            ))}
-          </ul>
-        ) : (
-          r.choAction && (
-            <div className="text-right">
-              <p className="hindi text-sm font-medium">{ADVICE[r.choAction].hi}</p>
-              <p className="text-xs text-muted-foreground">
-                by {STAFF_NAME[r.choActorId ?? ""] ?? r.choActorId ?? "—"} · {r.choVia === "dashboard" ? "dashboard" : "WhatsApp"}
-              </p>
-            </div>
-          )
-        )}
+        <Action {...props} />
       </TableCell>
     </TableRow>
   )
@@ -317,8 +367,8 @@ function Freshness({
 
 function Stat({ icon, label, value }: { icon: ReactNode; label: string; value: string }) {
   return (
-    <Card className="flex-row items-center gap-4 rounded-2xl px-5 py-4">
-      <span className="flex size-11 items-center justify-center rounded-xl bg-secondary text-navy">{icon}</span>
+    <Card className="flex-row items-center gap-3 rounded-2xl px-4 py-3 last:col-span-2 md:gap-4 md:px-5 md:py-4 md:last:col-span-1">
+      <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-secondary text-navy">{icon}</span>
       <div>
         <p className="text-2xl font-bold tabular-nums">{value}</p>
         <p className="text-sm text-muted-foreground">{label}</p>

@@ -1,12 +1,12 @@
-import { ArrowLeft, Camera, ChevronRight, RotateCcw, X } from "lucide-react"
-import { useState, type ReactNode } from "react"
+import { ArrowLeft, Camera, ChevronRight, Loader2, RotateCcw, X } from "lucide-react"
+import { useEffect, useState, type ReactNode } from "react"
 import { Link, useLocation, useParams } from "wouter"
 
 import { BreathCapture, COPY, withHandCount, TapCounter, type CaptureOutcome } from "@/asha/capture"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Checkbox } from "@/components/ui/checkbox"
-import { usePerson } from "@/lib/people"
+import { people, usePerson, type PersonView } from "@/lib/people"
 import { countForTriage, handCountNeeded, saveVisit, type Measurement } from "@/lib/outbox"
 import { rules } from "@/lib/rules"
 import type { Sign } from "@/lib/triage-core"
@@ -21,6 +21,30 @@ import { cn } from "@/lib/utils"
 export function Measure() {
   const { personId = "" } = useParams()
   const person = usePerson(personId)
+  const { state } = people.use()
+  const known = person.ageGroup !== ""
+  // Opened by a link or a reload, before the register is on this phone.
+  useEffect(() => {
+    if (!known) void people.refresh()
+  }, [known])
+  if (known) return <Visit person={person} />
+
+  const loading = state === "idle" || state === "loading"
+  return (
+    <div role="status" className="space-y-4 px-4 pt-10 text-center">
+      {loading && <Loader2 className="mx-auto size-7 animate-spin motion-reduce:animate-none" aria-hidden="true" />}
+      <p className="hindi text-lg font-semibold">{loading ? "मरीज़ की जानकारी आ रही है…" : "यह मरीज़ सूची में नहीं मिला"}</p>
+      <p className="text-sm text-muted-foreground">
+        {loading ? "Loading the patient…" : "This patient isn't in the register on this phone."}
+      </p>
+      <Link href="/" className={cn(buttonVariants({ variant: "outline", size: "lg" }), "h-12 w-full")}>
+        <span className="hindi">सूची पर वापस</span> · Back to the list
+      </Link>
+    </div>
+  )
+}
+
+function Visit({ person }: { person: PersonView }) {
   const [, navigate] = useLocation()
   const [signs, setSigns] = useState<Set<string>>(new Set())
   const [handCount, setHandCount] = useState("")
@@ -36,6 +60,13 @@ export function Measure() {
   const canSave = !cameraOn && (measurement !== null || signs.size > 0)
   const confirmByHand = needsHandCount(person.ageGroup, measurement, [...signs])
 
+  // v2 §9: an emergency sign opens emergency mode at once, with no scrolling to a button first.
+  // Nothing is sent to the CHO until a call button is tapped, so a mis-tap costs one tap on ✕.
+  const toggleEmergency = (id: string, on: boolean) => {
+    if (on) save([...signs, id])
+    else toggle(id, false)
+  }
+
   const toggle = (id: string, on: boolean) =>
     setSigns((prev) => {
       const next = new Set(prev)
@@ -44,11 +75,11 @@ export function Measure() {
       return next
     })
 
-  const save = () => {
+  const save = (dangerSigns = [...signs]) => {
     const { visitId, triage } = saveVisit({
       personId: person.personId,
       ageGroup: person.ageGroup,
-      dangerSigns: [...signs],
+      dangerSigns,
       measurement,
     })
     navigate(triage === "EMERGENCY" ? `/emergency/visit/${visitId}` : `/result/${visitId}`)
@@ -73,7 +104,7 @@ export function Measure() {
         note="Any of these opens emergency mode at once."
         signs={emergency}
         checked={signs}
-        onToggle={toggle}
+        onToggle={toggleEmergency}
         tone="emergency"
       />
 
@@ -150,7 +181,7 @@ export function Measure() {
         onToggle={toggle}
       />
 
-      <Button size="xl" className="w-full" disabled={!canSave} onClick={save}>
+      <Button size="xl" className="w-full" disabled={!canSave} onClick={() => save()}>
         <span className="hindi">नतीजा देखें</span>
         <ChevronRight aria-hidden="true" />
       </Button>
@@ -177,7 +208,7 @@ function SignList({
       <CardContent className="space-y-1">
         {signs.map((s) => (
           <label key={s.id} className="flex min-h-12 items-center gap-3 rounded-lg px-1 active:bg-muted">
-            <Checkbox className="size-6" checked={checked.has(s.id)} onCheckedChange={(v) => onToggle(s.id, v === true)} />
+            <Checkbox className="size-6 border-muted-foreground" checked={checked.has(s.id)} onCheckedChange={(v) => onToggle(s.id, v === true)} />
             <span className="min-w-0">
               <span className="hindi block text-base">{s.hi}</span>
               <span className="block text-sm text-muted-foreground">{s.en}</span>
