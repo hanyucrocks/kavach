@@ -11,9 +11,8 @@ export function SafetySection() {
         <SectionHeading
           id="safety-title"
           tone="dark"
-          eyebrow="Safety, privacy and responsible design"
-          title="Technology That Supports People. Never Replaces Human Judgement."
-          sub="Kavach works with sick children and frail elders, so its limits are written into the software, not left to good intentions."
+          title="People decide. Kavach helps."
+          sub="It's meant for sick children and frail elders, so its limits are built into the software."
         />
 
         <ul className="mt-14 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -24,8 +23,8 @@ export function SafetySection() {
                   <p.icon className="size-5" aria-hidden="true" />
                 </span>
                 <div>
-                  <h3 className="text-base font-semibold text-snow">{p.title}</h3>
-                  <p className="mt-1 text-sm leading-relaxed text-mist">{p.text}</p>
+                  <h3 className="text-base leading-snug font-semibold text-snow">{p.title}</h3>
+                  <p className="mt-1 text-sm text-mist">{p.text}</p>
                 </div>
               </div>
             </Reveal>
@@ -34,14 +33,14 @@ export function SafetySection() {
 
         <Reveal className="mt-10">
           <div className="rounded-3xl bg-ink-950/60 p-6 ring-1 ring-white/10 sm:p-8">
-            <p className="text-sm font-semibold tracking-wider text-amber uppercase">What Kavach is not</p>
+            <h3 className="display text-3xl text-snow">What Kavach isn't</h3>
             <ul className="mt-5 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
               {NOT_LIST.map((n) => (
                 <li key={n.title} className="flex gap-3">
                   <CircleX className="mt-0.5 size-5 shrink-0 text-amber" aria-hidden="true" />
                   <div>
                     <p className="text-base font-semibold text-snow">{n.title}</p>
-                    <p className="mt-1 text-sm leading-relaxed text-mist">{n.text}</p>
+                    <p className="mt-1 text-sm text-mist">{n.text}</p>
                   </div>
                 </li>
               ))}

@@ -1,4 +1,4 @@
-import { Activity, Camera, CircleCheck, Hand, Info, Play, RotateCcw, ShieldCheck, TriangleAlert, Vibrate } from "lucide-react"
+import { Activity, CircleCheck, Hand, Info, Play, RotateCcw, ShieldCheck, TriangleAlert, Vibrate } from "lucide-react"
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react"
 
 import { TriageBadge } from "@/components/TriageBadge"
@@ -128,25 +128,17 @@ export function BreathCountShowcase() {
   const busy = phase === "recording" || phase === "processing"
 
   return (
-    <div id="breath" className="relative mt-20 scroll-mt-28 overflow-hidden rounded-[2rem] bg-ink-900 text-snow">
+    <div id="breath" className="relative scroll-mt-28 overflow-hidden rounded-[2rem] bg-ink-900 text-snow">
       <div aria-hidden="true" className="bg-grid-dark mask-fade absolute inset-0 opacity-60" />
       <div aria-hidden="true" className="absolute -top-24 -left-24 size-96 rounded-full bg-glacier/10 blur-3xl" />
 
       <div className="relative grid grid-cols-1 gap-10 p-6 sm:p-10 lg:grid-cols-[0.95fr_1.25fr] lg:gap-14 lg:p-14">
         <Reveal>
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex h-7 items-center gap-1.5 rounded-full bg-ice/12 px-3 text-xs font-semibold tracking-wider text-ice uppercase ring-1 ring-ice/30">
-              <Camera className="size-3.5" aria-hidden="true" />
-              Feature F · the hard part
-            </span>
-            <StatusChip status="built" tone="dark" />
-          </div>
-          <h3 className="mt-5 text-3xl leading-tight font-semibold tracking-tight text-balance sm:text-4xl">
-            Counting breaths from a shaky phone camera.
-          </h3>
-          <p className="mt-4 text-base leading-relaxed text-mist">
-            Fast breathing is the WHO's sign of pneumonia in young children, and it is hard to count by eye. Kavach turns the
-            phone camera into a counting aid, and when it isn't sure it says so instead of guessing.
+          <StatusChip status="built" tone="dark" />
+          <h2 className="display mt-4 text-[2.6rem] text-balance sm:text-5xl">The phone's camera counts the breaths</h2>
+          <p className="mt-4 text-base text-pretty text-[#b9c6dc]">
+            Fast breathing is the sign WHO uses for pneumonia in young children, and it's hard to count by eye. So the camera helps.
+            When a reading is too shaky to trust, Kavach asks for another try and shows no number.
           </p>
 
           <ol className="mt-8 space-y-1">
@@ -178,8 +170,8 @@ export function BreathCountShowcase() {
         <Reveal delay={120}>
           <div className="rounded-3xl bg-ink-950/60 p-4 ring-1 ring-white/10 sm:p-6">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <p className="text-sm font-semibold text-snow">Try it: a simulated reading</p>
-              <DemoTag tone="dark">Simulation · not a real measurement</DemoTag>
+              <p className="text-sm font-semibold text-snow">Try a pretend reading</p>
+              <DemoTag tone="dark">Simulation</DemoTag>
             </div>
 
             {/* camera preview */}
@@ -223,7 +215,7 @@ export function BreathCountShowcase() {
                 />
                 {phase === "recording" ? `REC 0:${String(secs).padStart(2, "0")} / 1:00` : "Camera"}
               </div>
-              <div className="absolute right-3 bottom-3 rounded-full bg-ink-950/80 px-2.5 py-1 text-[0.7rem] text-mist">
+              <div className="absolute right-3 bottom-3 rounded-full bg-ink-950/80 px-3 py-1 text-xs text-mist">
                 No video leaves the phone
               </div>
 
@@ -272,19 +264,19 @@ export function BreathCountShowcase() {
 
             {/* outcome */}
             <div aria-live="polite" className="mt-4 min-h-[5.5rem] rounded-2xl bg-ink-900/80 p-4 ring-1 ring-white/[0.07]">
-              {phase === "processing" && <p className="text-sm text-mist">Counting two ways and checking the quality gate…</p>}
+              {phase === "processing" && <p className="text-sm text-mist">Counting twice and comparing the two…</p>}
               {(phase === "result" || phase === "hand") && count !== null && (
                 <div className="flex flex-wrap items-end justify-between gap-3">
                   <div>
-                    <p className="text-xs text-mist">{phase === "hand" ? "Hand count, 60 seconds" : "Estimated breathing rate"}</p>
-                    <p className="text-4xl font-semibold tracking-tight">
+                    <p className="text-xs text-mist">{phase === "hand" ? "Counted by hand for 60 seconds" : "Breathing rate, estimated"}</p>
+                    <p className="numeral text-5xl leading-none">
                       {count}
-                      <span className="text-lg font-medium text-mist"> breaths/min</span>
+                      <span className="ml-2 font-sans text-xl font-normal tracking-normal text-mist">breaths a minute</span>
                     </p>
                   </div>
                   <p className="flex items-center gap-1.5 text-sm text-[#7fe0d4]">
                     <CircleCheck className="size-4" aria-hidden="true" />
-                    {phase === "hand" ? "Recorded as a hand count" : `Gate passed: the two counts agree (${count} and ${count + 1})`}
+                    {phase === "hand" ? "Saved as a hand count" : `The two counts agree (${count} and ${count + 1})`}
                   </p>
                 </div>
               )}
@@ -293,7 +285,7 @@ export function BreathCountShowcase() {
                   <p className="flex items-start gap-2 text-sm text-amber">
                     <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
                     <span>
-                      <span className="font-semibold">No number this time: the phone was moving.</span>{" "}
+                      <span className="font-semibold">No number this time. The phone was moving.</span>{" "}
                       <span className="text-snow/90">Rest your elbow and hold it still.</span>
                     </span>
                   </p>
@@ -301,12 +293,12 @@ export function BreathCountShowcase() {
                     {refusals < 2 ? (
                       <button type="button" onClick={record} className={btnGhost}>
                         <RotateCcw className="size-4" aria-hidden="true" />
-                        Retry ({refusals} of 2 refusals)
+                        Try again ({refusals} of 2 tries used)
                       </button>
                     ) : (
                       <button type="button" onClick={handCount} className={btnPrimary}>
                         <Hand className="size-4" aria-hidden="true" />
-                        Two refusals: count by hand
+                        Count by hand instead
                       </button>
                     )}
                   </div>
@@ -314,7 +306,7 @@ export function BreathCountShowcase() {
               )}
               {(phase === "idle" || phase === "consent" || phase === "recording") && (
                 <p className="text-sm text-mist">
-                  {phase === "recording" ? "Recording… keep the phone steady." : "Start a reading to see the count and the quality gate."}
+                  {phase === "recording" ? "Recording. Keep the phone still." : "Start a reading, then try it again with a shaky hand."}
                 </p>
               )}
             </div>
@@ -323,7 +315,7 @@ export function BreathCountShowcase() {
             <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-[1fr_auto] sm:items-end">
               <label className="block">
                 <span className="flex justify-between text-xs text-mist">
-                  <span>Simulated breathing rate</span>
+                  <span>Breathing rate to imitate</span>
                   <span className="font-semibold text-snow tabular-nums">{rate}/min</span>
                 </span>
                 <input
@@ -364,11 +356,11 @@ export function BreathCountShowcase() {
           {/* triage: danger signs override the count */}
           <div className="mt-4 rounded-3xl bg-ink-950/60 p-4 ring-1 ring-white/10 sm:p-6">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <p className="text-sm font-semibold text-snow">Triage for a child aged 1–5</p>
-              <p className="text-xs text-mist">Fast breathing: {CHILD_FAST_BPM} or more per minute (WHO)</p>
+              <p className="text-sm font-semibold text-snow">Then the danger signs, for a child aged 1 to 5</p>
+              <p className="text-xs text-mist">WHO calls {CHILD_FAST_BPM} or more a minute fast</p>
             </div>
             <fieldset className="mt-3">
-              <legend className="text-xs text-mist">Danger signs the ASHA sees</legend>
+              <legend className="text-sm text-mist">Tick what the ASHA sees</legend>
               <div className="mt-2 flex flex-wrap gap-2">
                 {CHILD_DANGER_SIGNS.map((s) => {
                   const on = signs.has(s)
@@ -391,17 +383,17 @@ export function BreathCountShowcase() {
               {triage ? (
                 <TriageBadge triage={triage} size="lg" />
               ) : (
-                <span className="text-sm text-mist">Triage appears once there is a count or a danger sign.</span>
+                <span className="text-sm text-mist">Take a reading or tick a sign to see the result.</span>
               )}
               <p className="text-sm text-mist">
                 {triage === "RED" && count !== null && count < CHILD_FAST_BPM
-                  ? `The count of ${count} looks normal, but a danger sign always wins.`
+                  ? `A count of ${count} looks normal, but a danger sign always wins.`
                   : triage === "RED"
                     ? "Any danger sign means at least RED."
                     : triage === "YELLOW"
-                      ? "Fast breathing for age, no danger sign. In the app a 60-second hand count confirms it first."
+                      ? "Fast breathing for this age, and no danger sign. In the app, she confirms it with a 60-second hand count first."
                       : triage === "GREEN"
-                        ? "Normal count, no danger sign: home-care advice, recheck if worse."
+                        ? "Normal count and no danger sign. Advice for care at home, and a recheck if the child gets worse."
                         : null}
               </p>
             </div>
@@ -409,9 +401,9 @@ export function BreathCountShowcase() {
 
           <p className="mt-4 flex items-start gap-2 text-sm leading-relaxed text-mist">
             <Info className="mt-0.5 size-4 shrink-0 text-ice" aria-hidden="true" />
-            A counting aid for the WHO fast-breathing method, not a diagnosis. In the app the phone sends about 1,800 motion numbers;
-            measureFn counts them by FFT and by peak counting. Tested by the team on one adult against a metronome, not on children and
-            not a clinical validation. Results and limits are in the project README.
+            This is a counting aid, not a diagnosis. Two methods count each reading on AWS Lambda: one finds the main rhythm (FFT), the
+            other counts the peaks. We've tested it on one adult against a metronome. It hasn't been tested on children or validated in a
+            clinic. The results and limits are in the project README.
           </p>
         </Reveal>
       </div>
@@ -429,8 +421,9 @@ function Overlay({ children }: { children: ReactNode }) {
 }
 
 function SignalQuality({ phase, shaky }: { phase: Phase; shaky: boolean }) {
-  if (phase !== "recording") return <span>Signal: —</span>
-  return shaky ? (
+  if (phase === "idle" || phase === "consent") return <span>Waiting</span>
+  const moved = phase === "refused" || phase === "hand" || (phase !== "result" && shaky)
+  return moved ? (
     <span className="flex items-center gap-1 font-semibold text-amber">
       <Vibrate className="size-3.5" aria-hidden="true" /> Phone moving
     </span>

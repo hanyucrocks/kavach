@@ -13,7 +13,6 @@ export function ImpactSection() {
         <SectionHeading
           id="roadmap-title"
           tone="light"
-          eyebrow="Impact and scale"
           title="Designed for Winter. Built for Community Resilience."
           sub="What Kavach is designed to change for a block, and how the same engine can grow beyond winter."
         />

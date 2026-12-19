@@ -45,9 +45,8 @@ export function AdminDashboardPreview() {
         <SectionHeading
           id="command-title"
           tone="dark"
-          eyebrow="Block view · command centre"
-          title="Visibility That Turns Information Into Action."
-          sub="An illustration of the block view for a fictional block of 30 households and three ASHAs. Today the real block view lists referrals, escalations and emergencies; the block counts, the map and the workload view are planned."
+          title="Who is still waiting for an answer?"
+          sub="The block view shows the CHO and block officer every open case. Today it lists referrals, escalations and emergencies. The preview below has 30 homes, all made up. It also shows what we'll add next, marked Planned."
         />
 
         <Reveal className="mt-12">
@@ -56,7 +55,7 @@ export function AdminDashboardPreview() {
             <div className="flex flex-wrap items-center gap-3 border-b border-white/10 px-4 py-3 sm:px-5">
               <LayoutDashboard className="size-4 text-ice" aria-hidden="true" />
               <p className="text-sm font-semibold text-snow">
-                Block view <span className="font-normal text-mist">· demo block · tonight, 5 °C</span>
+                Block view<span className="font-normal text-mist">, 5 °C night</span>
               </p>
               <DemoTag tone="dark" className="ml-auto" />
             </div>
@@ -74,17 +73,17 @@ export function AdminDashboardPreview() {
                     aria-controls={`tabpanel-${t.id}`}
                     onClick={() => setTab(t.id)}
                     className={cn(
-                      "inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-sm font-semibold transition sm:px-3.5 focus-visible:ring-2 focus-visible:ring-ice focus-visible:outline-none",
+                      "inline-flex h-9 items-center justify-center gap-1.5 rounded-full px-3 text-sm font-semibold transition max-sm:flex-1 sm:px-3.5 focus-visible:ring-2 focus-visible:ring-ice focus-visible:outline-none",
                       tab === t.id ? "bg-snow text-ink-900" : "text-mist hover:text-snow",
                     )}
                   >
-                    <t.icon className="size-4" aria-hidden="true" />
+                    <t.icon className="size-4 max-sm:hidden" aria-hidden="true" />
                     {t.label}
                   </button>
                 ))}
               </div>
               <div className="flex items-center gap-2 sm:ml-auto">
-                <Users className="size-4 text-mist" aria-hidden="true" />
+                <Users className="size-4 text-mist max-sm:hidden" aria-hidden="true" />
                 <span className="text-sm text-mist" id="scope-label">
                   ASHA
                 </span>
@@ -135,7 +134,6 @@ function summarize(scope: Scope) {
     tier2: listed.filter((h) => h.list === "t2").length,
     notCovered: listed.filter((h) => h.list === "nc").length,
     open: referrals.filter((r) => OPEN_STATUSES.includes(r.status)).length,
-    completed: referrals.filter((r) => r.status === "COMPLETED").length,
     support: homes.filter((h) => h.supportNeeded).length,
     emergencies: referrals.filter((r) => r.status === "EMERGENCY_OPEN").length,
     feed: FEED.filter((e) => scope === "all" || e.asha === null || e.asha === scope),
@@ -150,40 +148,39 @@ function Overview({ data, scope, selected, onSelect }: { data: Data; scope: Scop
   return (
     <div className="grid grid-cols-1 gap-3 lg:grid-cols-12">
       {/* KPI row */}
-      <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:col-span-12 lg:grid-cols-9">
-        <Kpi label="Registered households" value={data.homes.length} />
-        <Kpi label="Verified tonight" value={data.verified} mark="VERIFIED" />
-        <Kpi label="Unverified" value={data.unverified} mark="UNVERIFIED" />
-        <Kpi label="Unreachable" value={data.unreachable} mark="UNREACHABLE" />
-        <Kpi label="High priority (tier 1)" value={data.tier1} />
+      <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:col-span-12 lg:grid-cols-8">
+        <Kpi label="Homes registered" value={data.homes.length} chip />
+        <Kpi label="Seen tonight" value={data.verified} mark="VERIFIED" chip />
+        <Kpi label="Not seen yet" value={data.unverified} mark="UNVERIFIED" chip />
+        <Kpi label="Couldn't reach" value={data.unreachable} mark="UNREACHABLE" chip />
+        <Kpi label="Urgent" value={data.tier1} chip />
         <Kpi label="Open referrals" value={data.open} />
-        <Kpi label="Completed referrals" value={data.completed} chip />
         <Kpi label="Support needed" value={data.support} chip />
-        <Kpi label="Emergency alerts" value={data.emergencies} tone="alert" />
+        <Kpi label="Emergencies" value={data.emergencies} tone="alert" />
       </ul>
 
       {/* map */}
-      <Card className="lg:col-span-7" title="Households" icon={MapPin} aside={<StatusChip status="planned" tone="dark" />}>
+      <Card className="lg:col-span-7" title="Homes" icon={MapPin} aside={<StatusChip status="planned" tone="dark" />}>
         <VillageMap
           homes={HOMES}
           focusAsha={scope}
           selected={selected}
           onSelect={onSelect}
-          label="Schematic map of the demo block. Select a household for details."
+          label="Drawing of the demo block. Select a home for details."
         />
         <StatusLegend className="mt-2" />
         {sel && (
           <div className="mt-3 flex flex-wrap items-start gap-3 rounded-xl bg-white/[0.04] p-3 ring-1 ring-white/[0.08]" aria-live="polite">
             <div className="min-w-0 flex-1">
               <p className="text-sm font-semibold text-snow">
-                {homeLabel(sel.code)} <span className="font-normal text-mist">· {sel.asha}'s area</span>
+                {homeLabel(sel.code)} <span className="font-normal text-mist">in {sel.asha}'s area</span>
               </p>
               <p className="mt-0.5 text-xs text-mist">
                 {sel.status ? STATUS_WORD[sel.status] : "Not on tonight's list"}
-                {sel.list === "t1" && " · Tier 1"}
-                {sel.list === "t2" && sel.score !== undefined && ` · Score ${sel.score}`}
-                {sel.list === "nc" && " · Not covered tonight"}
-                {sel.reasons && ` · ${sel.reasons.join(" · ")}`}
+                {sel.list === "t1" && ", urgent"}
+                {sel.list === "t2" && sel.score !== undefined && `, score ${sel.score}`}
+                {sel.list === "nc" && ", not covered tonight"}
+                {sel.reasons && `. ${sel.reasons.join(". ")}.`}
               </p>
             </div>
             {selRef && (
@@ -194,38 +191,37 @@ function Overview({ data, scope, selected, onSelect }: { data: Data; scope: Scop
             )}
           </div>
         )}
-        <p className="mt-2 text-xs text-mist">Schematic, not a real map. The block map itself is planned.</p>
+        <p className="mt-2 text-xs text-mist">A drawing, not a real map.</p>
       </Card>
 
       <div className="grid content-start gap-3 lg:col-span-5">
-        <Card title="Tonight's homes by check status" icon={CircleCheck}>
+        <Card title="Tonight's homes" icon={CircleCheck} aside={<StatusChip status="planned" tone="dark" />}>
           <Segmented
             parts={[
-              { name: "Verified", n: data.verified, color: "var(--color-viz-verified)", status: "VERIFIED" },
-              { name: "Unverified", n: data.unverified, color: "var(--color-viz-unverified)", status: "UNVERIFIED" },
-              { name: "Unreachable", n: data.unreachable, color: "var(--color-viz-unreachable)", status: "UNREACHABLE" },
+              { name: "Seen", n: data.verified, color: "var(--color-viz-verified)", status: "VERIFIED" },
+              { name: "Not seen yet", n: data.unverified, color: "var(--color-viz-unverified)", status: "UNVERIFIED" },
+              { name: "Couldn't reach", n: data.unreachable, color: "var(--color-viz-unreachable)", status: "UNREACHABLE" },
             ]}
           />
         </Card>
 
-        <Card title="Risk on tonight's list" icon={TriangleAlert}>
+        <Card title="Priority tonight" icon={TriangleAlert} aside={<StatusChip status="planned" tone="dark" />}>
           <Bars
             unit="homes"
             rows={[
-              { name: "Tier 1 · acute, kept in full", n: data.tier1 },
-              { name: "Tier 2 · within her time", n: data.tier2 },
+              { name: "Urgent, always on the list", n: data.tier1 },
+              { name: "Others she has time for", n: data.tier2 },
               { name: "Not covered tonight", n: data.notCovered },
             ]}
           />
         </Card>
 
-        <Card title="Alerts and escalations" icon={BellRing}>
+        <Card title="Needs attention" icon={BellRing}>
           <ul className="space-y-2">
             {ALERTS.filter((a) => {
               if (scope === "all") return true
-              const code = a.title.split("· ")[1]
-              const ref = REFERRALS.find((r) => r.id === code)
-              const home = homeByCode(code) ?? (ref ? homeByCode(ref.home) : undefined)
+              const ref = REFERRALS.find((r) => r.id === a.code)
+              const home = homeByCode(a.code) ?? (ref ? homeByCode(ref.home) : undefined)
               return home?.asha === scope
             }).map((a) => (
               <li key={a.title} className="flex gap-2.5 rounded-xl bg-white/[0.035] p-2.5 ring-1 ring-white/[0.06]">
@@ -246,7 +242,7 @@ function Overview({ data, scope, selected, onSelect }: { data: Data; scope: Scop
         </Card>
       </div>
 
-      <Card className="lg:col-span-4" title="Referral status" icon={Send}>
+      <Card className="lg:col-span-4" title="Referral status" icon={Send} aside={<StatusChip status="planned" tone="dark" />}>
         <Bars
           unit="referrals"
           rows={(["EMERGENCY_OPEN", "PENDING_CHO", "ESCALATED_SLA", "ADVISED", "FOLLOW_UP_DUE", "COMPLETED", "NOT_COMPLETED"] as ReferralStatus[]).map((s) => ({
@@ -256,7 +252,7 @@ function Overview({ data, scope, selected, onSelect }: { data: Data; scope: Scop
         />
       </Card>
 
-      <Card className="lg:col-span-4" title="ASHA workload · homes seen" icon={Users} aside={<StatusChip status="planned" tone="dark" />}>
+      <Card className="lg:col-span-4" title="Homes seen by each ASHA" icon={Users} aside={<StatusChip status="planned" tone="dark" />}>
         <ul className="space-y-4">
           {ASHAS.filter((a) => scope === "all" || a === scope).map((a) => {
             const listed = HOMES.filter((h) => h.asha === a && h.list !== "off")
@@ -285,7 +281,7 @@ function Overview({ data, scope, selected, onSelect }: { data: Data; scope: Scop
         </ul>
       </Card>
 
-      <Card className="lg:col-span-4" title="Recent activity" icon={Activity}>
+      <Card className="lg:col-span-4" title="Recent activity" icon={Activity} aside={<StatusChip status="planned" tone="dark" />}>
         <ol className="relative space-y-3 border-l border-white/10 pl-4">
           {data.feed.slice(-5).reverse().map((e) => (
             <li key={e.time + e.text} className="relative">
@@ -297,7 +293,7 @@ function Overview({ data, scope, selected, onSelect }: { data: Data; scope: Scop
                 )}
               />
               <p className="text-xs leading-snug text-snow">{e.text}</p>
-              <p className="text-[0.7rem] text-mist tabular-nums">{e.time}</p>
+              <p className="text-xs text-mist tabular-nums">{e.time}</p>
             </li>
           ))}
         </ol>
@@ -330,7 +326,7 @@ function Kpi({ label, value, mark, chip, tone }: { label: string; value: number;
         )}
         {label}
       </p>
-      <p className={cn("mt-1.5 text-3xl font-semibold tracking-tight", tone === "alert" ? "text-[#ff8fa6]" : "text-snow")}>{value}</p>
+      <p className={cn("numeral mt-1.5 text-4xl leading-none", tone === "alert" ? "text-[#ff8fa6]" : "text-snow")}>{value}</p>
       {chip && <StatusChip status="planned" tone="dark" className="mt-1" />}
     </li>
   )
@@ -365,7 +361,7 @@ function Segmented({ parts }: { parts: { name: string; n: number; color: string;
           </li>
         ))}
       </ul>
-      <p className="mt-2 text-xs text-mist">{total} homes on tonight's lists. A home nobody reached is never marked safe.</p>
+      <p className="mt-2 text-xs text-mist">{total} homes tonight. A home nobody reached is never marked safe.</p>
     </div>
   )
 }
@@ -414,14 +410,14 @@ function ReferralTable({ referrals }: { referrals: typeof REFERRALS }) {
         label="Referral status"
       />
       <div className="mt-3 overflow-x-auto rounded-2xl ring-1 ring-white/[0.07]">
-        <table className="w-full min-w-[40rem] text-left text-sm">
+        <table className="w-full min-w-[40rem] text-left text-sm max-sm:whitespace-nowrap">
           <thead className="bg-white/[0.04] text-xs text-mist">
             <tr>
               <th className="px-4 py-2.5 font-medium">Case</th>
               <th className="px-4 py-2.5 font-medium">Household</th>
               <th className="px-4 py-2.5 font-medium">ASHA</th>
               <th className="px-4 py-2.5 font-medium">Triage</th>
-              <th className="px-4 py-2.5 text-right font-medium">Breaths/min</th>
+              <th className="px-4 py-2.5 text-right font-medium">Breaths a minute</th>
               <th className="px-4 py-2.5 font-medium">Status</th>
             </tr>
           </thead>
@@ -468,14 +464,14 @@ function HomeTable({ homes }: { homes: typeof HOMES }) {
         onChange={setFilter}
         options={[
           ["all", "All"],
-          ["VERIFIED", "Verified"],
-          ["UNVERIFIED", "Unverified"],
-          ["UNREACHABLE", "Unreachable"],
+          ["VERIFIED", "Seen"],
+          ["UNVERIFIED", "Not seen yet"],
+          ["UNREACHABLE", "Couldn't reach"],
         ]}
         label="Check status"
       />
       <div className="mt-3 overflow-x-auto rounded-2xl ring-1 ring-white/[0.07]">
-        <table className="w-full min-w-[40rem] text-left text-sm">
+        <table className="w-full min-w-[40rem] text-left text-sm max-sm:whitespace-nowrap">
           <thead className="bg-white/[0.04] text-xs text-mist">
             <tr>
               <th className="px-4 py-2.5 font-medium">Household</th>
@@ -491,7 +487,7 @@ function HomeTable({ homes }: { homes: typeof HOMES }) {
                 <td className="px-4 py-3 font-semibold text-snow">{homeLabel(h.code)}</td>
                 <td className="px-4 py-3 text-mist">{h.asha}</td>
                 <td className="px-4 py-3 text-snow">
-                  {h.list === "t1" ? "Tier 1" : h.list === "nc" ? "Not covered" : `Score ${h.score}`}
+                  {h.list === "t1" ? "Urgent" : h.list === "nc" ? "Not covered" : `Score ${h.score}`}
                 </td>
                 <td className="px-4 py-3">
                   {h.status && (
@@ -503,7 +499,7 @@ function HomeTable({ homes }: { homes: typeof HOMES }) {
                     </span>
                   )}
                 </td>
-                <td className="px-4 py-3 text-xs text-mist">{h.reasons?.join(" · ")}</td>
+                <td className="px-4 py-3 text-xs text-mist">{h.reasons?.join(". ")}</td>
               </tr>
             ))}
             {rows.length === 0 && (

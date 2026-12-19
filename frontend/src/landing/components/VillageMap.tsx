@@ -47,7 +47,7 @@ export function StatusLegend({ className, showOff = true }: { className?: string
           <circle cx={5} cy={5} r={2.2} fill="none" stroke="var(--color-ice)" strokeWidth={1} />
           <circle cx={5} cy={5} r={4.2} fill="none" stroke="var(--color-ice)" strokeWidth={0.8} opacity={0.6} />
         </svg>
-        Tier 1
+        Urgent
       </li>
       {showOff && (
         <li className="flex items-center gap-1.5">
@@ -128,7 +128,7 @@ export function VillageMap({
         {/* village centre */}
         <g>
           <rect x={CENTRE.x - 1.6} y={CENTRE.y - 1.6} width={3.2} height={3.2} rx={0.6} fill="#e8eef8" />
-          <text x={CENTRE.x + 2.6} y={CENTRE.y - 2.2} fontSize={2.6} fill="#9aa9c2">
+          <text x={CENTRE.x} y={CENTRE.y + 2.4} fontSize={2.6} textAnchor="middle" dominantBaseline="hanging" className="max-sm:[font-size:4.8px]" fill="#9aa9c2">
             Centre
           </text>
         </g>
@@ -137,7 +137,7 @@ export function VillageMap({
           const dim = focusAsha && focusAsha !== "all" && home.asha !== focusAsha
           const isSel = shown === home.code
           const desc = home.status
-            ? `${home.code}${home.firstName ? `, ${home.firstName}` : ""}, ${home.asha}'s area, ${home.list === "t1" ? "tier 1" : home.list === "nc" ? "not covered tonight" : "on tonight's list"}, ${STATUS_WORD[home.status]}`
+            ? `${home.code}${home.firstName ? `, ${home.firstName}` : ""}, ${home.asha}'s area, ${home.list === "t1" ? "urgent" : home.list === "nc" ? "not covered tonight" : "on tonight's list"}, ${STATUS_WORD[home.status]}`
             : `${home.code}, ${home.asha}'s area, not on tonight's list`
           return (
             <g
@@ -200,14 +200,14 @@ export function VillageMap({
         >
           <p className="font-semibold">
             {tip.code}
-            {tip.firstName && <span className="font-normal text-mist"> · {tip.firstName}</span>}
+            {tip.firstName && <span className="font-normal text-mist">, {tip.firstName}</span>}
           </p>
           <p className="mt-0.5 text-mist">
-            {tip.status ? STATUS_WORD[tip.status] : "Not on tonight's list"} · {tip.asha}
-            {tip.list === "t1" && " · Tier 1"}
-            {tip.list === "nc" && " · Not covered tonight"}
+            {tip.status ? STATUS_WORD[tip.status] : "Not on tonight's list"}
+            {tip.list === "t1" && ", urgent"}
+            {tip.list === "nc" && ", not covered tonight"}. {tip.asha}'s area.
           </p>
-          {tip.reasons && <p className="mt-1 text-snow/90">{tip.reasons.join(" · ")}</p>}
+          {tip.reasons && <p className="mt-1 text-snow/90">{tip.reasons.join(". ")}</p>}
         </div>
       )}
     </div>

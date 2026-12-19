@@ -21,8 +21,6 @@ export function EcosystemDiagram() {
         <SectionHeading
           id="ecosystem-title"
           tone="dark"
-          align="center"
-          eyebrow="The Kavach ecosystem"
           title="One Connected System. From Early Warning to Verified Care."
           sub="Seven modules, one workflow. Each one hands its result to the next, and nothing unresolved falls off the end: it comes back on tomorrow's list. Select a module to see what it does and where it runs."
         />

@@ -1,25 +1,22 @@
-// The Kavach landing page (PLAN-CHANGES row 44, expanded): what Kavach is, how its parts connect,
-// who uses it and what is built. Every number on it is fictional demo data, labelled as such; no
-// API is called. Feature statuses live in data/content.ts.
+// The Kavach landing page (PLAN-CHANGES rows 44 and 50): what Kavach is, how it works and what is
+// built. The hero reads tonight's real list from the API (live.ts); every other picture is
+// fictional demo data, labelled as such. Feature statuses live in data/content.ts.
 import { AdminDashboardPreview } from "./components/AdminDashboardPreview"
-import { DifferentiatorsSection } from "./components/DifferentiatorsSection"
-import { EcosystemDiagram } from "./components/EcosystemDiagram"
+import { BreathCountShowcase } from "./components/BreathCountShowcase"
 import { FeatureGrid } from "./components/FeatureGrid"
 import { FinalCta } from "./components/FinalCta"
 import { Footer } from "./components/Footer"
 import { HeroSection } from "./components/HeroSection"
-import { ImpactSection } from "./components/ImpactSection"
 import { Navbar } from "./components/Navbar"
-import { ProblemSection } from "./components/ProblemSection"
 import { SafetySection } from "./components/SafetySection"
-import { StakeholderSection } from "./components/StakeholderSection"
+import { Container, Section } from "./components/ui"
 import { WorkflowTimeline } from "./components/WorkflowTimeline"
 
 export function App() {
   return (
     <div className="landing min-h-dvh bg-ink-900">
       <a
-        href="#problem"
+        href="#breath"
         className="sr-only z-[60] rounded-full bg-snow px-4 py-2 font-semibold text-ink-900 focus:not-sr-only focus:fixed focus:top-20 focus:left-4"
       >
         Skip to content
@@ -27,15 +24,15 @@ export function App() {
       <Navbar />
       <main>
         <HeroSection />
-        <ProblemSection />
-        <EcosystemDiagram />
+        <Section tone="light" className="py-16 sm:py-24">
+          <Container>
+            <BreathCountShowcase />
+          </Container>
+        </Section>
         <FeatureGrid />
         <WorkflowTimeline />
-        <StakeholderSection />
         <AdminDashboardPreview />
-        <DifferentiatorsSection />
         <SafetySection />
-        <ImpactSection />
         <FinalCta />
       </main>
       <Footer />

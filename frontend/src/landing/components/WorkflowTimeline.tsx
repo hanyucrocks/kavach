@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight, CircleCheck, Clock3, MessageCircle, Pause, Play, Snowflake } from "lucide-react"
+import { ArrowLeft, ArrowRight, CircleCheck, CircleDashed, Clock3, MessageCircle, Pause, Play, Snowflake } from "lucide-react"
 import { useState, type ReactNode } from "react"
 
 import { TriageBadge } from "@/components/TriageBadge"
@@ -33,15 +33,10 @@ export function WorkflowTimeline() {
         <SectionHeading
           id="how-title"
           tone="dark"
-          eyebrow="How Kavach works"
-          title="From a Weather Signal to a Real-World Healthcare Intervention."
+          title="One cold night, one home"
           sub={
             <>
-              Seven steps, followed here by one fictional household:{" "}
-              <span className="font-semibold text-snow">
-                {STORY_HOME.code} · {STORY_HOME.name}
-              </span>
-              , {STORY_HOME.who}.
+              Follow {STORY_HOME.name} through all seven steps. He's made up: over 75, living alone in home {STORY_HOME.code}.
             </>
           }
         />
@@ -86,19 +81,19 @@ export function WorkflowTimeline() {
           <div className="mt-8 grid grid-cols-1 gap-4 lg:grid-cols-[1fr_1.1fr]">
             <div className="glass rounded-3xl p-6 sm:p-8" aria-live="polite">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-sm font-semibold tracking-wider text-ice uppercase">Step {s.n}</p>
-                <DemoTag tone="dark">Fictional household</DemoTag>
+                <p className="text-sm font-semibold text-ice">Step {s.n} of {WORKFLOW.length}</p>
+                <DemoTag tone="dark">Made-up home</DemoTag>
               </div>
-              <h3 className="mt-2 text-3xl font-semibold tracking-tight text-snow">{s.title}</h3>
-              <p className="mt-3 text-lg leading-relaxed text-mist">{s.text}</p>
+              <h3 className="display mt-2 text-4xl text-snow">{s.title}</h3>
+              <p className="mt-3 text-lg text-[#b9c6dc]">{s.text}</p>
               <div className="mt-6 rounded-2xl bg-ink-950/50 p-4 ring-1 ring-white/[0.08]">
-                <p className="text-xs font-semibold tracking-wider text-mist uppercase">
-                  What happens to {STORY_HOME.code} · {STORY_HOME.name}
+                <p className="text-sm font-semibold text-mist">
+                  What happens to {STORY_HOME.name}
                 </p>
-                <p className="mt-2 text-base leading-relaxed text-snow">{s.story}</p>
+                <p className="mt-1.5 text-base text-snow">{s.story}</p>
                 {s.note && (
-                  <p className="mt-3 flex items-center gap-1.5 text-sm text-amber">
-                    <Clock3 className="size-4" aria-hidden="true" />
+                  <p className="mt-3 flex items-start gap-2 text-sm text-amber">
+                    <Clock3 className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
                     {s.note}
                   </p>
                 )}
@@ -117,7 +112,7 @@ export function WorkflowTimeline() {
                   aria-pressed={auto}
                 >
                   {auto ? <Pause className="size-4" aria-hidden="true" /> : <Play className="size-4" aria-hidden="true" />}
-                  {reduced ? "Autoplay off" : auto ? "Pause" : "Play"}
+                  {reduced ? "Won't play by itself" : auto ? "Pause" : "Play"}
                 </button>
                 <button type="button" onClick={() => pick((step + 1) % WORKFLOW.length)} className={btn} aria-label="Next step">
                   <ArrowRight className="size-4" aria-hidden="true" />
@@ -171,7 +166,7 @@ function Bubble({ from, time, children, tone = "in" }: { from: string; time: str
     <div className={cn("max-w-sm rounded-2xl px-4 py-3 text-sm leading-relaxed shadow-lg", tone === "in" ? "rounded-tl-md bg-[#1f2c34] text-[#e9edef]" : "ml-auto rounded-tr-md bg-[#005c4b] text-[#e9edef]")}>
       <p className="text-xs font-semibold text-[#53bdeb]">{from}</p>
       <div className="mt-1">{children}</div>
-      <p className="mt-1 text-right text-[0.7rem] text-[#8696a0]">{time}</p>
+      <p className="mt-1 text-right text-xs text-[#8696a0]">{time}</p>
     </div>
   )
 }
@@ -183,21 +178,21 @@ function Artifact({ step }: { step: number }) {
       return (
         <div className={cn(wrap, "text-center")}>
           <Snowflake className="mx-auto size-10 text-ice" aria-hidden="true" />
-          <p className="mt-4 text-sm text-mist">Tomorrow's minimum</p>
-          <p className="text-7xl font-semibold tracking-tight text-snow">5 °C</p>
+          <p className="mt-4 text-sm text-mist">Tomorrow's low</p>
+          <p className="numeral text-8xl leading-none text-snow">5 °C</p>
           <div className="mt-5 flex flex-wrap justify-center gap-2 text-sm">
             <span className="rounded-full bg-amber/12 px-3 py-1 font-semibold text-amber ring-1 ring-amber/30">Cold night: 10 °C or colder</span>
-            <span className="rounded-full bg-white/[0.06] px-3 py-1 text-snow ring-1 ring-white/10">Multiplier ×1.3</span>
+            <span className="rounded-full bg-white/[0.06] px-3 py-1 text-snow ring-1 ring-white/10">Risk counts 1.3 times</span>
           </div>
-          <p className="mt-4 text-xs text-mist">EventBridge Scheduler runs watchlistFn at 6 PM IST</p>
+          <p className="mt-4 text-xs text-mist">Amazon EventBridge Scheduler starts this at 6 PM, India time</p>
         </div>
       )
     case 1:
       return (
         <div className={wrap}>
           <p className="text-sm text-mist">From the household register</p>
-          <p className="mt-1 text-2xl font-semibold text-snow">
-            {STORY_HOME.code} · {STORY_HOME.name}
+          <p className="display mt-1 text-3xl text-snow">
+            {STORY_HOME.name}, {STORY_HOME.code}
           </p>
           <ul className="mt-5 grid grid-cols-2 gap-2">
             {[
@@ -212,16 +207,16 @@ function Artifact({ step }: { step: number }) {
               </li>
             ))}
           </ul>
-          <p className="mt-3 text-xs text-mist">Points are the team's choice, labelled as such, not clinical weights.</p>
+          <p className="mt-3 text-xs text-mist">Our team chose these points. They aren't clinical weights.</p>
         </div>
       )
     case 2:
       return (
         <ol className={cn(wrap, "space-y-2")}>
           {[
-            { r: 1, code: "H-07 · Baby of Sunita", tag: "Tier 1", why: "Fast breathing Thu, RED" },
-            { r: 2, code: "H-12 · Ramdeen", tag: "Score 12.7", why: "Lives alone · No warm bedding · Check: not seen 9 days", me: true },
-            { r: 3, code: "H-15 · Kamla Devi", tag: "Score 11.7", why: "Lives alone · Unsafe heating" },
+            { r: 1, code: "Baby of Sunita, H-07", tag: "Urgent", why: "Fast breathing on Thursday, RED" },
+            { r: 2, code: "Ramdeen, H-12", tag: "Score 12.7", why: "Lives alone, no warm bedding, not seen for 9 days", me: true },
+            { r: 3, code: "Kamla Devi, H-15", tag: "Score 11.7", why: "Lives alone, unsafe heating" },
           ].map((x) => (
             <li key={x.r} className={cn("flex gap-3 rounded-2xl p-3 ring-1", x.me ? "bg-ice/10 ring-ice/40" : "bg-white/[0.04] ring-white/10")}>
               <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-white/10 text-sm font-bold text-snow">{x.r}</span>
@@ -242,25 +237,25 @@ function Artifact({ step }: { step: number }) {
           <Bubble from="Kavach" time="18:00">
             Cold night tomorrow (5 °C). Check these homes first:
             <br />
-            1 · H-07 Baby of Sunita: fast breathing Thu
+            1. Baby of Sunita (H-07)
             <br />
-            2 · H-12 Ramdeen: 75+, lives alone, no warm bedding
+            2. Ramdeen (H-12)
             <br />…
           </Bubble>
-          <p className="flex items-center gap-1.5 text-xs text-mist">
-            <MessageCircle className="size-3.5" aria-hidden="true" />
-            Illustrative message. The real template is in Hindi and names at most 10 homes.
+          <p className="flex items-start gap-2 text-xs text-mist">
+            <MessageCircle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+            The real message is in Hindi and names up to 10 people. The reasons stay in the app.
           </p>
         </div>
       )
     case 4:
       return (
         <div className={cn(wrap, "text-center")}>
-          <p className="text-sm text-mist">Camera count</p>
-          <p className="text-6xl font-semibold tracking-tight text-snow">
-            26<span className="text-xl font-medium text-mist"> /min</span>
+          <p className="text-sm text-mist">The camera counts</p>
+          <p className="numeral text-8xl leading-none text-snow">
+            26<span className="ml-2 font-sans text-2xl font-normal tracking-normal text-mist">a minute</span>
           </p>
-          <p className="mt-1 text-sm text-mist">Below the elder threshold of 30</p>
+          <p className="mt-1 text-sm text-mist">Under the limit of 30 for elders</p>
           <div className="mt-5 flex flex-wrap justify-center gap-2">
             {["Shivering", "Confusion"].map((x) => (
               <span key={x} className="rounded-full bg-alert/15 px-3 py-1 text-sm font-semibold text-snow ring-1 ring-alert/50">
@@ -271,14 +266,14 @@ function Artifact({ step }: { step: number }) {
           <div className="mt-5 flex justify-center">
             <TriageBadge triage="RED" size="lg" />
           </div>
-          <p className="mt-3 text-sm text-snow/90">Danger signs override a reassuring count.</p>
+          <p className="mt-3 text-sm text-snow/90">A danger sign outranks a normal count.</p>
         </div>
       )
     case 5:
       return (
         <div className={cn(wrap, "space-y-3")}>
           <Bubble from="Kavach → CHO" time="10:12">
-            RED case · H-12 Ramdeen · 26/min (camera) · shivering, confusion
+            RED case from Meena: Ramdeen (H-12), 75+, 26 breaths a minute
             <div className="mt-2 grid gap-1.5">
               {["आज लाएँ", "घर पर देखभाल", "डॉक्टर को भेजें"].map((b, i) => (
                 <span key={b} className={cn("hindi rounded-lg py-1.5 text-center text-sm font-semibold", i === 0 ? "bg-[#53bdeb]/25 text-white ring-1 ring-[#53bdeb]" : "bg-white/5 text-[#53bdeb]")}>
@@ -291,7 +286,7 @@ function Artifact({ step }: { step: number }) {
             <span className="hindi">आज ही उप-स्वास्थ्य केंद्र लाएँ।</span>
             <span className="block text-xs text-[#cfe9e1]">Bring him to the sub-centre today.</span>
           </Bubble>
-          <p className="text-xs text-mist">No tap in time? Step Functions escalates to the block officer.</p>
+          <p className="text-xs text-mist">No tap in time? AWS Step Functions alerts the block officer.</p>
         </div>
       )
     default:
@@ -299,19 +294,22 @@ function Artifact({ step }: { step: number }) {
         <div className={wrap}>
           <ol className="space-y-3">
             {[
-              { t: "Referral sent", d: "10:12", done: true },
-              { t: "CHO advised: bring today", d: "10:16", done: true },
-              { t: "Recheck reminder", d: "+48 h", done: true },
-              { t: "Reached the health centre", d: "COMPLETED", done: true, final: true },
+              { t: "Case sent", d: "10:12", done: true },
+              { t: "The CHO says: bring today", d: "10:16", done: true },
+              { t: "Reminder to recheck", d: "48 h later", done: true },
+              { t: "Reached the health centre?", d: "Planned", done: false },
             ].map((x) => (
               <li key={x.t} className="flex items-center gap-3">
-                <CircleCheck className={cn("size-5 shrink-0", x.final ? "text-glacier" : "text-ice")} aria-hidden="true" />
+                {x.done ? (
+                  <CircleCheck className="size-5 shrink-0 text-ice" aria-hidden="true" />
+                ) : (
+                  <CircleDashed className="size-5 shrink-0 text-mist" aria-hidden="true" />
+                )}
                 <span className="flex-1 text-sm text-snow">{x.t}</span>
-                <span className={cn("text-xs tabular-nums", x.final ? "rounded-md bg-glacier/15 px-1.5 py-0.5 font-semibold text-[#7fe0d4]" : "text-mist")}>{x.d}</span>
+                <span className="text-xs text-mist tabular-nums">{x.d}</span>
               </li>
             ))}
           </ol>
-          <p className="mt-5 text-sm text-mist">Had he not reached care, the case would close as NOT_COMPLETED with a reason, and stay visible.</p>
         </div>
       )
   }

@@ -44,6 +44,8 @@ export default defineConfig(({ mode }) => {
             '**/*-{cyrillic,cyrillic-ext,greek,greek-ext,vietnamese}-*.woff2',
             'landing/**',
             'assets/landing-*',
+            'assets/anek-*',
+            'assets/mukta-*',
           ],
           // ...and never answer /landing/ with the cached ASHA app: it always comes from the network.
           navigateFallbackDenylist: [/^\/landing(\/|$)/],

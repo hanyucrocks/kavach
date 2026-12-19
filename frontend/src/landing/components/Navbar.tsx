@@ -9,6 +9,9 @@ import { useScrollSpy } from "../hooks"
 import { WinterHacksBadge, Wordmark } from "./ui"
 
 const IDS = NAV.map((n) => n.id)
+/** The wire's ends and how far it hangs in the middle, in pixels of a 64 px bar. */
+const WIRE = { top: 7, sag: 13 }
+const onWire = (t: number) => WIRE.top + 4 * WIRE.sag * t * (1 - t)
 
 export function Navbar() {
   const [scrolled, setScrolled] = useState(false)
@@ -41,37 +44,49 @@ export function Navbar() {
         className={cn(
           "transition-[background-color,border-color,backdrop-filter] duration-300",
           scrolled || open
-            ? "border-b border-white/10 bg-ink-950/85 backdrop-blur-xl"
+            ? "border-b border-white/10 bg-night/95 backdrop-blur-xl"
             : "border-b border-transparent bg-transparent",
         )}
       >
         <nav aria-label="Main" className="mx-auto flex h-16 max-w-7xl items-center gap-4 px-5 sm:px-8">
-          <a href="#top" className="rounded-lg focus-visible:ring-2 focus-visible:ring-ice focus-visible:outline-none" aria-label="Kavach, back to top">
+          <a href="#top" className="rounded-lg focus-visible:ring-2 focus-visible:ring-ice focus-visible:outline-none">
             <Wordmark />
+            <span className="sr-only">, back to top</span>
           </a>
 
-          <ul className="ml-4 hidden items-center gap-0.5 xl:flex">
-            {NAV.map((n) => (
-              <li key={n.id}>
-                <a
-                  href={`#${n.id}`}
-                  aria-current={active === n.id ? "true" : undefined}
-                  className={cn(
-                    "rounded-full px-3 py-2 text-sm font-medium whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:ring-ice focus-visible:outline-none",
-                    active === n.id ? "bg-white/10 text-snow" : "text-mist hover:text-snow",
-                  )}
-                >
-                  {n.label}
-                </a>
-              </li>
-            ))}
-          </ul>
+          {/* Lamps on a wire across the night sky, one for each section. */}
+          <div className="relative mx-4 hidden h-16 flex-1 xl:block">
+            <svg viewBox="0 0 100 64" preserveAspectRatio="none" aria-hidden="true" className="absolute inset-0 size-full">
+              <path d={`M0 ${WIRE.top} Q50 ${WIRE.top + 2 * WIRE.sag} 100 ${WIRE.top}`} fill="none" stroke="#8fa6d6" strokeOpacity="0.55" vectorEffect="non-scaling-stroke" />
+            </svg>
+            <ul className="relative grid h-full grid-cols-5">
+              {NAV.map((n, i) => (
+                <li key={n.id}>
+                  <a
+                    href={`#${n.id}`}
+                    aria-current={active === n.id ? "true" : undefined}
+                    className={cn(
+                      "relative flex h-full items-end justify-center rounded-lg pb-2 font-display text-[1.0625rem] font-medium whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:ring-ice focus-visible:outline-none focus-visible:ring-inset",
+                      active === n.id ? "text-[#ffdca6]" : "text-[#dbe5f6] hover:text-[#ffdca6]",
+                    )}
+                  >
+                    <span aria-hidden="true" className="lamp absolute left-1/2 -translate-1/2" style={{ top: onWire((i + 0.5) / NAV.length) }} />
+                    {n.label}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </div>
 
           <div className="ml-auto flex items-center gap-3">
             <WinterHacksBadge className="hidden sm:inline-flex xl:hidden" />
             <a
               href="/"
-              className="hidden h-10 shrink-0 items-center gap-1.5 rounded-full bg-snow px-4 text-sm font-semibold whitespace-nowrap text-ink-900 transition hover:bg-white focus-visible:ring-2 focus-visible:ring-ice focus-visible:ring-offset-2 focus-visible:ring-offset-ink-900 focus-visible:outline-none md:inline-flex"
+              className={cn(
+                "hidden h-10 shrink-0 items-center gap-1.5 rounded-full px-4 text-sm font-semibold whitespace-nowrap transition duration-300 focus-visible:ring-2 focus-visible:ring-ice focus-visible:ring-offset-2 focus-visible:ring-offset-ink-900 focus-visible:outline-none md:inline-flex",
+                // The first screen has its own button, so this one waits until that's gone.
+                scrolled ? "bg-snow text-ink-900 hover:bg-white" : "bg-night/40 text-snow ring-1 ring-ice/45 hover:bg-night/80",
+              )}
             >
               Open the app
               <ArrowUpRight className="size-4" aria-hidden="true" />

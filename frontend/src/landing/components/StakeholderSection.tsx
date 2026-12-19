@@ -14,7 +14,6 @@ export function StakeholderSection() {
         <SectionHeading
           id="roles-title"
           tone="light"
-          eyebrow="Who uses it"
           title="Every Stakeholder Gets the Intelligence They Need."
           sub="Three people act on Kavach, each in the tool they already carry. Families need no phone at all: the ASHA brings Kavach to the door."
         />

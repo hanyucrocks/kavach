@@ -43,45 +43,24 @@ export function Container({ className, children }: { className?: string; childre
 
 export function SectionHeading({
   id,
-  eyebrow,
   title,
   sub,
   tone,
-  align = "left",
   className,
 }: {
   id: string
-  eyebrow: string
   title: ReactNode
   sub?: ReactNode
   tone: Tone
-  align?: "left" | "center"
   className?: string
 }) {
   return (
-    <Reveal className={cn(align === "center" && "mx-auto text-center", "max-w-3xl", className)}>
-      <p
-        className={cn(
-          "inline-flex items-center gap-2 text-sm font-semibold tracking-wide uppercase",
-          tone === "dark" ? "text-ice" : "text-navy",
-        )}
-      >
-        <span aria-hidden="true" className={cn("h-px w-6", tone === "dark" ? "bg-ice/60" : "bg-navy/40")} />
-        {eyebrow}
-      </p>
-      <h2
-        id={id}
-        className={cn(
-          "mt-4 text-3xl leading-[1.12] font-semibold tracking-tight text-balance sm:text-4xl lg:text-[2.75rem]",
-          tone === "dark" ? "text-snow" : "text-navy-deep",
-        )}
-      >
+    <Reveal className={cn("max-w-3xl", className)}>
+      <h2 id={id} className={cn("display text-[2.6rem] text-balance sm:text-5xl lg:text-[3.5rem]", tone === "dark" ? "text-snow" : "text-navy-deep")}>
         {title}
       </h2>
       {sub && (
-        <p className={cn("mt-5 text-lg leading-relaxed text-pretty", tone === "dark" ? "text-mist" : "text-muted-foreground")}>
-          {sub}
-        </p>
+        <p className={cn("mt-4 max-w-[38rem] text-lg text-pretty", tone === "dark" ? "text-[#b9c6dc]" : "text-muted-foreground")}>{sub}</p>
       )}
     </Reveal>
   )
@@ -121,13 +100,13 @@ export function DemoTag({ tone, children, className }: { tone: Tone; children?: 
   return (
     <span
       className={cn(
-        "inline-flex h-6 items-center gap-1.5 rounded-full px-2.5 text-xs font-semibold tracking-wide whitespace-nowrap ring-1",
+        "inline-flex h-6 items-center gap-1.5 rounded-full px-2.5 text-xs font-semibold whitespace-nowrap ring-1",
         tone === "dark" ? "bg-amber/10 text-amber ring-amber/25" : "bg-accent text-accent-foreground ring-accent-foreground/15",
         className,
       )}
     >
       <FlaskConical className="size-3.5" aria-hidden="true" />
-      {children ?? "Illustrative · fictional demo data"}
+      {children ?? "Made-up data"}
     </span>
   )
 }
@@ -162,8 +141,8 @@ export function Wordmark({ className, compact }: { className?: string; compact?:
     <span className={cn("flex items-center gap-2.5", className)}>
       <KavachMark className="size-9" />
       <span className="flex flex-col leading-none">
-        <span className="text-lg font-bold tracking-[0.14em] text-snow">KAVACH</span>
-        {!compact && <span className="hindi mt-0.5 text-xs font-semibold text-ice/80">कवच</span>}
+        <span className="display text-[1.7rem] leading-none text-snow">Kavach</span>
+        {!compact && <span className="hindi mt-0.5 text-sm leading-none font-semibold text-ice/80">कवच</span>}
       </span>
     </span>
   )
@@ -173,14 +152,14 @@ export function WinterHacksBadge({ className }: { className?: string }) {
   return (
     <span
       className={cn(
-        "inline-flex h-8 items-center gap-2 rounded-full bg-white/[0.06] px-3 text-xs font-semibold tracking-[0.12em] text-snow ring-1 ring-ice/25",
+        "inline-flex h-8 items-center gap-2 rounded-full bg-white/[0.06] px-3 text-sm font-semibold text-snow ring-1 ring-ice/25",
         className,
       )}
     >
       <span aria-hidden="true" className="text-ice">
         ❄
       </span>
-      WINTER HACKS 2026
+      Winter Hacks 2026
     </span>
   )
 }

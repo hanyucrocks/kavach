@@ -14,7 +14,6 @@ export function ProblemSection() {
         <SectionHeading
           id="problem-title"
           tone="light"
-          eyebrow="The problem"
           title="Winter Risks Are Predictable. But Are We Reaching the People at Risk?"
           sub="Every winter, cold nights are forecast days ahead. The hard part is everything after the forecast: knowing which doors to knock on, noticing the warning signs, and making sure care actually arrives."
         />

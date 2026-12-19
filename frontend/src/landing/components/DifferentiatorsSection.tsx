@@ -12,7 +12,6 @@ export function DifferentiatorsSection() {
         <SectionHeading
           id="different-title"
           tone="light"
-          eyebrow="What makes Kavach different"
           title="Not Just Detection. Not Just Consultation. Coordinated Action."
           sub="Kavach does not replace the health centre, the doctor or teleconsultation. It covers the steps around them that nobody owns today."
         />

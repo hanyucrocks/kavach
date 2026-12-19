@@ -1,5 +1,5 @@
 import { AWS_SERVICES, NAV, STATUS_AS_OF } from "../data/content"
-import { Container, WinterHacksBadge, Wordmark } from "./ui"
+import { Container, Wordmark } from "./ui"
 
 export function Footer() {
   return (
@@ -9,9 +9,8 @@ export function Footer() {
           <div>
             <Wordmark />
             <p className="mt-4 max-w-xs text-sm leading-relaxed text-mist">
-              A winter shield for children and elders, run from the ASHA worker's phone.
+              A winter shield for children and elders, carried on a health worker's phone.
             </p>
-            <WinterHacksBadge className="mt-5" />
           </div>
 
           <nav aria-label="Footer">
@@ -42,7 +41,7 @@ export function Footer() {
               </li>
             </ul>
             <p className="mt-5 text-sm font-semibold">Built on AWS</p>
-            <p className="mt-2 text-sm leading-relaxed text-mist">{AWS_SERVICES.join(" · ")}</p>
+            <p className="mt-2 text-sm leading-relaxed text-mist">{AWS_SERVICES.join(", ")}</p>
           </div>
 
           <div>
@@ -55,8 +54,9 @@ export function Footer() {
                 </a>{" "}
                 (CC BY 4.0)
               </li>
-              <li>Inter and Noto Sans Devanagari fonts (SIL Open Font License)</li>
-              <li>Lucide icons (ISC) · shadcn/ui (MIT)</li>
+              <li>Anek and Mukta typefaces by Ek Type (SIL Open Font License)</li>
+              <li>Ice letters from Climate Crisis by The Climate Crisis Project Authors (SIL Open Font License)</li>
+              <li>Lucide icons (ISC), shadcn/ui and three.js (MIT)</li>
               <li>WhatsApp Cloud API by Meta</li>
             </ul>
           </div>
@@ -64,11 +64,11 @@ export function Footer() {
 
         <div className="mt-12 flex flex-col gap-3 border-t border-white/10 pt-6 text-xs leading-relaxed text-mist sm:flex-row sm:justify-between">
           <p className="max-w-3xl">
-            Counting aid, not a diagnosis. Triage rules come from published guidelines (SAANS, F-IMNCI, the DGHS cold-wave advisory,
-            NICE CRB-65) and have not been reviewed by a clinician. All data shown is fictional demo data. In demo mode Kavach never
-            dials 108, 102 or 112.
+            Kavach is a counting aid, not a diagnosis. Its triage rules come from published guidelines (SAANS, F{"-\u2060"}IMNCI, the DGHS cold-wave
+            advisory and NICE CRB-65), and no clinician has reviewed them yet. All people and homes shown are made up. In demo mode, Kavach
+            never dials 108, 102 or 112.
           </p>
-          <p className="shrink-0">Feature status as of {STATUS_AS_OF}</p>
+          <p className="shrink-0">Built and Planned labels as of {STATUS_AS_OF}</p>
         </div>
       </Container>
     </footer>

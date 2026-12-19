@@ -4,17 +4,44 @@
 @import "tailwindcss";
 @import "../theme.css";
 
+/* The landing page's own type, both by Ek Type, Mumbai (SIL Open Font License). Anek sets headlines
+   and big numbers; Mukta sets everything that is read, and draws Hindi and English as one family.
+   The ASHA app keeps Inter and Noto: vite.config.ts leaves these files out of its offline download. */
+@import "@fontsource-variable/anek-latin/wdth.css";
+@import "@fontsource/mukta/400.css";
+@import "@fontsource/mukta/600.css";
+@import "@fontsource/mukta/700.css";
+
 /* The ASHA app's and block view's own screens aren't on this page. */
 @source not "../asha";
 @source not "../cho";
 
+@theme inline {
+    --font-sans: "Mukta", "Noto Sans Devanagari", system-ui, sans-serif;
+    --font-display: "Anek Latin Variable", "Mukta", system-ui, sans-serif;
+}
+
 @theme {
+    /* Mukta is drawn small on its body, so every step is a little larger than Tailwind's. Nothing is under 14 px. */
+    --text-xs: 0.875rem;
+    --text-xs--line-height: 1.45;
+    --text-sm: 1rem;
+    --text-sm--line-height: 1.5;
+    --text-base: 1.125rem;
+    --text-base--line-height: 1.55;
+    --text-lg: 1.25rem;
+    --text-lg--line-height: 1.5;
+    --text-xl: 1.375rem;
+    --text-xl--line-height: 1.45;
+
     /* Night surfaces, deepest first */
     --color-ink-950: #060b18;
     --color-ink-900: #0a1224;
     --color-ink-850: #0e1830;
     --color-ink-800: #14213d;
     --color-ink-700: #1d2c4d;
+    /* The first screen's dusk: the blue its snow falls into */
+    --color-night: #0d183a;
 
     /* Text on dark */
     --color-snow: #e8eef8;
@@ -111,6 +138,28 @@ html {
     }
 }
 
+/* Headlines and big numbers: narrow, heavy and close-set, like a hand-painted village signboard */
+@utility display {
+    font-family: var(--font-display);
+    font-stretch: 90%;
+    font-weight: 680;
+    letter-spacing: -0.004em;
+    line-height: 1.04;
+}
+@utility numeral {
+    font-family: var(--font-display);
+    font-stretch: 94%;
+    font-weight: 620;
+    letter-spacing: -0.01em;
+    font-variant-numeric: tabular-nums;
+}
+
+/* Hindi sits in the same family as the English around it */
+.landing .hindi {
+    font-family: "Mukta", "Noto Sans Devanagari", system-ui, sans-serif;
+    line-height: 1.5;
+}
+
 /* Hairline grid, faded at the edges */
 @utility bg-grid-dark {
     background-image:
@@ -147,6 +196,95 @@ html {
         radial-gradient(45% 45% at 0% 25%, rgb(43 179 163 / 0.1), transparent 60%),
         radial-gradient(40% 30% at 50% 100%, rgb(242 182 72 / 0.06), transparent 70%),
         linear-gradient(180deg, #060b18 0%, #0a1224 55%, #0e1830 100%);
+}
+
+/* Behind the hero until its 3D scene is drawn: the same sky, haze and snow, so the swap isn't a jump.
+   On a narrow screen the scene melts into its last colour, which then carries the words and numbers. */
+@utility hero-night {
+    background: linear-gradient(180deg, #0a1330 0%, #16264d 34%, var(--color-night) 64%);
+}
+
+/* Dusk over the nearest snow, so what stands on it can be read. No edge, no box. */
+@utility hero-ground {
+    background: linear-gradient(0deg, var(--color-night), transparent);
+    @media (width >= 80rem) {
+        bottom: 0;
+        background: linear-gradient(0deg, rgb(13 24 58 / 0.86) 0%, rgb(13 24 58 / 0.62) 46%, rgb(13 24 58 / 0.22) 74%, rgb(13 24 58 / 0) 100%);
+    }
+}
+
+@utility hero-words {
+    background: linear-gradient(180deg, transparent 0, var(--color-night) 6.5rem);
+    & h1,
+    & p {
+        text-shadow: 0 1px 16px rgb(13 24 58 / 0.75);
+    }
+    @media (width >= 80rem) {
+        background: none;
+        /* On a short screen the ice stands closer, so the sentence and its dusk keep lower. */
+        @media (height < 52rem) {
+            & h1 {
+                font-size: 2.05rem;
+            }
+        }
+        &::before {
+            content: "";
+            position: absolute;
+            z-index: -1;
+            inset: -8rem -19rem -8rem -16rem;
+            background: radial-gradient(closest-side, rgb(13 24 58 / 0.84) 0%, rgb(13 24 58 / 0.74) 48%, rgb(13 24 58 / 0) 100%);
+            @media (height < 52rem) {
+                top: -5.5rem;
+            }
+        }
+    }
+}
+
+/* Words in the headline that work the scene: lamplight when you point at them, ice for the cold. */
+@utility phrase {
+    --lit: #ffcf8a;
+    --glow: rgb(255 180 74 / 0.8);
+    cursor: pointer;
+    border-radius: 0.2em;
+    text-decoration: underline;
+    text-decoration-color: rgb(143 220 239 / 0.55);
+    text-decoration-thickness: 0.055em;
+    text-underline-offset: 0.17em;
+    transition:
+        color 0.25s,
+        text-shadow 0.25s,
+        text-decoration-color 0.25s;
+    &:hover,
+    &:focus-visible {
+        color: var(--lit);
+        text-decoration-color: var(--lit);
+        text-shadow: 0 0 0.75em var(--glow);
+    }
+    &:focus-visible {
+        outline: 2px solid var(--color-ice);
+        outline-offset: 0.12em;
+    }
+}
+@utility phrase-cold {
+    --lit: #bff0ff;
+    --glow: rgb(143 220 239 / 0.95);
+}
+
+/* A lamp on the menu's wire. It's lit while its section is being read, or pointed at. */
+@utility lamp {
+    width: 0.5rem;
+    height: 0.5rem;
+    border-radius: 50%;
+    background: #a9824a;
+    transition:
+        background-color 0.25s,
+        box-shadow 0.25s;
+    :is(a:hover, a:focus-visible, a[aria-current]) > & {
+        background: #ffd08a;
+        box-shadow:
+            0 0 0.6rem 0.15rem rgb(255 190 92 / 0.75),
+            0 1rem 2.2rem 0.9rem rgb(255 180 74 / 0.2);
+    }
 }
 
 @utility text-ice-gradient {

@@ -6,21 +6,19 @@ import { cn } from "@/lib/utils"
 
 import { FEATURES, type Feature } from "../data/content"
 import { HOMES } from "../data/demo"
-import { BreathCountShowcase } from "./BreathCountShowcase"
 import { Container, Reveal, Section, SectionHeading, StatusChip } from "./ui"
 
 export function FeatureGrid() {
   return (
-    <Section id="features" tone="light" labelledBy="features-title" className="py-24 sm:py-32">
+    <Section id="features" tone="light" labelledBy="features-title" className="pt-8 pb-24 sm:pb-32">
       <div aria-hidden="true" className="bg-grid-light absolute inset-x-0 top-0 -z-10 h-[40rem] [mask-image:linear-gradient(to_bottom,black,transparent)]" />
       <Container>
         <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
           <SectionHeading
             id="features-title"
             tone="light"
-            eyebrow="Core features"
-            title="Built for the Entire Winter Healthcare Response Lifecycle."
-            sub="Twelve capabilities, each labelled with what exists today. Open a card to see what's inside."
+            title="What works today, and what comes next"
+            sub="Kavach has twelve parts. Each one says whether it's built. Open a card for the details."
           />
           <Legend />
         </div>
@@ -32,8 +30,6 @@ export function FeatureGrid() {
             </Reveal>
           ))}
         </ul>
-
-        <BreathCountShowcase />
       </Container>
     </Section>
   )
@@ -43,7 +39,6 @@ function Legend() {
   return (
     <div className="flex flex-wrap gap-2 lg:justify-end">
       <StatusChip status="built" tone="light" />
-      <StatusChip status="next" tone="light" />
       <StatusChip status="planned" tone="light" />
     </div>
   )
@@ -72,13 +67,12 @@ function FeatureCard({ f }: { f: Feature }) {
           >
             <f.icon className="size-5" aria-hidden="true" />
           </span>
-          <span className={cn("text-sm font-bold", camera ? "text-ice" : "text-muted-foreground")}>{f.letter}</span>
         </div>
         <StatusChip status={f.status} tone={camera ? "dark" : "light"} />
       </div>
 
-      <h3 className={cn("mt-5 text-lg font-semibold", camera ? "text-snow" : "text-navy-deep")}>{f.title}</h3>
-      <p className={cn("mt-2 text-base leading-relaxed", camera ? "text-mist" : "text-muted-foreground")}>{f.text}</p>
+      <h3 className={cn("display mt-5 text-[1.65rem]", camera ? "text-snow" : "text-navy-deep")}>{f.title}</h3>
+      <p className={cn("mt-2 text-base", camera ? "text-mist" : "text-muted-foreground")}>{f.text}</p>
 
       <div className="mt-5">
         <Preview id={f.id} />
@@ -98,7 +92,7 @@ function FeatureCard({ f }: { f: Feature }) {
                 : "text-navy ring-navy/15 hover:bg-secondary focus-visible:ring-ring",
             )}
           >
-            {open ? "Hide details" : "What's inside"}
+            {open ? "Hide the details" : "Show the details"}
             <ChevronDown className={cn("size-4 transition-transform", open && "rotate-180")} aria-hidden="true" />
           </button>
           {camera && (
@@ -106,7 +100,7 @@ function FeatureCard({ f }: { f: Feature }) {
               href="#breath"
               className="inline-flex h-11 items-center gap-1.5 rounded-full bg-snow px-4 text-sm font-semibold text-ink-900 transition hover:bg-white focus-visible:ring-2 focus-visible:ring-ice focus-visible:outline-none"
             >
-              Try the simulation
+              Try it
               <ArrowDown className="size-4" aria-hidden="true" />
             </a>
           )}
@@ -142,14 +136,14 @@ function Preview({ id }: { id: string }) {
           <Chip className="bg-navy text-frost ring-0">
             <Snowflake className="size-3.5" aria-hidden="true" /> 5 °C tomorrow
           </Chip>
-          <Chip>Cold multiplier ×1.3</Chip>
-          <Chip>Open-Meteo · 2 h ago</Chip>
+          <Chip>Risk counts 1.3 times</Chip>
+          <Chip>Open-Meteo, 2 h ago</Chip>
         </div>
       )
     case "household":
       return (
         <div className="flex flex-wrap gap-2">
-          {["Age 75+", "Lives alone", "No warm bedding", "Kutcha house"].map((t) => (
+          {["Age 75+", "Lives alone", "No warm bedding", "Mud house"].map((t) => (
             <Chip key={t}>{t}</Chip>
           ))}
         </div>
@@ -163,7 +157,6 @@ function Preview({ id }: { id: string }) {
         <ol className="flex items-center gap-1.5 text-xs font-medium text-foreground/80">
           {["Watch list", "Visit", "Result"].map((t, i) => (
             <li key={t} className="flex items-center gap-1.5">
-              {i > 0 && <span aria-hidden="true" className="text-muted-foreground">→</span>}
               <span className="rounded-lg bg-muted px-2.5 py-1.5 ring-1 ring-foreground/[0.06]">
                 {i + 1}. {t}
               </span>
@@ -184,26 +177,24 @@ function Preview({ id }: { id: string }) {
             />
           </svg>
           <p className="text-right">
-            <span className="block text-2xl leading-none font-semibold text-snow">34</span>
-            <span className="text-xs text-mist">breaths/min</span>
+            <span className="numeral block text-3xl leading-none text-snow">34</span>
+            <span className="text-xs text-mist">a minute</span>
           </p>
         </div>
       )
     case "triage":
       return (
         <div className="flex flex-wrap items-center gap-2">
-          <Chip>26/min</Chip>
-          <span className="text-xs text-muted-foreground">+</span>
+          <Chip>26 a minute</Chip>
           <Chip>Shivering</Chip>
-          <span className="text-xs text-muted-foreground">→</span>
           <TriageBadge triage="RED" size="sm" />
         </div>
       )
     case "support":
       return (
         <div className="flex flex-wrap items-center gap-2">
-          <Chip className="bg-accent text-accent-foreground">Support needed: blankets</Chip>
-          <span className="text-xs text-muted-foreground">recorded → partners deliver</span>
+          <Chip className="bg-accent text-accent-foreground">Blankets needed</Chip>
+          <span className="text-xs text-muted-foreground">for partners to deliver</span>
         </div>
       )
     case "referral":
@@ -219,12 +210,9 @@ function Preview({ id }: { id: string }) {
     case "followup":
       return (
         <ol className="flex flex-wrap items-center gap-1.5 text-xs font-medium text-foreground/80">
-          {["Sent", "Advised", "48 h recheck", "Completed"].map((t, i) => (
+          {["Sent", "Advised", "Recheck after 48 h"].map((t) => (
             <li key={t} className="flex items-center gap-1.5">
-              {i > 0 && <span aria-hidden="true" className="text-muted-foreground">→</span>}
-              <span className={cn("rounded-lg px-2.5 py-1.5 ring-1", i === 3 ? "bg-triage-green-soft text-triage-green ring-triage-green/25" : "bg-muted ring-foreground/[0.06]")}>
-                {t}
-              </span>
+              <span className="rounded-lg bg-muted px-2.5 py-1.5 ring-1 ring-foreground/[0.06]">{t}</span>
             </li>
           ))}
         </ol>
@@ -233,16 +221,21 @@ function Preview({ id }: { id: string }) {
       return (
         <div className="flex flex-wrap items-center gap-2">
           <Chip>
-            <CloudOff className="size-3.5" aria-hidden="true" /> 2 visits queued
+            <CloudOff className="size-3.5" aria-hidden="true" /> 2 visits saved
           </Chip>
-          <span className="text-xs text-muted-foreground">→</span>
           <Chip className="bg-triage-green-soft text-triage-green ring-triage-green/20">
-            <Wifi className="size-3.5" aria-hidden="true" /> sent once, back online
+            <Wifi className="size-3.5" aria-hidden="true" /> Sent when back online
           </Chip>
         </div>
       )
     case "block":
-      return <StatusSplit />
+      return (
+        <div className="flex flex-wrap gap-2">
+          {["Emergencies", "Waiting for a reply", "Escalated"].map((t) => (
+            <Chip key={t}>{t}</Chip>
+          ))}
+        </div>
+      )
     default:
       return null
   }
@@ -250,16 +243,16 @@ function Preview({ id }: { id: string }) {
 
 function RiskDims() {
   const dims = [
-    { name: "Environment", value: "×1.3", w: 55 },
+    { name: "Cold tonight", value: "×1.3", w: 55 },
     { name: "Vulnerability", value: "9 pts", w: 75 },
-    { name: "Health now", value: "—", w: 4 },
+    { name: "Health now", value: "none", w: 4 },
     { name: "Uncertainty", value: "+1", w: 12 },
   ]
   return (
     <div>
       <ul className="space-y-1.5">
         {dims.map((d) => (
-          <li key={d.name} className="grid grid-cols-[6.5rem_1fr_2.5rem] items-center gap-2 text-xs">
+          <li key={d.name} className="grid grid-cols-[6.5rem_1fr_2.75rem] items-center gap-2 text-xs">
             <span className="text-foreground/80">{d.name}</span>
             <span className="h-1.5 rounded-full bg-secondary">
               <span className="block h-full rounded-full bg-navy" style={{ width: `${d.w}%` }} />
@@ -268,7 +261,7 @@ function RiskDims() {
           </li>
         ))}
       </ul>
-      <p className="mt-2 text-xs text-muted-foreground">H-12 · score 9 × 1.3 + 1 = 12.7 (fictional)</p>
+      <p className="mt-2 text-xs text-muted-foreground">Home H-12 (made up): 9 × 1.3 + 1 = 12.7</p>
     </div>
   )
 }
@@ -276,9 +269,9 @@ function RiskDims() {
 function StatusSplit() {
   const listed = HOMES.filter((h) => h.status)
   const parts = [
-    { name: "Verified", n: listed.filter((h) => h.status === "VERIFIED").length, color: "var(--color-viz-verified)" },
-    { name: "Unverified", n: listed.filter((h) => h.status === "UNVERIFIED").length, color: "var(--color-viz-unverified)" },
-    { name: "Unreachable", n: listed.filter((h) => h.status === "UNREACHABLE").length, color: "var(--color-viz-unreachable)" },
+    { name: "Seen", n: listed.filter((h) => h.status === "VERIFIED").length, color: "var(--color-viz-verified)" },
+    { name: "Not seen yet", n: listed.filter((h) => h.status === "UNVERIFIED").length, color: "var(--color-viz-unverified)" },
+    { name: "Couldn't reach", n: listed.filter((h) => h.status === "UNREACHABLE").length, color: "var(--color-viz-unreachable)" },
   ]
   return (
     <div>
