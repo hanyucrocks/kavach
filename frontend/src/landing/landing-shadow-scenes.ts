@@ -234,9 +234,10 @@ const order: Scene = {
     const root = node()
     const HIGH = [3.5, 2.75, 2, 1.25]
     const steps = HIGH.map(() => put(root))
+    // Sample homes from data/demo.ts, so the block view further down agrees: an urgent one, then by score.
     const homes = [
       put(root, get("h15", () => P.homeSmall("H-15", P.DYE.leaf))),
-      put(root, get("h21", () => P.homeSmall("H-21", P.DYE.indigo))),
+      put(root, get("h26", () => P.homeSmall("H-26", P.DYE.indigo))),
       put(root, get("h12", () => P.homeSmall("H-12", P.DYE.turmeric))),
       put(root, get("h07", () => P.homeSmall("H-07", P.DYE.crimson, true))),
     ]
