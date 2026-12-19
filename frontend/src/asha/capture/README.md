@@ -77,4 +77,4 @@ The preflight thresholds in `preflight.ts` (`DARK_MEAN`, `FLAT_STD`, `SHAKE_PX`)
 - **Not verified yet:**
   - the Measure screen on a real phone (it was tested there only through the dev page);
   - Android.
-- **Hindi copy** in `copy.ts` is a draft. Check it in Saturday's UI copy check.
+- **Hindi copy** in `copy.ts`: checked in Saturday's UI copy check (PLAN-CHANGES row 49, Sat 19 Dec).
