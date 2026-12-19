@@ -29,7 +29,7 @@ export function TriageBadge({
     >
       <Icon className={cn(size === "lg" ? "size-5" : "size-4")} aria-hidden="true" />
       <span className="hindi">{t.hindi}</span>
-      <span className="opacity-75">· {t.english}</span>
+      <span className="font-medium">· {t.english}</span>
     </span>
   )
 }

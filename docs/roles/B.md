@@ -17,7 +17,7 @@ This brief is for Member B and for any AI assistant working for B.
 - **Yours:**
   - `template.yaml`, `samconfig.toml`, `amplify.yml`, `statemachine/`
   - `backend/functions/` `visits`, `referrals`, `emergency`, `wa_send` and `wa_webhook`
-  - all of `frontend/` except `frontend/src/asha/capture/`
+  - all of `frontend/` except `frontend/src/asha/capture/`, where you may change only how the screens look (SPLIT.md, "Looks are B's call")
 - **Both of you, together only:** `docs/SPEC.md` and `frontend/src/lib/api-types.ts`. Changes to these go in a `spec:` commit, after A agrees.
 - **A's, so don't edit them:** `backend/functions/measure/`, `backend/functions/watchlist/`, `frontend/src/asha/capture/`, `validation/`. If you need a change there, ask A or open a small pull request.
 
