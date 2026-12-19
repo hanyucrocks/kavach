@@ -50,16 +50,26 @@ def test_grey_levels_match_opencv():
     assert np.array_equal(got, expected)
 
 
-def test_tracker_positions_match():
-    # A textured box breathing 2.5 px at 30/min, plus a slow drift that forces re-keying.
+def textured(y):
+    return 128 + 30 * texture(y, seed=3)
+
+
+def wall(y):  # a smooth light falloff with a faint grain: where the old dot-product score walked
+    return 60 + 120 * (np.exp(y / 45) - 1) / (np.exp(96 / 45) - 1) + 0.3 * texture(y, seed=2)
+
+
+@pytest.mark.parametrize("scene", [textured, wall])
+def test_tracker_positions_match(scene):
+    # A box breathing 2.5 px at 30/min, plus a slow drift that forces re-keying.
     fps, w, h = 30.0, 40, 96
     y = np.arange(h, dtype=float)[:, None]
+    noise = np.random.default_rng(4)
     crops, expected, tracker = [], [], None
     for i in range(240):
         t = i / fps
         move = 2.5 * np.sin(2 * np.pi * 0.5 * t) + 0.08 * i
-        crop = (128 + 30 * texture(y - move, seed=3) * np.ones((1, w))).astype(np.float32)
-        crop = np.round(crop)  # the phone's grey levels are whole numbers, as OpenCV's are
+        crop = scene(y - move) * np.ones((1, w)) + noise.normal(0, 1.0, (h, w))
+        crop = np.round(crop).astype(np.float32)  # the phone's grey levels are whole numbers, as OpenCV's are
         p = extract.row_profile(crop, (0, 0, w, h))
         tracker = tracker or extract.Tracker(p)
         expected.append(tracker.update(p))

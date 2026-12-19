@@ -73,14 +73,36 @@ export function rowProfile(gray: ArrayLike<number>, w: number, h: number): Float
   return normalise(rowMeans(gray, w, h))
 }
 
-/** Sub-pixel shift of cur against ref in px; positive means it moved down the image. */
+/**
+ * Sub-pixel shift of cur against ref in px; positive means it moved down the image.
+ *
+ * Each lag is scored by normalised correlation, as extract.profile_shift: the stretch of cur it
+ * compares is centred and scaled first. A raw dot product favours whichever stretch is
+ * brightest, so on a smooth gradient it picked the end of the search every frame and the
+ * tracker walked 6 px a frame while nothing moved.
+ */
 export function profileShift(ref: ArrayLike<number>, cur: ArrayLike<number>, maxLag: number = MAX_LAG): number {
   const m = ref.length - 2 * maxLag
+  const core = new Float64Array(m)
+  let coreMean = 0
+  for (let j = 0; j < m; j++) coreMean += ref[maxLag + j]
+  coreMean /= m
+  for (let j = 0; j < m; j++) core[j] = ref[maxLag + j] - coreMean
   const scores = new Float64Array(2 * maxLag + 1)
   let best = 0
   for (let k = -maxLag; k <= maxLag; k++) {
-    let s = 0
-    for (let j = 0; j < m; j++) s += ref[maxLag + j] * cur[maxLag + k + j]
+    const o = maxLag + k
+    let segMean = 0
+    for (let j = 0; j < m; j++) segMean += cur[o + j]
+    segMean /= m
+    let dot = 0
+    let ss = 0
+    for (let j = 0; j < m; j++) {
+      const d = cur[o + j] - segMean
+      dot += core[j] * d
+      ss += d * d
+    }
+    const s = ss > 0 ? dot / Math.sqrt(ss) : 0
     scores[k + maxLag] = s
     if (s > scores[best]) best = k + maxLag // strict: the first maximum wins, as np.argmax
   }
