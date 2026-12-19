@@ -56,7 +56,9 @@ The dev page is served only by the dev server. The production build doesn't incl
 
 ## Keeping it in step with the validation study
 
-`motion.ts` is a step-for-step port of `validation/extract.py`, so accuracy measured on the recorded clips carries over to phones. `validation/tests/test_capture_parity.py` runs both on the same inputs: grey levels, tracking with re-keying, resampling and trimming. It needs Node 23.6+.
+`motion.ts` is a step-for-step port of `validation/extract.py`, so accuracy measured on the recorded clips carries over to phones. `validation/tests/test_capture_parity.py` runs both on the same inputs: grey levels, tracking with re-keying (on a textured box and on a smooth wall), resampling and trimming. It needs Node 23.6+.
+
+Both score each candidate shift by **normalised correlation** (`camera-v2`, PLAN-CHANGES row 46). Up to set 1, `camera-v1` used a raw dot product: on a smooth background such as a plain wall it drifted 6 px a frame while nothing moved, which set off the "hold it still" warning on still phones. `validation/tests/test_extract.py` has two tests that fail on that scoring.
 
 ```sh
 cd validation && uv run pytest -q
