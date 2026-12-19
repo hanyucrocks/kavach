@@ -75,14 +75,23 @@ const BED = { y: 0.6, front: 0.3, back: -1.35, left: -1.5, right: 1.62 }
 /** The line the child lies along. */
 const LIES = -0.5
 const QUILT = { left: -0.47, right: 1.74, length: 2.2 }
+/**
+ * For the count the quilt is folded back to the waist, so the phone sees the tummy, and then it covers the child again:
+ * the app says the same ("Move the blanket a little to show the tummy's edge; cover them again after").
+ */
+const FOLD = { at: 0.3, lining: 0.38 }
 
-/** How high the quilt stands over the bed at a point. `breath` is -1 to 1. */
+/** How high the child's body stands over the bed, along it. `breath` is -1 to 1. */
+function childHeight(x: number, breath: number) {
+  const body = 0.25 * bell(x + 0.36, 0.24) + 0.3 * bell(x, 0.34) + 0.25 * bell(x - 0.55, 0.36) + 0.2 * bell(x - 1.06, 0.2)
+  return body + (0.045 + 0.05 * breath) * bell(x - 0.02, 0.36)
+}
+
+/** How high the quilt stands over the bed at a point. */
 function quiltHeight(x: number, z: number, breath: number) {
   const across = 1 / (1 + ((z - LIES) / 0.33) ** 4)
-  const body = 0.25 * bell(x + 0.36, 0.24) + 0.3 * bell(x, 0.34) + 0.25 * bell(x - 0.55, 0.36) + 0.2 * bell(x - 1.06, 0.2)
-  const belly = (0.045 + 0.05 * breath) * bell(x - 0.02, 0.36)
   const folds = 0.014 * Math.sin(x * 9 + z * 6) * Math.sin(z * 8 - x * 3)
-  return 0.045 + (body + belly) * across + folds
+  return 0.045 + childHeight(x, breath) * across + folds
 }
 
 export function createRoomScene(host: HTMLElement, opts: RoomOptions): RoomHandle {
@@ -430,7 +439,56 @@ export function createRoomScene(host: HTMLElement, opts: RoomOptions): RoomHandl
 
   const skin = matte(C.skin, { roughness: 0.75 })
   const ink = matte("#2a1710")
-  add(new THREE.SphereGeometry(0.2, 24, 18), matte("#2f7d78"), [-0.5, 0.74, LIES]).scale.set(1.1, 0.8, 1.2)
+  const SHIRT = "#2f7d78"
+  add(new THREE.SphereGeometry(0.2, 24, 18), matte(SHIRT), [-0.5, 0.74, LIES]).scale.set(1.1, 0.8, 1.2)
+  const kurta = paint(640, 420, (g) => {
+    g.fillStyle = SHIRT
+    g.fillRect(0, 0, 640, 420)
+    g.fillStyle = "rgb(243 227 196 / 0.6)"
+    for (let y = 0; y < 9; y++)
+      // None at the neck end, where the cloth is drawn in and they'd stretch.
+      for (let x = 3; x < 15; x++) {
+        g.beginPath()
+        g.arc(24 + x * 44 + (y % 2) * 22, 24 + y * 47, 4.5, 0, 7)
+        g.fill()
+      }
+    // The placket down the front, with its buttons.
+    g.fillStyle = "#256560"
+    g.fillRect(0, 188, 400, 40)
+    g.fillStyle = C.marigold
+    for (let x = 130; x < 400; x += 84) {
+      g.beginPath()
+      g.arc(x, 208, 11, 0, 7)
+      g.fill()
+    }
+  })
+  const LONG = 34
+  const ROUND = 20
+  const torso = add(new THREE.PlaneGeometry(1, 1, LONG, ROUND), keep(new THREE.MeshStandardMaterial({ map: kurta, roughness: 0.95, side: THREE.DoubleSide })), [0, 0, 0])
+  torso.frustumCulled = false
+  const layTorso = (breath: number) => {
+    const at = torso.geometry.attributes.position
+    for (let j = 0, k = 0; j <= ROUND; j++)
+      for (let i = 0; i <= LONG; i++, k++) {
+        const x = THREE.MathUtils.lerp(-0.62, 0.6, i / LONG)
+        const a = Math.PI * (1 - j / ROUND)
+        const wide = 0.17 + 0.08 * bell(x + 0.32, 0.26) + (0.07 + 0.012 * breath) * bell(x - 0.02, 0.34)
+        at.setXYZ(k, x, BED.y + 0.02 + Math.sin(a) ** 0.85 * childHeight(x, breath), LIES + Math.cos(a) * wide)
+      }
+    at.needsUpdate = true
+    torso.geometry.computeVertexNormals()
+  }
+  // One arm lies beside the tummy, out of the way of the count.
+  const limb = (from: [number, number, number], to: [number, number, number], radius: number, material: THREE.Material) => {
+    const a = new THREE.Vector3(...from)
+    const b = new THREE.Vector3(...to)
+    const mid = a.clone().add(b).multiplyScalar(0.5)
+    const mesh = add(new THREE.CapsuleGeometry(radius, a.distanceTo(b), 8, 18), material, [mid.x, mid.y, mid.z])
+    mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.sub(a).normalize())
+  }
+  limb([-0.44, 0.75, LIES + 0.25], [-0.2, 0.69, LIES + 0.35], 0.07, matte(SHIRT))
+  limb([-0.17, 0.685, LIES + 0.355], [0.0, 0.67, LIES + 0.37], 0.05, skin)
+  add(new THREE.SphereGeometry(0.062, 16, 12), skin, [0.09, 0.67, LIES + 0.372]).scale.set(1.25, 0.8, 0.95)
   const head = new THREE.Group()
   // Lying with the head to the left, face turned a little from the ceiling towards us.
   const tilt = 0.5
@@ -484,8 +542,10 @@ export function createRoomScene(host: HTMLElement, opts: RoomOptions): RoomHandl
   const brim = add(new THREE.TorusGeometry(0.247, 0.028, 10, 40), matte(C.marigold, { roughness: 1 }), [0, 0.066, -0.02], on)
   brim.rotation.x = Math.PI / 2 - 0.14
   add(new THREE.IcosahedronGeometry(0.068, 2), matte(C.cream, { roughness: 1, flatShading: true }), [0, 0.29, -0.05], on)
-  // Small fingers over the edge of the quilt.
-  for (let i = 0; i < 4; i++) add(new THREE.SphereGeometry(0.03, 10, 8), skin, [-0.425 + i * 0.004, 0.935 - i * 0.012, LIES + 0.1 + i * 0.047]).scale.set(1.5, 0.9, 0.85)
+  // Small fingers over the edge of the quilt, until it's folded back.
+  const fingers = Array.from({ length: 4 }, (_, i) =>
+    add(new THREE.SphereGeometry(0.03, 10, 8), skin, [-0.425 + i * 0.004, 0.935 - i * 0.012, LIES + 0.1 + i * 0.047]),
+  )
 
   /* ---------------------------------------------------------------- the quilt */
 
@@ -571,21 +631,71 @@ export function createRoomScene(host: HTMLElement, opts: RoomOptions): RoomHandl
   const down = opts.light ? 40 : 64
   const quilt = add(new THREE.PlaneGeometry(1, 1, across, down), keep(new THREE.MeshStandardMaterial({ map: cloth, bumpMap: puff, bumpScale: 5, roughness: 1, side: THREE.DoubleSide })), [0, 0, 0])
   quilt.frustumCulled = false
+  // Its lining shows where it's folded back.
+  const plain = paint(300, 1100, (g) => {
+    g.fillStyle = "#ead9b8"
+    g.fillRect(0, 0, 300, 1100)
+    g.strokeStyle = "rgb(168 64 47 / 0.5)"
+    g.lineWidth = 4
+    g.setLineDash([12, 10])
+    for (let x = 48; x < 270; x += 54) {
+      g.beginPath()
+      g.moveTo(x, 0)
+      g.lineTo(x, 1100)
+      g.stroke()
+    }
+    g.fillStyle = C.madder
+    g.fillRect(274, 0, 26, 1100)
+    g.fillRect(0, 1080, 300, 20)
+  })
+  const TURNED = 16
+  const lining = add(new THREE.PlaneGeometry(1, 1, TURNED, down), keep(new THREE.MeshStandardMaterial({ map: plain, roughness: 1, side: THREE.DoubleSide })), [0, 0, 0])
+  lining.frustumCulled = false
   const flatPart = BED.front - BED.back
-  const layQuilt = (breath: number) => {
+  /** Where the cloth lies, `x` along the bed and `s` from its far edge, over the front and down. `lift` raises it off what's under it. */
+  const cloth3 = (at: THREE.BufferAttribute | THREE.InterleavedBufferAttribute, k: number, x: number, s: number, breath: number, lift: number) => {
+    const z = BED.back + Math.min(s, flatPart)
+    // Past the edge of the bed the cloth hangs, in soft folds.
+    const hang = Math.max(0, s - flatPart)
+    const fold = Math.sin(x * 10 + 0.6) * 0.5 + Math.sin(x * 17) * 0.25
+    const out = ease(Math.min(1, hang / 0.14))
+    at.setXYZ(
+      k,
+      x + hang * 0.04 * Math.sin(x * 6),
+      BED.y + quiltHeight(x, z, breath) - hang * (1 - 0.06 * fold) + lift * (1 - out),
+      z + Math.min(hang, 0.07) + hang * 0.16 * fold * 0.5 + lift * out,
+    )
+  }
+  /** `back` is 0 with the quilt up to the chin, 1 with it folded back to the waist. */
+  const layQuilt = (breath: number, back: number) => {
+    const edge = THREE.MathUtils.lerp(QUILT.left, FOLD.at, back)
+    const whole = QUILT.right - QUILT.left
+    // The patches stay where they are on the cloth as its edge moves.
+    for (const t of [cloth, puff]) {
+      t.repeat.x = (QUILT.right - edge) / whole
+      t.offset.x = (edge - QUILT.left) / whole
+    }
     const at = quilt.geometry.attributes.position
     for (let j = 0, k = 0; j <= down; j++)
-      for (let i = 0; i <= across; i++, k++) {
-        const x = THREE.MathUtils.lerp(QUILT.left, QUILT.right, i / across)
-        const s = (j / down) * QUILT.length
-        const z = BED.back + Math.min(s, flatPart)
-        // Past the edge of the bed the cloth hangs, in soft folds.
-        const hang = Math.max(0, s - flatPart)
-        const fold = Math.sin(x * 10 + 0.6) * 0.5 + Math.sin(x * 17) * 0.25
-        at.setXYZ(k, x + hang * 0.04 * Math.sin(x * 6), BED.y + quiltHeight(x, z, breath) - hang * (1 - 0.06 * fold), z + Math.min(hang, 0.07) + hang * 0.16 * fold * 0.5)
-      }
+      for (let i = 0; i <= across; i++, k++) cloth3(at, k, THREE.MathUtils.lerp(edge, QUILT.right, i / across), (j / down) * QUILT.length, breath, 0)
     at.needsUpdate = true
     quilt.geometry.computeVertexNormals()
+    lining.visible = back > 0.02
+    if (lining.visible) {
+      const turn = lining.geometry.attributes.position
+      for (let j = 0, k = 0; j <= down; j++)
+        for (let i = 0; i <= TURNED; i++, k++) {
+          const u = i / TURNED
+          // Round the fold, then lying back on the quilt.
+          const round = Math.min(1, u / 0.2)
+          const lift = 0.085 * Math.sqrt(1 - (1 - round) ** 2) * (1 - 0.45 * u)
+          cloth3(turn, k, edge + u * FOLD.lining * back - 0.035 * Math.sin(round * Math.PI), (j / down) * QUILT.length, breath, lift)
+        }
+      turn.needsUpdate = true
+      lining.geometry.computeVertexNormals()
+    }
+    const held = Math.max(0.001, 1 - back * 6)
+    for (const f of fingers) f.scale.set(1.5 * held, 0.9 * held, 0.85 * held)
   }
 
   /* ---------------------------------------------------------------- the wall with the door we come in by */
@@ -608,6 +718,8 @@ export function createRoomScene(host: HTMLElement, opts: RoomOptions): RoomHandl
   let rate = 34
   let mood: Mood = "calm"
   let cameraOn = false
+  /** How far the quilt is folded back. */
+  let back = 0
   let shaking = false
   let inside = opts.still ? 1 : 0
   let close = 0
@@ -662,8 +774,9 @@ export function createRoomScene(host: HTMLElement, opts: RoomOptions): RoomHandl
     const j = shaking && !opts.still ? 1 : 0
     const n = (a: number, b: number) => Math.sin(clock * a) * Math.sin(clock * b + a)
     phoneCamera.aspect = w / h
-    phoneCamera.position.set(-0.14 + j * 0.16 * n(17, 5.3), 2.3 + j * 0.08 * n(13, 7.1), 1.12 + j * 0.1 * n(11, 6.4))
-    phoneCamera.lookAt(-0.14 + j * 0.22 * n(14.5, 4.1), 0.84 + j * 0.16 * n(19, 3.7), LIES)
+    // On the tummy, with the face out of the picture, as the app asks.
+    phoneCamera.position.set(0.12 + j * 0.16 * n(17, 5.3), 2.2 + j * 0.08 * n(13, 7.1), 1.12 + j * 0.1 * n(11, 6.4))
+    phoneCamera.lookAt(0.12 + j * 0.22 * n(14.5, 4.1), 0.84 + j * 0.16 * n(19, 3.7), LIES)
     phoneCamera.rotateZ(j * 0.14 * n(15, 4.9))
     phoneCamera.updateProjectionMatrix()
     // Drawn into a corner of the big canvas, copied to the phone, then painted over below.
@@ -697,7 +810,9 @@ export function createRoomScene(host: HTMLElement, opts: RoomOptions): RoomHandl
     screen.intensity = THREE.MathUtils.damp(screen.intensity, cameraOn ? 1.1 : 0, 6, 0.016)
     // Quicker in than out, with a short rest, as a sleeping child breathes.
     const t = breathAt % 1
-    layQuilt(opts.still ? 0.4 : t < 0.42 ? -Math.cos((t / 0.42) * Math.PI) : Math.cos(Math.min(1, (t - 0.42) / 0.48) * Math.PI))
+    const breath = opts.still ? 0.4 : t < 0.42 ? -Math.cos((t / 0.42) * Math.PI) : Math.cos(Math.min(1, (t - 0.42) / 0.48) * Math.PI)
+    layTorso(breath)
+    layQuilt(breath, back)
     flakes.forEach((f, i) => f.offset.set(Math.sin(clock * 0.3 + i) * 0.03, clock * (i ? 0.085 : 0.05)))
     placeCamera()
     entry.visible = inside < 0.995
@@ -714,6 +829,7 @@ export function createRoomScene(host: HTMLElement, opts: RoomOptions): RoomHandl
     room = damp(room, m.room, 5, dt)
     inside = damp(inside, wantInside, 9, dt)
     close = damp(close, wantClose, 7, dt)
+    back = damp(back, cameraOn ? 1 : 0, 4.5, dt)
     lean.x = damp(lean.x, pointer.x, 3, dt)
     lean.y = damp(lean.y, pointer.y, 3, dt)
   }
@@ -756,7 +872,8 @@ export function createRoomScene(host: HTMLElement, opts: RoomOptions): RoomHandl
   if (!opts.still) window.addEventListener("pointermove", onPointer, { passive: true })
 
   placeCamera()
-  layQuilt(0)
+  layTorso(0)
+  layQuilt(0, 0)
 
   return {
     setRate(perMinute) {

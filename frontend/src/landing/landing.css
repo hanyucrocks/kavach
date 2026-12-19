@@ -315,9 +315,9 @@ html {
         background: radial-gradient(closest-side, rgb(11 16 38 / 0.84) 0%, rgb(11 16 38 / 0.68) 48%, rgb(11 16 38 / 0) 100%);
     }
 }
-/* The room's picture again, close on the quilt, for a phone that can't be drawn live */
+/* The room's picture again, close on the tummy with the face out of it, for a phone that can't be drawn live */
 @utility phone-still {
-    background: #3a2420 url("./assets/landing-room-still.webp") 66% 64% / auto 250% no-repeat;
+    background: #3a2420 url("./assets/landing-room-still.webp") 49% 70% / auto 200% no-repeat;
 }
 /* A sheet of night that comes up over the room behind the danger signs on a narrow screen */
 @utility signs-sheet {
