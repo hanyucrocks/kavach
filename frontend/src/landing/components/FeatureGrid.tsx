@@ -1,293 +1,167 @@
-import { ArrowDown, ChevronDown, CloudOff, Snowflake, Wifi } from "lucide-react"
-import { useState, type ReactNode } from "react"
+import { ArrowDown, ChevronDown, Pause, Play } from "lucide-react"
+import { useEffect, useRef, useState, type CSSProperties } from "react"
 
-import { TriageBadge } from "@/components/TriageBadge"
 import { cn } from "@/lib/utils"
 
 import { FEATURES, type Feature } from "../data/content"
-import { HOMES } from "../data/demo"
-import { Container, Reveal, Section, SectionHeading, StatusChip } from "./ui"
+import { useReducedMotion } from "../hooks"
+import type { NichesHandle } from "../landing-niches"
+import { Container, Reveal, SectionHeading, StatusChip } from "./ui"
 
+/** The paint inside each alcove, the side its lamp stands on (both as in landing-niche-scenes.ts), and its share of a wide wall. */
+const PLACE: Record<string, { paint: string; lamp: "left" | "right"; span: string }> = {
+  weather: { paint: "#27438a", lamp: "left", span: "xl:col-span-5" },
+  household: { paint: "#c98427", lamp: "right", span: "xl:col-span-4" },
+  risk: { paint: "#70335a", lamp: "right", span: "xl:col-span-3" },
+  watchlist: { paint: "#256b5e", lamp: "right", span: "xl:col-span-3" },
+  field: { paint: "#b4522a", lamp: "left", span: "xl:col-span-3" },
+  camera: { paint: "#1f7a86", lamp: "left", span: "xl:col-span-6" },
+  triage: { paint: "#97281f", lamp: "right", span: "xl:col-span-4" },
+  support: { paint: "#a3714d", lamp: "right", span: "xl:col-span-3" },
+  referral: { paint: "#2c7150", lamp: "left", span: "xl:col-span-5" },
+  followup: { paint: "#cf902c", lamp: "right", span: "xl:col-span-3" },
+  offline: { paint: "#243765", lamp: "left", span: "xl:col-span-4" },
+  block: { paint: "#1f6a70", lamp: "right", span: "xl:col-span-5" },
+}
+
+/**
+ * The third screen: a clay wall in the same home, with an alcove for each part of Kavach. A painted toy in each one acts
+ * the part out. A lit lamp means built, an unlit one planned, and the chip under it says so in words.
+ */
 export function FeatureGrid() {
+  const reduced = useReducedMotion()
+  const wall = useRef<HTMLElement>(null)
+  const canvases = useRef(new Map<string, HTMLCanvasElement>())
+  const niches = useRef<NichesHandle | null>(null)
+  const [ready, setReady] = useState(false)
+  const [paused, setPaused] = useState(false)
+
+  useEffect(() => {
+    const el = wall.current
+    if (!el || !("IntersectionObserver" in window)) return
+    let gone = false
+    // Fetched as the reader gets near, so it doesn't slow the first screen down.
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (!entries.some((e) => e.isIntersecting)) return
+        io.disconnect()
+        import("../landing-niches")
+          .then(({ createNiches }) => createNiches(canvases.current, { still: reduced, light: window.matchMedia("(max-width: 1023px), (pointer: coarse)").matches }))
+          .then((made) => {
+            if (gone) return made.dispose()
+            niches.current = made
+            setReady(true)
+          })
+          // No WebGL, or the file didn't arrive: the painted alcoves keep their signs.
+          .catch(() => {})
+      },
+      { rootMargin: "60% 0px" },
+    )
+    io.observe(el)
+    return () => {
+      gone = true
+      io.disconnect()
+      niches.current?.dispose()
+      niches.current = null
+      setReady(false)
+    }
+  }, [reduced])
+
+  useEffect(() => niches.current?.setPaused(paused), [ready, paused])
+
   return (
-    <Section id="features" tone="light" labelledBy="features-title" className="pt-8 pb-24 sm:pb-32">
-      <div aria-hidden="true" className="bg-grid-light absolute inset-x-0 -top-px -z-10 h-[40rem] [mask-image:linear-gradient(to_bottom,black,transparent)]" />
+    <section ref={wall} id="features" aria-labelledby="features-title" className="wall relative isolate overflow-hidden pt-20 text-lime sm:pt-28">
       <Container>
         <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
           <SectionHeading
             id="features-title"
-            tone="light"
-            title="What works today, and what comes next"
-            sub="Kavach has twelve parts. Each one says whether it's built. Open a card for the details."
+            tone="dark"
+            title={<span className="text-lime">What works today, and what comes next</span>}
+            sub={<span className="text-straw">Kavach has twelve parts. Where the lamp is lit, the part is built. Where it isn't, it's planned.</span>}
           />
-          <Legend />
+          {ready && !reduced && (
+            <button type="button" onClick={() => setPaused((p) => !p)} className={cn(button, "self-start lg:self-end")}>
+              {paused ? <Play className="size-4" aria-hidden="true" /> : <Pause className="size-4" aria-hidden="true" />}
+              {paused ? "Play the toys" : "Pause the toys"}
+            </button>
+          )}
         </div>
 
-        <ul className="mt-14 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {FEATURES.map((f, i) => (
-            <Reveal as="li" key={f.id} delay={(i % 3) * 70}>
-              <FeatureCard f={f} />
+        <ul className="mt-14 grid grid-cols-1 items-start gap-x-10 gap-y-16 sm:mt-18 sm:grid-cols-2 xl:grid-cols-12 xl:gap-x-11 xl:gap-y-20">
+          {FEATURES.map((f) => (
+            <Reveal as="li" key={f.id} className={PLACE[f.id]?.span}>
+              <Alcove
+                f={f}
+                canvas={(el) => {
+                  if (el) canvases.current.set(f.id, el)
+                  else canvases.current.delete(f.id)
+                }}
+                onReplay={() => niches.current?.replay(f.id)}
+              />
             </Reveal>
           ))}
         </ul>
       </Container>
-    </Section>
+      <div aria-hidden="true" className="wall-foot mt-24 sm:mt-32" />
+    </section>
   )
 }
 
-function Legend() {
-  return (
-    <div className="flex flex-wrap gap-2 lg:justify-end">
-      <StatusChip status="built" tone="light" />
-      <StatusChip status="planned" tone="light" />
-    </div>
-  )
-}
+const button =
+  "inline-flex h-11 shrink-0 items-center gap-2 rounded-full px-4 text-sm font-semibold text-lime ring-1 ring-lime/35 transition-colors hover:bg-lime/10 focus-visible:ring-2 focus-visible:ring-[#ffcf8a] focus-visible:outline-none"
 
-function FeatureCard({ f }: { f: Feature }) {
+const built = "bg-wall-deep text-[#ffd79b] ring-[#ffcf8a]/50"
+const planned = "bg-wall-deep text-straw ring-straw/50"
+
+function Alcove({ f, canvas, onReplay }: { f: Feature; canvas: (el: HTMLCanvasElement | null) => void; onReplay: () => void }) {
   const [open, setOpen] = useState(false)
-  const camera = f.id === "camera"
   const id = `feature-${f.id}`
+  const place = PLACE[f.id]
   return (
-    <article
-      className={cn(
-        "group flex h-full flex-col rounded-2xl p-6 ring-1 transition duration-300",
-        camera
-          ? "bg-navy-deep text-snow ring-ice/30 shadow-[0_30px_60px_-30px_rgb(28_43_74/0.7)]"
-          : "bg-card ring-foreground/[0.08] hover:-translate-y-0.5 hover:shadow-[0_20px_50px_-24px_rgb(28_43_74/0.35)] hover:ring-navy/20",
-      )}
-    >
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <span
-            className={cn(
-              "grid size-11 place-items-center rounded-xl",
-              camera ? "bg-ice/15 text-ice" : "bg-secondary text-navy group-hover:bg-navy group-hover:text-frost",
-            )}
+    <article className="relative">
+      <div className="niche-frame" data-lit={f.status === "built"} aria-hidden="true">
+        <div className="niche h-[19rem] sm:h-[21rem]" style={{ "--paint": place?.paint } as CSSProperties}>
+          <f.icon className="absolute inset-0 m-auto size-20 text-lime/80" strokeWidth={1.25} />
+          <canvas ref={canvas} onClick={onReplay} className="absolute inset-0 size-full" />
+        </div>
+      </div>
+
+      <h3 className="display mt-8 text-[1.65rem] text-lime">{f.title}</h3>
+      {/* On the lip of the alcove, right under its lamp. */}
+      <StatusChip
+        status={f.status}
+        tone="dark"
+        className={cn("absolute top-[18.6rem] sm:top-[20.6rem]", place?.lamp === "left" ? "left-3" : "right-3", f.status === "built" ? built : planned)}
+      />
+      <p className="mt-2 max-w-[30rem] text-base text-pretty text-straw">{f.text}</p>
+
+      <div className="mt-4 flex flex-wrap items-center gap-2">
+        <button type="button" aria-expanded={open} aria-controls={id} onClick={() => setOpen((o) => !o)} className={button}>
+          {open ? "Hide the details" : "Show the details"}
+          <ChevronDown className={cn("size-4 transition-transform", open && "rotate-180")} aria-hidden="true" />
+        </button>
+        {f.id === "camera" && (
+          <a
+            href="#breath"
+            className="inline-flex h-11 items-center gap-1.5 rounded-full bg-lime px-4 text-sm font-semibold text-wall-deep transition-colors hover:bg-white focus-visible:ring-2 focus-visible:ring-[#ffcf8a] focus-visible:ring-offset-2 focus-visible:ring-offset-wall focus-visible:outline-none"
           >
-            <f.icon className="size-5" aria-hidden="true" />
-          </span>
-        </div>
-        <StatusChip status={f.status} tone={camera ? "dark" : "light"} />
+            Try it
+            <ArrowDown className="size-4" aria-hidden="true" />
+          </a>
+        )}
       </div>
-
-      <h3 className={cn("display mt-5 text-[1.65rem]", camera ? "text-snow" : "text-navy-deep")}>{f.title}</h3>
-      <p className={cn("mt-2 text-base", camera ? "text-mist" : "text-muted-foreground")}>{f.text}</p>
-
-      <div className="mt-5">
-        <Preview id={f.id} />
-      </div>
-
-      <div className="mt-auto pt-5">
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            aria-expanded={open}
-            aria-controls={id}
-            onClick={() => setOpen((o) => !o)}
-            className={cn(
-              "inline-flex h-11 items-center gap-1.5 rounded-full px-4 text-sm font-semibold ring-1 transition focus-visible:ring-2 focus-visible:outline-none",
-              camera
-                ? "text-snow ring-white/20 hover:bg-white/[0.06] focus-visible:ring-ice"
-                : "text-navy ring-navy/15 hover:bg-secondary focus-visible:ring-ring",
-            )}
-          >
-            {open ? "Hide the details" : "Show the details"}
-            <ChevronDown className={cn("size-4 transition-transform", open && "rotate-180")} aria-hidden="true" />
-          </button>
-          {camera && (
-            <a
-              href="#breath"
-              className="inline-flex h-11 items-center gap-1.5 rounded-full bg-snow px-4 text-sm font-semibold text-ink-900 transition hover:bg-white focus-visible:ring-2 focus-visible:ring-ice focus-visible:outline-none"
-            >
-              Try it
-              <ArrowDown className="size-4" aria-hidden="true" />
-            </a>
-          )}
-        </div>
-        <ul id={id} hidden={!open} className={cn("mt-4 space-y-2 border-t pt-4", camera ? "border-white/10" : "border-border")}>
-          {f.details.map((d) => (
-            <li key={d.text} className="flex items-start justify-between gap-3">
-              <span className={cn("text-sm leading-relaxed", camera ? "text-snow/90" : "text-foreground/85")}>{d.text}</span>
-              <StatusChip status={d.status} tone={camera ? "dark" : "light"} />
-            </li>
-          ))}
-        </ul>
-      </div>
-    </article>
-  )
-}
-
-/* ----------------------------------------------------------- small illustrative previews */
-
-function Chip({ children, className }: { children: ReactNode; className?: string }) {
-  return (
-    <span className={cn("inline-flex h-7 items-center gap-1 rounded-lg bg-muted px-2.5 text-xs font-medium text-foreground/80 ring-1 ring-foreground/[0.06]", className)}>
-      {children}
-    </span>
-  )
-}
-
-function Preview({ id }: { id: string }) {
-  switch (id) {
-    case "weather":
-      return (
-        <div className="flex flex-wrap gap-2">
-          <Chip className="bg-navy text-frost ring-0">
-            <Snowflake className="size-3.5" aria-hidden="true" /> 5 °C tomorrow
-          </Chip>
-          <Chip>Risk counts 1.3 times</Chip>
-          <Chip>Open-Meteo, 2 h ago</Chip>
-        </div>
-      )
-    case "household":
-      return (
-        <div className="flex flex-wrap gap-2">
-          {["Age 75+", "Lives alone", "No warm bedding", "Mud house"].map((t) => (
-            <Chip key={t}>{t}</Chip>
-          ))}
-        </div>
-      )
-    case "risk":
-      return <RiskDims />
-    case "watchlist":
-      return <StatusSplit />
-    case "field":
-      return (
-        <ol className="flex items-center gap-1.5 text-xs font-medium text-foreground/80">
-          {["Watch list", "Visit", "Result"].map((t, i) => (
-            <li key={t} className="flex items-center gap-1.5">
-              <span className="rounded-lg bg-muted px-2.5 py-1.5 ring-1 ring-foreground/[0.06]">
-                {i + 1}. {t}
-              </span>
-            </li>
-          ))}
-        </ol>
-      )
-    case "camera":
-      return (
-        <div className="flex items-center gap-4 rounded-xl bg-ink-950/50 p-3 ring-1 ring-white/10">
-          <svg viewBox="0 0 160 40" className="h-10 flex-1" aria-hidden="true">
-            <path
-              d={Array.from({ length: 81 }, (_, i) => `${i === 0 ? "M" : "L"}${i * 2},${20 - Math.sin(i / 4.4) * 12}`).join(" ")}
-              fill="none"
-              stroke="var(--color-ice)"
-              strokeWidth={2}
-              strokeLinejoin="round"
+      <ul id={id} hidden={!open} className="mt-4 max-w-[34rem] space-y-2.5 border-t border-lime/20 pt-4">
+        {f.details.map((d) => (
+          <li key={d.text} className="flex items-start justify-between gap-3">
+            <span className="text-sm leading-relaxed text-lime">{d.text}</span>
+            <StatusChip
+              status={d.status}
+              tone="dark"
+              className={d.status === "built" ? built : planned}
             />
-          </svg>
-          <p className="text-right">
-            <span className="numeral block text-3xl leading-none text-snow">34</span>
-            <span className="text-xs text-mist">a minute</span>
-          </p>
-        </div>
-      )
-    case "triage":
-      return (
-        <div className="flex flex-wrap items-center gap-2">
-          <Chip>26 a minute</Chip>
-          <Chip>Shivering</Chip>
-          <TriageBadge triage="RED" size="sm" />
-        </div>
-      )
-    case "support":
-      return (
-        <div className="flex flex-wrap items-center gap-2">
-          <Chip className="bg-accent text-accent-foreground">Blankets needed</Chip>
-          <span className="text-xs text-muted-foreground">for partners to deliver</span>
-        </div>
-      )
-    case "referral":
-      return (
-        <div className="flex flex-wrap gap-1.5">
-          {["आज लाएँ", "घर पर देखभाल", "डॉक्टर को भेजें"].map((t) => (
-            <span key={t} className="hindi inline-flex h-8 items-center rounded-full bg-[#e7f7ef] px-3 text-xs font-semibold text-[#14613d] ring-1 ring-[#14613d]/15">
-              {t}
-            </span>
-          ))}
-        </div>
-      )
-    case "followup":
-      return (
-        <ol className="flex flex-wrap items-center gap-1.5 text-xs font-medium text-foreground/80">
-          {["Sent", "Advised", "Recheck after 48 h"].map((t) => (
-            <li key={t} className="flex items-center gap-1.5">
-              <span className="rounded-lg bg-muted px-2.5 py-1.5 ring-1 ring-foreground/[0.06]">{t}</span>
-            </li>
-          ))}
-        </ol>
-      )
-    case "offline":
-      return (
-        <div className="flex flex-wrap items-center gap-2">
-          <Chip>
-            <CloudOff className="size-3.5" aria-hidden="true" /> 2 visits saved
-          </Chip>
-          <Chip className="bg-triage-green-soft text-triage-green ring-triage-green/20">
-            <Wifi className="size-3.5" aria-hidden="true" /> Sent when back online
-          </Chip>
-        </div>
-      )
-    case "block":
-      return (
-        <div className="flex flex-wrap gap-2">
-          {["Emergencies", "Waiting for a reply", "Escalated"].map((t) => (
-            <Chip key={t}>{t}</Chip>
-          ))}
-        </div>
-      )
-    default:
-      return null
-  }
-}
-
-function RiskDims() {
-  const dims = [
-    { name: "Cold tonight", value: "×1.3", w: 55 },
-    { name: "Vulnerability", value: "9 pts", w: 75 },
-    { name: "Health now", value: "none", w: 4 },
-    { name: "Uncertainty", value: "+1", w: 12 },
-  ]
-  return (
-    <div>
-      <ul className="space-y-1.5">
-        {dims.map((d) => (
-          <li key={d.name} className="grid grid-cols-[6.5rem_1fr_2.75rem] items-center gap-2 text-xs">
-            <span className="text-foreground/80">{d.name}</span>
-            <span className="h-1.5 rounded-full bg-secondary">
-              <span className="block h-full rounded-full bg-navy" style={{ width: `${d.w}%` }} />
-            </span>
-            <span className="text-right font-semibold text-foreground/80 tabular-nums">{d.value}</span>
           </li>
         ))}
       </ul>
-      <p className="mt-2 text-xs text-muted-foreground">Home H-12 (made up): 9 × 1.3 + 1 = 12.7</p>
-    </div>
-  )
-}
-
-function StatusSplit() {
-  const listed = HOMES.filter((h) => h.status)
-  const parts = [
-    { name: "Seen", n: listed.filter((h) => h.status === "VERIFIED").length, color: "var(--color-viz-verified)" },
-    { name: "Not seen yet", n: listed.filter((h) => h.status === "UNVERIFIED").length, color: "var(--color-viz-unverified)" },
-    { name: "Couldn't reach", n: listed.filter((h) => h.status === "UNREACHABLE").length, color: "var(--color-viz-unreachable)" },
-  ]
-  return (
-    <div>
-      <div className="flex h-2 gap-[2px] overflow-hidden rounded-full" role="img" aria-label={parts.map((p) => `${p.name} ${p.n}`).join(", ")}>
-        {parts.map((p) => (
-          <span key={p.name} className="h-full first:rounded-l-full last:rounded-r-full" style={{ flex: p.n, background: p.color }} />
-        ))}
-      </div>
-      <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-foreground/80">
-        {parts.map((p) => (
-          <li key={p.name} className="flex items-center gap-1.5">
-            <span className="size-2 rounded-full" style={{ background: p.color }} aria-hidden="true" />
-            {p.name} <span className="font-semibold tabular-nums">{p.n}</span>
-          </li>
-        ))}
-      </ul>
-    </div>
+    </article>
   )
 }

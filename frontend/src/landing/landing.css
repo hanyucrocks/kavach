@@ -43,6 +43,12 @@
     /* The first screen's dusk: the blue its snow falls into */
     --color-night: #0d183a;
 
+    /* The clay wall on the third screen, and the lime wash its words are painted in */
+    --color-wall: #5b3424;
+    --color-wall-deep: #321a13;
+    --color-lime: #f9ecd3;
+    --color-straw: #e8d0ad;
+
     /* Text on dark */
     --color-snow: #e8eef8;
     --color-mist: #9aa9c2;
@@ -331,6 +337,80 @@ html {
     text-shadow:
         0 1px 2px rgb(8 12 30 / 0.55),
         0 2px 22px rgb(8 12 30 / 0.8);
+}
+
+/* The third screen: a clay wall of the same home, lit by the lamps in its alcoves. It comes out of the night the
+   second screen ends in, and its painted foot goes down into the dark the next one starts with. */
+@utility wall {
+    background-color: var(--color-wall);
+    background-image:
+        linear-gradient(180deg, var(--color-night) 0, rgb(30 24 52 / 0.9) 7rem, rgb(50 28 36 / 0.45) 18rem, transparent 32rem),
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='900' height='900'%3E%3Cfilter id='p' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.011 .019' numOctaves='4' seed='8' stitchTiles='stitch'/%3E%3CfeDiffuseLighting lighting-color='%23fff' surfaceScale='3.4'%3E%3CfeDistantLight azimuth='235' elevation='62'/%3E%3C/feDiffuseLighting%3E%3C/filter%3E%3Crect width='900' height='900' filter='url(%23p)'/%3E%3C/svg%3E");
+    background-blend-mode: normal, multiply;
+}
+@utility wall-foot {
+    height: 17rem;
+    background:
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='112' height='72'%3E%3Crect width='112' height='72' fill='%239c3626'/%3E%3Cg fill='%23f3e3c4'%3E%3Crect width='112' height='5'/%3E%3Crect y='67' width='112' height='5'/%3E%3Cg transform='translate(28 36)'%3E%3Cellipse cx='11' rx='7.6' ry='4' transform='rotate(0)'/%3E%3Cellipse cx='11' rx='7.6' ry='4' transform='rotate(60)'/%3E%3Cellipse cx='11' rx='7.6' ry='4' transform='rotate(120)'/%3E%3Cellipse cx='11' rx='7.6' ry='4' transform='rotate(180)'/%3E%3Cellipse cx='11' rx='7.6' ry='4' transform='rotate(240)'/%3E%3Cellipse cx='11' rx='7.6' ry='4' transform='rotate(300)'/%3E%3C/g%3E%3Cpath d='M66 57 84 33 102 57ZM66 15 84 25 102 15Z'/%3E%3C/g%3E%3Ccircle cx='28' cy='36' r='5' fill='%23e8a02c'/%3E%3C/svg%3E") 50% 0 / 7rem 4.5rem repeat-x,
+        radial-gradient(60% 9rem at 50% 100%, rgb(58 165 194 / 0.12), transparent 70%),
+        linear-gradient(180deg, #2f4680 4.5rem, #1f3163 8rem, var(--color-ink-900) 100%);
+    box-shadow: 0 -1.5rem 3rem rgb(30 12 8 / 0.35);
+}
+/* An alcove: an arch cut into the wall. landing-niches.ts shapes the hollow behind it to the same arch. */
+@utility niche {
+    --arch: 50% 50% 0.5rem 0.5rem / 36% 36% 0.5rem 0.5rem;
+    position: relative;
+    overflow: hidden;
+    border-radius: var(--arch);
+    background: radial-gradient(80% 70% at 50% 62%, transparent, rgb(20 6 8 / 0.5)), var(--paint, var(--color-wall-deep));
+    /* The lip the plasterer smoothed round it */
+    box-shadow:
+        0 0 0 0.5rem #7b4a33,
+        0 0.1rem 0 0.62rem rgb(255 214 160 / 0.22),
+        0 0.35rem 0.7rem 0.6rem rgb(24 8 6 / 0.45);
+    & canvas {
+        opacity: 0;
+        cursor: pointer;
+        transition: opacity 0.6s;
+        &[data-drawn] {
+            opacity: 1;
+        }
+    }
+    &::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        border-radius: inherit;
+        pointer-events: none;
+        box-shadow:
+            inset 0 0.5rem 1.3rem rgb(22 6 6 / 0.55),
+            inset 0 0 0.2rem rgb(22 6 6 / 0.7);
+    }
+}
+/* Round the arch, dots of lime wash put on with a fingertip; on the wall, the light of its lamp. */
+@utility niche-frame {
+    position: relative;
+    &::before {
+        content: "";
+        position: absolute;
+        z-index: -1;
+        inset: -5rem -4.5rem -4rem;
+        background: radial-gradient(closest-side, rgb(255 172 92 / 0.62), rgb(255 156 76 / 0.26) 60%, transparent);
+        opacity: 0;
+    }
+    &[data-lit="true"]::before {
+        opacity: 1;
+    }
+    &::after {
+        content: "";
+        position: absolute;
+        inset: -1.2rem -1.2rem 0;
+        border: 0.3rem dotted rgb(249 236 211 / 0.72);
+        border-bottom: 0;
+        border-radius: 50% 50% 0 0 / 37.5% 37.5% 0 0;
+        mask-image: linear-gradient(180deg, black 38%, transparent 72%);
+        pointer-events: none;
+    }
 }
 
 @utility text-ice-gradient {
