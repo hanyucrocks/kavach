@@ -137,8 +137,8 @@ export function BlockGlobe({
         <div className="absolute inset-0 overflow-hidden">
           <div ref={chosenTag} className="invisible absolute top-0 left-0">
             {chosen && (
-              <p className="rounded-lg bg-[#0b1430]/88 px-3 py-1.5 text-center text-sm leading-tight whitespace-nowrap text-snow ring-1 ring-white/20">
-                <span className="font-semibold">{chosen}</span> <span className="ml-1 text-[#c5d3ee]">{tag(chosen)}</span>
+              <p className="rounded-lg bg-[#0b1f19]/90 px-3 py-1.5 text-center text-sm leading-tight whitespace-nowrap text-snow ring-1 ring-white/20">
+                <span className="font-semibold">{chosen}</span> <span className="ml-1 text-[#dfe3cd]">{tag(chosen)}</span>
               </p>
             )}
           </div>

@@ -43,6 +43,12 @@
     /* The first screen's dusk: the blue its snow falls into */
     --color-night: #0d183a;
 
+    /* Night is for the first screen only. After it, each screen's ground is one of the quilt's dyes: the room's dark
+       teak (the menu too), the courtyard's embers, the office's bottle green. */
+    --color-teak: #26140f;
+    --color-dusk: #34161b;
+    --color-baize: #12322a;
+
     /* The clay wall on the third screen, and the lime wash its words are painted in */
     --color-wall: #5b3424;
     --color-wall-deep: #321a13;
@@ -189,15 +195,6 @@ html {
     backdrop-filter: blur(18px);
 }
 
-/* Night sky behind the hero and the closing call to action */
-@utility night-sky {
-    background:
-        radial-gradient(60% 55% at 82% 0%, rgb(58 165 194 / 0.22), transparent 62%),
-        radial-gradient(45% 45% at 0% 25%, rgb(43 179 163 / 0.1), transparent 60%),
-        radial-gradient(40% 30% at 50% 100%, rgb(242 182 72 / 0.06), transparent 70%),
-        linear-gradient(180deg, #060b18 0%, #0a1224 55%, #0e1830 100%);
-}
-
 /* Behind the hero until its 3D scene is drawn: the same sky, haze and snow, so the swap isn't a jump.
    On a narrow screen the scene melts into its last colour, which then carries the words and numbers. */
 @utility hero-night {
@@ -293,11 +290,11 @@ html {
     background: #3a2420 url("./assets/landing-room-still.webp") center / cover no-repeat;
 }
 @utility room-melt {
-    background: linear-gradient(180deg, var(--color-night) 0%, rgb(13 24 58 / 0.86) 26%, rgb(13 24 58 / 0.5) 62%, transparent 100%);
+    background: linear-gradient(180deg, var(--color-night) 0, rgb(26 21 38) 3rem, rgb(36 19 14 / 0.88) 7rem, rgb(36 19 14 / 0.5) 62%, transparent 100%);
 }
 /* Dusk at the foot of the room, so the words that stand there can be read */
 @utility room-dusk {
-    background: linear-gradient(180deg, transparent 0%, rgb(11 16 38 / 0.8) 3rem, rgb(11 16 38 / 0.9) 60%, rgb(11 16 38 / 0.94) 100%);
+    background: linear-gradient(180deg, transparent 0%, rgb(30 15 11 / 0.8) 3rem, rgb(30 15 11 / 0.9) 60%, rgb(30 15 11 / 0.94) 100%);
 }
 /* A pool of dusk behind the result, with no edge of its own */
 @utility result-dusk {
@@ -306,22 +303,24 @@ html {
         position: absolute;
         z-index: -1;
         inset: -3.5rem -6rem -3.5rem -9rem;
-        background: radial-gradient(closest-side, rgb(11 16 38 / 0.84) 0%, rgb(11 16 38 / 0.68) 48%, rgb(11 16 38 / 0) 100%);
+        background: radial-gradient(closest-side, rgb(30 15 11 / 0.84) 0%, rgb(30 15 11 / 0.68) 48%, rgb(30 15 11 / 0) 100%);
     }
 }
 /* The room's picture again, close on the tummy with the face out of it, for a phone that can't be drawn live */
 @utility phone-still {
     background: #3a2420 url("./assets/landing-room-still.webp") 49% 70% / auto 200% no-repeat;
 }
-/* A sheet of night that comes up over the room behind the danger signs on a narrow screen */
+/* A sheet of dusk that comes up over the room behind the danger signs on a narrow screen */
 @utility signs-sheet {
-    background: linear-gradient(180deg, transparent 30svh, rgb(13 24 58 / 0.96) 43svh);
+    background: linear-gradient(180deg, transparent 30svh, rgb(38 20 15 / 0.96) 43svh);
     @media (width >= 64rem) {
-        background: linear-gradient(270deg, rgb(13 24 58 / 0.95) 32%, transparent 66%);
+        /* As wide as the words, from wherever the page's own edge is. */
+        --edge: max(0px, (100vw - 80rem) / 2);
+        background: linear-gradient(270deg, rgb(38 20 15 / 0.95) calc(var(--edge) + 22rem), rgb(38 20 15 / 0.82) calc(var(--edge) + 33rem), transparent calc(var(--edge) + 46rem));
     }
 }
 @utility notes-ground {
-    background: linear-gradient(180deg, transparent 0, rgb(13 24 58 / 0.96) 7rem);
+    background: linear-gradient(180deg, transparent 0, var(--color-teak) 7rem);
 }
 @utility wave-edges {
     mask-image: linear-gradient(to right, transparent, black 5%, black 95%, transparent);
@@ -329,16 +328,16 @@ html {
 /* Words that stand straight on the picture */
 @utility on-scene {
     text-shadow:
-        0 1px 2px rgb(8 12 30 / 0.55),
-        0 2px 22px rgb(8 12 30 / 0.8);
+        0 1px 2px rgb(20 8 5 / 0.55),
+        0 2px 22px rgb(20 8 5 / 0.8);
 }
 
-/* The third screen: a clay wall of the same home, lit by the lamps in its alcoves. It comes out of the night the
+/* The third screen: a clay wall of the same home, lit by the lamps in its alcoves. It comes out of the dusk the
    second screen ends in, and its painted foot goes down into the dark the next one starts with. */
 @utility wall {
     background-color: var(--color-wall);
     background-image:
-        linear-gradient(180deg, var(--color-night) 0, rgb(30 24 52 / 0.9) 7rem, rgb(50 28 36 / 0.45) 18rem, transparent 32rem),
+        linear-gradient(180deg, var(--color-teak) 0, rgb(42 22 16 / 0.88) 7rem, rgb(50 27 20 / 0.45) 18rem, transparent 32rem),
         url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='900' height='900'%3E%3Cfilter id='p' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.011 .019' numOctaves='4' seed='8' stitchTiles='stitch'/%3E%3CfeDiffuseLighting lighting-color='%23fff' surfaceScale='3.4'%3E%3CfeDistantLight azimuth='235' elevation='62'/%3E%3C/feDiffuseLighting%3E%3C/filter%3E%3Crect width='900' height='900' filter='url(%23p)'/%3E%3C/svg%3E");
     background-blend-mode: normal, multiply;
 }
@@ -346,7 +345,7 @@ html {
     height: 17rem;
     background:
         url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='112' height='72'%3E%3Crect width='112' height='72' fill='%239c3626'/%3E%3Cg fill='%23f3e3c4'%3E%3Crect width='112' height='5'/%3E%3Crect y='67' width='112' height='5'/%3E%3Cg transform='translate(28 36)'%3E%3Cellipse cx='11' rx='7.6' ry='4' transform='rotate(0)'/%3E%3Cellipse cx='11' rx='7.6' ry='4' transform='rotate(60)'/%3E%3Cellipse cx='11' rx='7.6' ry='4' transform='rotate(120)'/%3E%3Cellipse cx='11' rx='7.6' ry='4' transform='rotate(180)'/%3E%3Cellipse cx='11' rx='7.6' ry='4' transform='rotate(240)'/%3E%3Cellipse cx='11' rx='7.6' ry='4' transform='rotate(300)'/%3E%3C/g%3E%3Cpath d='M66 57 84 33 102 57ZM66 15 84 25 102 15Z'/%3E%3C/g%3E%3Ccircle cx='28' cy='36' r='5' fill='%23e8a02c'/%3E%3C/svg%3E") 50% 0 / 7rem 4.5rem repeat-x,
-        linear-gradient(180deg, #2f4680 4.5rem, #1f3163 8rem, #0f1b40 100%);
+        linear-gradient(180deg, #7c3b2b 4.5rem, #5e2b25 8rem, #461f22 100%);
     box-shadow: 0 -1.5rem 3rem rgb(30 12 8 / 0.35);
 }
 /* An alcove: an arch cut into the wall. landing-niches.ts shapes the hollow behind it to the same arch. */
@@ -407,10 +406,10 @@ html {
 }
 
 /* The fourth screen: the courtyard outside that home, at night, with a cloth hung up for a shadow play. The only light is
-   the lamp behind the cloth. It starts in the blue that page 3's floor goes down into, and ends in
-   the dark that page 5 starts with. */
+   the lamp behind the cloth. It starts in the last light that page 3's floor goes down
+   into, and ends in the green that page 5 starts with. */
 @utility courtyard {
-    background: linear-gradient(180deg, #0f1b40 0, #0d1738 60%, var(--color-ink-900) calc(100% - 4rem));
+    background: linear-gradient(180deg, #461f22 0, var(--color-dusk) 45%, #2a1618 calc(100% - 20rem), #1c211e calc(100% - 8rem), var(--color-baize) calc(100% - 1rem));
 }
 /* One unit of the puppets' world (landing-shadow.ts draws it 12.6 high): as wide as a phone, as high as a laptop. */
 @utility play {
@@ -466,12 +465,12 @@ html {
         repeating-linear-gradient(90deg, rgb(40 44 20 / 0.28) 0 1px, transparent 1px 7px, rgb(255 238 190 / 0.1) 7px 8px, transparent 8px 19px),
         linear-gradient(180deg, #d9c48a, #8c8a4e 26%, #4d5a34 62%, #1e2a20);
     box-shadow:
-        0 1rem 1.6rem rgb(4 8 20 / 0.6),
+        0 1rem 1.6rem rgb(12 6 8 / 0.6),
         0 -0.4rem 1.4rem rgb(255 180 96 / 0.16);
 }
 
-/* The fifth screen: the block under glass, on the block officer's desk. landing-globe.ts draws the desk over the whole
-   screen and stands the globe in this box. */
+/* The fifth screen: the block under glass, on the green baize of the block officer's desk. landing-globe.ts draws the
+   desk over the whole screen and stands the globe in this box. */
 @utility globe-slot {
     position: relative;
     height: min(106vw, 33rem);
@@ -501,20 +500,20 @@ html {
     text-align: center;
     text-shadow: 0 1px 0 rgb(255 226 168 / 0.28);
     background:
-        linear-gradient(98deg, rgb(20 24 50 / 0.1), transparent 30%, rgb(255 238 196 / 0.2) 62%, rgb(255 190 110 / 0.14) 82%, transparent),
+        linear-gradient(98deg, rgb(20 40 30 / 0.1), transparent 30%, rgb(255 238 196 / 0.2) 62%, rgb(255 190 110 / 0.14) 82%, transparent),
         repeating-linear-gradient(0deg, rgb(70 42 8 / 0.06) 0 1px, transparent 1px 3px),
         linear-gradient(180deg, #b8924f, #ad8744 55%, #a47e3d);
     box-shadow:
         inset 0 1px 0 rgb(255 236 190 / 0.6),
         inset 0 0 0 1px rgb(60 36 8 / 0.4),
         inset 0 -1px 0 rgb(50 30 6 / 0.6),
-        0 0.9rem 1.4rem rgb(2 4 12 / 0.6);
+        0 0.9rem 1.4rem rgb(3 12 9 / 0.6);
 }
 
 /* The sixth screen: a patchwork quilt, close up. landing-quilt.ts paints it behind the words, over the whole screen; the
    colours here are what shows before it's painted, or without WebGL. It comes out of the dark the fifth screen ends in. */
 @utility quilt {
-    background: linear-gradient(180deg, var(--color-ink-900) 0, rgb(10 18 36 / 0) 15rem), linear-gradient(#6d2224, #6d2224);
+    background: linear-gradient(180deg, var(--color-baize) 0, rgb(18 50 42 / 0) 15rem), linear-gradient(#6d2224, #6d2224);
     background-size: 100% calc(100% - 72px);
     background-repeat: no-repeat;
     touch-action: pan-y;

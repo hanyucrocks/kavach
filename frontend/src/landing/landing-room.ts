@@ -31,11 +31,12 @@ export interface RoomHandle {
   dispose: () => void
 }
 
-const NIGHT = "#0d183a"
+/** The clay of the home's outer wall, in the dark: what there is before the doorway. The same as --color-teak. */
+const OUTSIDE = "#26140f"
 const WHITE = new THREE.Color("#ffffff")
 const C = {
   plaster: "#b4835a",
-  dado: "#5b7fe0",
+  dado: "#5f9275",
   cream: "#ecdcc0",
   marigold: "#e39b2d",
   madder: "#a8402f",
@@ -98,7 +99,7 @@ export function createRoomScene(host: HTMLElement, opts: RoomOptions): RoomHandl
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "low-power" })
   const dpr = Math.min(window.devicePixelRatio, opts.light ? 1.5 : 2)
   renderer.setPixelRatio(dpr)
-  renderer.setClearColor(NIGHT)
+  renderer.setClearColor(OUTSIDE)
   renderer.toneMapping = THREE.ACESFilmicToneMapping
   renderer.toneMappingExposure = 1.15
   renderer.shadowMap.enabled = true
@@ -707,8 +708,8 @@ export function createRoomScene(host: HTMLElement, opts: RoomOptions): RoomHandl
   entry.position.z = DOOR
   scene.add(entry)
   const inEntry = { parent: entry, cast: false, take: false }
-  // The same blue the first screen ends in, so the two screens meet without an edge.
-  add(new THREE.ShapeGeometry(face), keep(new THREE.MeshBasicMaterial({ color: NIGHT, toneMapped: false })), [0, 0, 0.3], inEntry)
+  // Flat, so it meets the screen's own ground (bg-teak) without an edge.
+  add(new THREE.ShapeGeometry(face), keep(new THREE.MeshBasicMaterial({ color: OUTSIDE, toneMapped: false })), [0, 0, 0.3], inEntry)
   const jamb = keep(new THREE.MeshStandardMaterial({ color: "#8a5636", emissive: "#5a2f1c", roughness: 0.9 }))
   for (const s of [-1, 1]) add(new THREE.BoxGeometry(0.16, 3.2, 0.42), jamb, [s * 1.24, 1.55, 0.12], inEntry)
   add(new THREE.BoxGeometry(2.64, 0.16, 0.42), jamb, [0, 3.1, 0.12], inEntry)

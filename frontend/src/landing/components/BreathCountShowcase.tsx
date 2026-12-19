@@ -162,7 +162,7 @@ export function BreathCountShowcase() {
   }[phase]
 
   return (
-    <section id="breath" ref={section} aria-labelledby="breath-title" className="relative isolate -scroll-mt-24 overflow-clip bg-night text-snow">
+    <section id="breath" ref={section} aria-labelledby="breath-title" className="relative isolate -scroll-mt-24 overflow-clip bg-teak text-lime">
       {/* The room stays put while the words scroll over it. */}
       <div className="absolute inset-0 -z-10">
         <div className="sticky top-0 h-svh min-h-[40rem] overflow-hidden">
@@ -183,15 +183,15 @@ export function BreathCountShowcase() {
         <div aria-hidden="true" className="room-melt pointer-events-none absolute inset-x-0 top-0 -z-10 h-[37rem] lg:h-[30rem]" />
         <Container className="pt-[6.9rem] text-center">
           <div className="mb-3 flex justify-center gap-2">
-            <StatusChip status="built" tone="dark" className="bg-night/70" />
-            <DemoTag tone="dark" className="bg-night/70">
+            <StatusChip status="built" tone="dark" className="bg-teak/75" />
+            <DemoTag tone="dark" className="bg-teak/75">
               Simulation
             </DemoTag>
           </div>
           <h2 id="breath-title" className="display on-scene text-[2.5rem] text-balance sm:text-5xl lg:text-[3.5rem]">
             The phone's camera counts the breaths
           </h2>
-          <p className="on-scene mx-auto mt-2 max-w-[40rem] text-base text-balance text-[#e3ebf8]">
+          <p className="on-scene mx-auto mt-2 max-w-[40rem] text-base text-balance text-[#f6e6cb]">
             WHO uses fast breathing as a sign of pneumonia in young children, and it's hard to count by eye. When a reading is too shaky to
             trust, Kavach shows no number.
           </p>
@@ -249,7 +249,7 @@ export function BreathCountShowcase() {
               </Action>
             )}
           </div>
-          <label className="flex h-12 items-center gap-3 rounded-full bg-night/70 px-5 text-sm text-snow ring-1 ring-white/15">
+          <label className="flex h-12 items-center gap-3 rounded-full bg-teak/75 px-5 text-sm text-lime ring-1 ring-white/15">
             <span className="whitespace-nowrap">Child breathes slower</span>
             <input
               type="range"
@@ -267,7 +267,7 @@ export function BreathCountShowcase() {
         </div>
 
         <div className="relative mt-10 flex-1 pt-12 pb-16 sm:pb-20">
-          <div aria-hidden="true" className="room-dusk pointer-events-none absolute inset-0 -z-10 [mask-image:linear-gradient(to_bottom,black_78%,transparent)]" />
+          <div aria-hidden="true" className="room-dusk pointer-events-none absolute inset-0 -z-10 [mask-image:linear-gradient(to_bottom,black_calc(100%-4rem),transparent)]" />
           <Container>
             <Steps at={step} />
           </Container>
@@ -283,18 +283,18 @@ export function BreathCountShowcase() {
         <Container>
           <div className="lg:ml-auto lg:w-[31rem]">
             <h3 className="display text-[2.4rem] text-balance sm:text-5xl">A danger sign always wins</h3>
-            <p className="mt-3 text-base text-pretty text-[#dbe5f6]">
+            <p className="mt-3 text-base text-pretty text-[#f3e4cc]">
               Whatever the count says, any one of these makes the visit urgent. Tick what the ASHA sees, and watch the lamp.
             </p>
             <fieldset className="mt-6">
-              <legend className="text-sm text-[#dbe5f6]">
+              <legend className="text-sm text-[#f3e4cc]">
                 For a child aged 1 to 5, where WHO calls {CHILD_FAST_BPM} or more breaths a minute fast
               </legend>
               <div className="mt-3 divide-y divide-white/12 border-y border-white/12">
                 {CHILD_DANGER_SIGNS.map((s) => (
                   <label
                     key={s}
-                    className="flex min-h-15 cursor-pointer items-center gap-4 rounded-lg px-2 text-lg font-semibold text-snow transition-colors hover:bg-white/[0.05] has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ice has-[:checked]:text-[#ffb3bd]"
+                    className="flex min-h-15 cursor-pointer items-center gap-4 rounded-lg px-2 text-lg font-semibold text-lime transition-colors hover:bg-white/[0.05] has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ice has-[:checked]:text-[#ffb3bd]"
                   >
                     <input type="checkbox" checked={signs.has(s)} onChange={() => toggleSign(s)} className="size-6 shrink-0 accent-[#e5475a]" />
                     {s}
@@ -304,7 +304,7 @@ export function BreathCountShowcase() {
             </fieldset>
             <div aria-live="polite" className="mt-6 flex min-h-[7rem] flex-col items-start gap-3">
               {triage && <TriageBadge triage={triage} size="lg" />}
-              <p className="text-base text-pretty text-[#dbe5f6]">
+              <p className="text-base text-pretty text-[#f3e4cc]">
                 {triage === "RED" && count !== null && count < CHILD_FAST_BPM
                   ? `A count of ${count} looks normal, but a danger sign always wins.`
                   : triage === "RED"
@@ -324,20 +324,20 @@ export function BreathCountShowcase() {
       <div className="notes-ground relative pt-24 pb-20 sm:pb-24">
         <Container className="grid gap-10 lg:grid-cols-2 lg:gap-16">
           <details className="group">
-            <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-4 border-b border-white/15 pb-3 font-display text-xl font-semibold text-snow focus-visible:ring-2 focus-visible:ring-ice focus-visible:outline-none [&::-webkit-details-marker]:hidden">
+            <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-4 border-b border-white/15 pb-3 font-display text-xl font-semibold text-lime focus-visible:ring-2 focus-visible:ring-ice focus-visible:outline-none [&::-webkit-details-marker]:hidden">
               How the check works
-              <ChevronDown className="size-5 text-ice transition-transform group-open:rotate-180" aria-hidden="true" />
+              <ChevronDown className="size-5 text-[#ffcf8a] transition-transform group-open:rotate-180" aria-hidden="true" />
             </summary>
-            <ul className="mt-4 space-y-3 text-base text-pretty text-[#c9d6ee]">
+            <ul className="mt-4 space-y-3 text-base text-pretty text-[#e6d4b8]">
               {BREATH_CHECKS.map((c) => (
                 <li key={c}>{c}</li>
               ))}
             </ul>
           </details>
-          <div className="flex items-start gap-3 text-base text-pretty text-[#c9d6ee]">
-            <Info className="mt-1 size-5 shrink-0 text-ice" aria-hidden="true" />
+          <div className="flex items-start gap-3 text-base text-pretty text-[#e6d4b8]">
+            <Info className="mt-1 size-5 shrink-0 text-[#ffcf8a]" aria-hidden="true" />
             <p>
-              <span className="font-semibold text-snow">This is a counting aid, not a diagnosis.</span> We've tested it on one adult against a
+              <span className="font-semibold text-lime">This is a counting aid, not a diagnosis.</span> We've tested it on one adult against a
               metronome. It hasn't been tested on children or validated in a clinic. The results and limits are in the project README.
             </p>
           </div>
@@ -347,7 +347,7 @@ export function BreathCountShowcase() {
   )
 }
 
-const focus = "focus-visible:ring-2 focus-visible:ring-ice focus-visible:ring-offset-2 focus-visible:ring-offset-ink-900 focus-visible:outline-none"
+const focus = "focus-visible:ring-2 focus-visible:ring-ice focus-visible:ring-offset-2 focus-visible:ring-offset-teak focus-visible:outline-none"
 
 /** Off, it stays focusable, so someone on a keyboard keeps their place through a reading. */
 function Action({ icon: Icon, main, children, onClick, disabled }: { icon: LucideIcon; main?: boolean; children: ReactNode; onClick: () => void; disabled?: boolean }) {
@@ -358,7 +358,7 @@ function Action({ icon: Icon, main, children, onClick, disabled }: { icon: Lucid
       onClick={disabled ? undefined : onClick}
       className={cn(
         "inline-flex h-12 items-center gap-2 rounded-full px-4 text-base font-semibold whitespace-nowrap transition-colors aria-disabled:cursor-default sm:px-6",
-        main ? "bg-snow text-ink-900 hover:bg-white aria-disabled:bg-[#b7c3d8]" : "bg-night/70 text-snow ring-1 ring-ice/45 hover:bg-night aria-disabled:text-mist aria-disabled:ring-white/15",
+        main ? "bg-lime text-wall-deep hover:bg-white aria-disabled:bg-[#cdbb9d]" : "bg-teak/75 text-lime ring-1 ring-lime/40 hover:bg-teak aria-disabled:text-straw/80 aria-disabled:ring-white/15",
         focus,
       )}
     >
@@ -482,9 +482,9 @@ function Outcome({ phase, count, refusals, shaky }: { phase: Phase; count: numbe
   if ((phase === "result" || phase === "hand") && count !== null)
     return (
       <div className="result-dusk relative motion-safe:animate-rise">
-        <p className="numeral text-[8.75rem] leading-[0.82] text-snow">{count}</p>
+        <p className="numeral text-[8.75rem] leading-[0.82] text-lime">{count}</p>
         <p className="mt-3 font-display text-2xl font-semibold">breaths a minute</p>
-        <p className="mt-1 text-base text-[#e3ebf8]">
+        <p className="mt-1 text-base text-[#f6e6cb]">
           {phase === "hand" ? "Counted by hand for 60 seconds." : `The two counts agree: ${count} and ${count + 1}.`}
         </p>
       </div>
@@ -493,10 +493,10 @@ function Outcome({ phase, count, refusals, shaky }: { phase: Phase; count: numbe
     return (
       <div className="result-dusk relative motion-safe:animate-rise">
         <p className="display text-[2.75rem] whitespace-nowrap text-[#ffd79b]">No number this time</p>
-        <p className="mt-3 text-base text-pretty text-snow">
+        <p className="mt-3 text-base text-pretty text-lime">
           The phone was moving. {refusals < 2 ? "Rest your elbow and hold it still." : "That's two tries, so she counts by hand."}
         </p>
-        <p className="mt-1 text-base text-[#e3ebf8]">{refusals} of 2 tries used</p>
+        <p className="mt-1 text-base text-[#f6e6cb]">{refusals} of 2 tries used</p>
       </div>
     )
   if (phase === "processing")
@@ -522,8 +522,8 @@ function Steps({ at }: { at: number }) {
           >
             <span aria-hidden="true" className="lamp absolute top-2 left-0 lg:hidden" />
             <span aria-hidden="true" className="lamp absolute left-1/2 hidden -translate-1/2 lg:block" style={{ top: hang((i + 0.5) / 4) }} />
-            <p className={cn("font-display text-xl font-semibold transition-colors", i <= at ? "text-[#ffdca6]" : "text-snow")}>{s.title}</p>
-            <p className="mt-1 text-sm text-balance text-[#c9d6ee]">{s.text}</p>
+            <p className={cn("font-display text-xl font-semibold transition-colors", i <= at ? "text-[#ffdca6]" : "text-lime")}>{s.title}</p>
+            <p className="mt-1 text-sm text-balance text-[#e6d4b8]">{s.text}</p>
           </li>
         ))}
       </ol>
