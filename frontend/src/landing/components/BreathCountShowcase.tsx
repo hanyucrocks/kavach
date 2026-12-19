@@ -417,7 +417,7 @@ function Phone({
 
         {open ? (
           <div aria-hidden="true" className={cn("absolute inset-0 text-sm font-semibold", shaking ? "text-[#ffc56b]" : "text-[#d5f5fd]")}>
-            <Box className="top-[42%] left-[32%] h-[23%] w-[56%]" label="Tummy" />
+            <Box className="top-[38%] left-[14%] h-[23%] w-[56%]" label="Tummy" />
             <Box className="top-[25%] left-[62%] h-[9%] w-[29%]" label="Still" />
             <div className="absolute inset-x-0 bottom-0 bg-linear-to-t from-ink-950/95 via-ink-950/75 to-transparent px-4 pt-16 pb-4 text-center text-snow">
               <p className={cn(shaking && "text-[#ffc56b]")}>{phase === "processing" ? "Counting twice…" : shaking ? "The phone is moving" : "Hold still"}</p>

@@ -451,7 +451,7 @@ export const BREATH_STEPS = [
 
 /** Behind "How the check works". */
 export const BREATH_CHECKS = [
-  "The background's movement is taken away from the tummy's, which cancels a shaky hand.",
+  "The background's movement is taken away from the tummy's, which evens out small hand movements.",
   "Two methods count the breaths on AWS Lambda. One finds the main rhythm (FFT), the other counts the peaks.",
   "Both counts must agree, both halves of the minute must match, and the background must be still.",
   "If a check fails, she's told what to fix. After two failed tries, she counts by hand.",
