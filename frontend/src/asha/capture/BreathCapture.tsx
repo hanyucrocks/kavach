@@ -1,4 +1,15 @@
-import { CircleCheck, Flashlight, Hand, Loader2, Play, RotateCcw, TriangleAlert, WifiOff } from "lucide-react"
+import {
+  Activity,
+  CircleCheck,
+  Flashlight,
+  Hand,
+  Loader2,
+  Play,
+  Pointer,
+  RotateCcw,
+  TriangleAlert,
+  WifiOff,
+} from "lucide-react"
 import { useCallback, useEffect, useRef, useState, type PointerEvent } from "react"
 
 import { Button } from "@/components/ui/button"
@@ -9,7 +20,7 @@ import { cn } from "@/lib/utils"
 import { postMeasure } from "./api.ts"
 import { FrameGrabber, onEachFrame, openCamera, setTorch, stopCamera, torchSupported } from "./camera.ts"
 import { ConsentStep } from "./ConsentStep.tsx"
-import { COPY, PREFLIGHT_HELP, REFUSAL_HELP } from "./copy.ts"
+import { COPY, COPY_N, PREFLIGHT_HELP, REFUSAL_HELP, type Line } from "./copy.ts"
 import { LiveWave } from "./LiveWave.tsx"
 import { finishSignal, rowProfile, toRequest, Tracker, TRIM_START_S, type Box } from "./motion.ts"
 import { ALGO_VERSION, type CaptureOutcome } from "./outcome.ts"
@@ -22,7 +33,8 @@ import {
   tummyBoxAt,
   type PreflightIssue,
 } from "./preflight.ts"
-import { Say } from "./Say.tsx"
+import { Ring } from "./Ring.tsx"
+import { Say, SayButton } from "./Say.tsx"
 import { TapCounter } from "./TapCounter.tsx"
 
 export const COUNT_SECONDS = 60
@@ -273,9 +285,32 @@ export function BreathCapture({ personId, ageGroup, onDone, measure, onRequest }
   const leadIn = recording && elapsed < TRIM_START_S
   const secondsLeft = Math.max(0, Math.ceil(TRIM_START_S + COUNT_SECONDS - elapsed))
   const canStart = cameraReady && tummy !== null && bg !== null
+  const shown = Math.min(COUNT_SECONDS, secondsLeft)
+  const ready = phase.kind === "aim" && canStart && issue === null
+
+  // Screen readers hear each step and two reminders, not every second.
+  const status: Line | null = recording
+    ? leadIn
+      ? COPY.holdStill
+      : shaking
+        ? COPY.shaking
+        : shown <= 10
+          ? COPY_N.secondsLeft(10)
+          : shown <= 30
+            ? COPY_N.secondsLeft(30)
+            : COPY.countStarted
+    : phase.kind === "counting"
+      ? COPY.counting
+      : phase.kind === "done"
+        ? COPY_N.perMin(phase.outcome.breathsPerMin)
+        : null
 
   return (
     <div className="space-y-3">
+      <p role="status" className="sr-only">
+        {status && <Say line={status} />}
+      </p>
+
       {phase.kind === "consent" && (
         <ConsentStep
           onAgree={(at) => {
@@ -300,45 +335,88 @@ export function BreathCapture({ personId, ageGroup, onDone, measure, onRequest }
 
             {!cameraReady && (
               <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-sm">
-                <Loader2 className="size-6 animate-spin" aria-hidden="true" />
+                <Loader2 className="size-6 animate-spin motion-reduce:animate-none" aria-hidden="true" />
                 <Say line={COPY.opening} stacked className="text-center" />
               </div>
             )}
 
             {cameraReady && (
-              <div className="absolute top-3 left-3 flex items-center gap-1.5 rounded-full bg-black/60 px-2.5 py-1 text-xs text-white">
-                <span className="size-2 animate-pulse rounded-full bg-triage-red" aria-hidden="true" />
+              <div className="absolute top-3 left-3 z-10 flex items-center gap-1.5 rounded-full bg-black/75 px-2.5 py-1 text-xs text-white">
+                <span className="size-2 rounded-full bg-triage-red motion-safe:animate-pulse" aria-hidden="true" />
                 <span className="hindi">{COPY.indicator.hi}</span>
                 <span className="sr-only">{COPY.indicator.en}</span>
               </div>
             )}
 
-            {frame && tummy && <BoxOutline box={tummy} frame={frame} className="border-2 border-ember" />}
-            {frame && bg && <BoxOutline box={bg} frame={frame} className="border border-dashed border-frost/70" />}
-
-            {recording && (
-              <span className="absolute top-3 right-3 flex size-14 items-center justify-center rounded-full border-4 border-ember/80 bg-black/40 text-lg font-bold tabular-nums">
-                {leadIn ? "…" : Math.min(COUNT_SECONDS, secondsLeft)}
+            {/* Until the tummy is placed: the picture is the thing to tap. */}
+            {cameraReady && phase.kind === "aim" && !tummy && (
+              <span
+                className="pointer-events-none absolute top-1/2 left-1/2 grid size-16 -translate-1/2 place-items-center rounded-full border-2 border-dashed border-white/90 bg-black/35 text-white motion-safe:animate-pulse"
+                aria-hidden="true"
+              >
+                <Pointer className="size-7" />
               </span>
             )}
 
-            <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent p-3 pt-8 text-sm text-white">
+            {frame && tummy && (
+              <BoxOutline
+                box={tummy}
+                frame={frame}
+                label={COPY.tummyBox}
+                className="border-2 border-ember"
+                tagClassName="top-1 left-1 bg-ember text-navy-deep"
+              />
+            )}
+            {frame && bg && (
+<BoxOutline box={bg} frame={frame} className="border border-dashed border-frost/80" />
+            )}
+
+            {recording && (
+              <span className="absolute top-3 right-3 grid size-16 place-items-center rounded-full bg-black/50 text-white" aria-hidden="true">
+                <Ring
+                  value={leadIn ? 0 : 1 - shown / COUNT_SECONDS}
+                  thickness={9}
+                  className="absolute inset-0 size-full"
+                  trackClassName="stroke-white/25"
+                  barClassName="stroke-ember"
+                />
+                <span className="relative text-xl font-bold tabular-nums">{leadIn ? "…" : shown}</span>
+              </span>
+            )}
+
+            <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/75 to-transparent p-3 pt-10 text-sm text-white">
               {recording ? (
                 leadIn ? (
                   <Say line={COPY.holdStill} />
                 ) : shaking ? (
-                  <span className="flex items-center gap-1.5 font-semibold text-ember">
-                    <TriangleAlert className="size-4" aria-hidden="true" />
+                  <span className="flex w-fit items-center gap-1.5 rounded-lg bg-black/80 px-2 py-1 font-semibold text-ember">
+                    <TriangleAlert className="size-4 shrink-0" aria-hidden="true" />
                     <Say line={COPY.shaking} />
                   </span>
                 ) : null
               ) : cameraReady ? (
-                <Say line={tummy && issue ? PREFLIGHT_HELP[issue] : COPY.aim} />
+                tummy && issue ? (
+                  <span className="flex w-fit items-start gap-1.5 rounded-lg bg-black/80 px-2 py-1 font-semibold text-ember">
+                    <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+                    <Say line={PREFLIGHT_HELP[issue]} />
+                  </span>
+                ) : ready ? (
+                  <span className="flex items-center gap-1.5 font-semibold">
+                    <CircleCheck className="size-4 shrink-0 text-triage-green-soft" aria-hidden="true" />
+                    <Say line={COPY.ready} />
+                  </span>
+                ) : (
+                  <Say line={COPY.aim} />
+                )
               ) : null}
             </div>
           </div>
           {recording && (
-            <div className="bg-navy px-4 pt-3 pb-4">
+            <div className="bg-navy px-4 pt-2.5 pb-4">
+              <p className="mb-1 flex items-center gap-1.5 text-xs text-frost/85">
+                <Activity className="size-3.5 text-ember" aria-hidden="true" />
+                <Say line={COPY.waveCaption} />
+              </p>
               <LiveWave samples={wave} fps={measuredFps} />
             </div>
           )}
@@ -348,14 +426,18 @@ export function BreathCapture({ personId, ageGroup, onDone, measure, onRequest }
       {phase.kind === "aim" && (
         <div className="space-y-2">
           <div className="flex gap-2">
-            <Button size="xl" className="flex-1" disabled={!canStart || issue !== null} onClick={startRecording}>
-              <Play aria-hidden="true" />
-              <span className="hindi">{COPY.start.hi}</span>
-            </Button>
+            <SayButton
+              line={COPY.start}
+              icon={<Play aria-hidden="true" />}
+              className="flex-1"
+              disabled={!canStart || issue !== null}
+              onClick={startRecording}
+            />
             {hasTorch && (
               <Button
                 size="xl"
                 variant={torchOn ? "default" : "outline"}
+                className="h-auto min-h-14 w-16"
                 onClick={toggleTorch}
                 aria-pressed={torchOn}
                 aria-label={COPY.torch.en}
@@ -365,7 +447,7 @@ export function BreathCapture({ personId, ageGroup, onDone, measure, onRequest }
             )}
           </div>
           {canStart && issue !== null && (
-            <Button size="lg" variant="ghost" className="w-full" onClick={startRecording}>
+            <Button size="lg" variant="ghost" className="h-12 w-full text-base" onClick={startRecording}>
               <Say line={COPY.startAnyway} />
             </Button>
           )}
@@ -374,48 +456,63 @@ export function BreathCapture({ personId, ageGroup, onDone, measure, onRequest }
 
       {phase.kind === "counting" && (
         <Card className="flex-row items-center justify-center gap-3 rounded-2xl p-6">
-          <Loader2 className="size-6 animate-spin" aria-hidden="true" />
+          <Loader2 className="size-6 animate-spin motion-reduce:animate-none" aria-hidden="true" />
           <Say line={COPY.counting} className="text-base" />
         </Card>
       )}
 
       {(phase.kind === "refused" || phase.kind === "unreachable" || phase.kind === "no_camera") && (
         <Card className="gap-3 rounded-2xl p-4">
-          <p className="flex items-start gap-2 text-base">
-            {phase.kind === "refused" ? (
-              <RotateCcw className="mt-1 size-5 shrink-0 text-triage-yellow" aria-hidden="true" />
-            ) : (
-              <WifiOff className="mt-1 size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
-            )}
-            <Say
-              stacked
-              line={
-                phase.kind === "refused"
-                  ? REFUSAL_HELP[phase.reason]
-                  : phase.kind === "no_camera"
-                    ? COPY.noCamera
-                    : phase.offline
-                      ? COPY.offline
-                      : COPY.unreachable
-              }
-            />
-          </p>
+          <div role="alert" className="flex items-start gap-3">
+            <span
+              className={cn(
+                "grid size-10 shrink-0 place-items-center rounded-full",
+                phase.kind === "refused" ? "bg-triage-yellow text-navy-deep" : "bg-muted text-foreground",
+              )}
+            >
+              {phase.kind === "refused" ? (
+                <RotateCcw className="size-5" aria-hidden="true" />
+              ) : (
+                <WifiOff className="size-5" aria-hidden="true" />
+              )}
+            </span>
+            <div className="space-y-1">
+              {phase.kind === "refused" && refusalCount < TAP_OFFER_AFTER && (
+                <p className="text-xs font-semibold tracking-wide text-muted-foreground">
+                  <Say line={COPY_N.tryOf(refusalCount, TAP_OFFER_AFTER)} />
+                </p>
+              )}
+              <Say
+                stacked
+                className="text-base"
+                line={
+                  phase.kind === "refused"
+                    ? REFUSAL_HELP[phase.reason]
+                    : phase.kind === "no_camera"
+                      ? COPY.noCamera
+                      : phase.offline
+                        ? COPY.offline
+                        : COPY.unreachable
+                }
+              />
+            </div>
+          </div>
           {phase.kind !== "no_camera" && (
-            <Button size="xl" className="w-full" onClick={() => go({ kind: "aim" })}>
-              <RotateCcw aria-hidden="true" />
-              <span className="hindi">{COPY.tryAgain.hi}</span>
-            </Button>
+            <SayButton
+              line={COPY.tryAgain}
+              icon={<RotateCcw aria-hidden="true" />}
+              className="w-full"
+              onClick={() => go({ kind: "aim" })}
+            />
           )}
           {(phase.kind !== "refused" || refusalCount >= TAP_OFFER_AFTER) && (
-            <Button
-              size="xl"
+            <SayButton
+              line={COPY.byHand}
+              icon={<Hand aria-hidden="true" />}
               variant={phase.kind === "no_camera" ? "default" : "outline"}
               className="w-full"
               onClick={() => go({ kind: "tap" })}
-            >
-              <Hand aria-hidden="true" />
-              <span className="hindi">{COPY.byHand.hi}</span>
-            </Button>
+            />
           )}
         </Card>
       )}
@@ -424,7 +521,9 @@ export function BreathCapture({ personId, ageGroup, onDone, measure, onRequest }
 
       {phase.kind === "done" && (
         <Card className="flex-row items-center gap-4 rounded-2xl p-4">
-          <CircleCheck className="size-10 shrink-0 text-triage-green" aria-hidden="true" />
+          <span className="grid size-12 shrink-0 place-items-center rounded-full bg-triage-green-soft">
+            <CircleCheck className="size-7 text-triage-green" aria-hidden="true" />
+          </span>
           <div>
             <p className="text-3xl font-bold tabular-nums">
               {phase.outcome.breathsPerMin}
@@ -448,7 +547,19 @@ export function BreathCapture({ personId, ageGroup, onDone, measure, onRequest }
   )
 }
 
-function BoxOutline({ box, frame, className }: { box: Box; frame: { w: number; h: number }; className?: string }) {
+function BoxOutline({
+  box,
+  frame,
+  label,
+  className,
+  tagClassName,
+}: {
+  box: Box
+  frame: { w: number; h: number }
+  label?: Line
+  className?: string
+  tagClassName?: string
+}) {
   return (
     <div
       className={cn("pointer-events-none absolute rounded-md", className)}
@@ -458,7 +569,16 @@ function BoxOutline({ box, frame, className }: { box: Box; frame: { w: number; h
         width: `${(box.w / frame.w) * 100}%`,
         height: `${(box.h / frame.h) * 100}%`,
       }}
-    />
+    >
+      {label && (
+        <span
+          className={cn("absolute rounded px-1.5 py-0.5 text-xs leading-none font-semibold whitespace-nowrap", tagClassName)}
+          aria-hidden="true"
+        >
+          <span className="hindi">{label.hi}</span> · {label.en}
+        </span>
+      )}
+    </div>
   )
 }
 
