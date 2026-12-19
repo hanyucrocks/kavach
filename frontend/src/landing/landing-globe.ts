@@ -59,6 +59,8 @@ export interface GlobeHandle {
 const GROUND = -0.4
 const SEAT = -0.7
 const DESK = -1.1
+/** The green baize it stands on, and the ground of the whole screen. The same as --color-baize in landing.css. */
+const BAIZE = "#12322a"
 const DISTANCE = 7
 const ELEVATION = 0.37
 /** The village's picture is a little wider than the glass, so its edge never shows. */
@@ -857,7 +859,7 @@ export function createGlobe(host: HTMLElement, opts: GlobeOptions): GlobeHandle 
     m.lookAt(0, 0, 0)
     studio.add(m)
   }
-  studio.background = new THREE.Color("#080d1c")
+  studio.background = new THREE.Color("#0a1712")
   panel("#86aaff", 9, [3, 4.4], [-5, 3.4, 3.2])
   panel("#86aaff", 5, [4, 2], [-4, 3, -5])
   panel("#ffc898", 6, [2, 2], [5.4, 2.8, 2.8])
@@ -1010,13 +1012,22 @@ export function createGlobe(host: HTMLElement, opts: GlobeOptions): GlobeHandle 
 
   /* ---------------------------------------------------------------- the desk */
 
-  const board = paint(2048, 1024, (g) => {
-    grain(g, 2048, 1024, "#3a2116", 900)
-    g.fillStyle = "rgb(6 3 2 / 0.6)"
-    for (const y of [250, 610, 905]) g.fillRect(0, y, 2048, 2.4)
-  })
-  board.wrapT = THREE.RepeatWrapping
-  const deskUniforms = { uWood: { value: board }, uFade: { value: 90 * dpr }, uStorm: { value: 0 }, uTime: shared.uTime }
+  // Felted wool: short fibres lying every way, lighter and darker than the cloth by a little
+  const nap = paint(1024, 1024, (g) => {
+    g.fillStyle = "#808080"
+    g.fillRect(0, 0, 1024, 1024)
+    for (let i = 0; i < 26000; i++) {
+      const [x, y, turn, long] = [rnd() * 1024, rnd() * 1024, rnd() * 7, 3 + rnd() * 9]
+      g.strokeStyle = rnd() < 0.5 ? "rgb(0 0 0 / 0.16)" : "rgb(255 255 255 / 0.15)"
+      g.lineWidth = 0.7 + rnd() * 0.8
+      g.beginPath()
+      g.moveTo(x, y)
+      g.lineTo(x + Math.cos(turn) * long, y + Math.sin(turn) * long)
+      g.stroke()
+    }
+  }, false)
+  nap.wrapT = THREE.RepeatWrapping
+  const deskUniforms = { uNap: { value: nap }, uCloth: { value: new THREE.Color(BAIZE) }, uFade: { value: 90 * dpr }, uStorm: { value: 0 }, uTime: shared.uTime }
   const desk = new THREE.Mesh(
     keep(new THREE.PlaneGeometry(20, 14).rotateX(-Math.PI / 2)),
     keep(
@@ -1025,31 +1036,26 @@ export function createGlobe(host: HTMLElement, opts: GlobeOptions): GlobeHandle 
         transparent: true,
         depthWrite: false,
         vertexShader: "varying vec3 vW; void main(){ vec4 p = modelMatrix*vec4(position,1.); vW = p.xyz; gl_Position = projectionMatrix*viewMatrix*p; }",
-        fragmentShader: /* glsl */ `uniform sampler2D uWood; uniform float uFade, uStorm, uTime; varying vec3 vW; ${NOISE}
+        fragmentShader: /* glsl */ `uniform sampler2D uNap; uniform vec3 uCloth; uniform float uFade, uStorm, uTime; varying vec3 vW; ${NOISE}
           void main(){
             vec2 p = vW.xz; float d = length(p);
-            vec3 wood = texture2D(uWood, p*vec2(.11,.2)+vec2(.2,.30)).rgb;
+            vec3 cloth = uCloth*mix(1.,texture2D(uNap,p*.42).r*2.,.8);
             // Window light from behind on the left, a lamp on the right.
             float cool = exp(-dot(p-vec2(-1.3,.1),p-vec2(-1.3,.1))*.19);
             float warm = exp(-dot(p-vec2(1.9,.7),p-vec2(1.9,.7))*.28);
             vec2 away = normalize(vec2(.62,.78)); float along = dot(p,away), side = dot(p,vec2(-away.y,away.x));
             float shade = smoothstep(1.15,.55,length(vec2(side,(along-1.0)*.62)));
             float touch = smoothstep(.95,1.5,d);
-            vec3 c = wood*(vec3(.42,.60,1.)*cool*2.1*(1.-.72*shade)+vec3(1.,.56,.26)*warm*.8)*(.12+.88*touch);
+            vec3 c = cloth*(1.+vec3(.95,1.05,1.)*cool*1.15*(1.-.9*shade)+vec3(3.4,1.25,.55)*warm*.8)*(1.-.5*shade*touch)*(.16+.84*touch);
             // The globe gathers the window's light and drops it on the far side of its shadow.
             float ripple = noise(vec3(p*5.,uTime*.25))*.6+.4;
             float spot = exp(-(side*side*9.+pow(along-1.86,2.)*14.));
             float arc = exp(-pow((length(vec2(side,along-1.45))-.6)*13.,2.))*smoothstep(.1,.6,along-1.45);
-            c += wood*vec3(.75,.88,1.)*(spot*3.+arc*2.6)*ripple*(1.-.6*uStorm)*touch;
-            // Waxed, so the lit globe shows in it, softly.
-            vec3 v = normalize(vW-cameraPosition); float gr = (wood.r-.03)*.5;
-            vec3 r = reflect(v,normalize(vec3(gr,1.,gr*.6)));
-            float miss = length(vW+r*dot(-vW,r)); float seen = smoothstep(1.06,.1,miss)*smoothstep(1.0,1.5,d);
-            c += vec3(.07,.12,.26)*seen*(.20+.8*pow(1.-max(0.,-v.y),3.))*(1.+.6*uStorm);
+            c += (cloth+.012)*vec3(1.5,1.5,1.35)*(spot*1.1+arc*.7)*ripple*(1.-.6*uStorm)*touch;
             // Gone before the canvas ends, so the next screen starts without an edge.
             float a = exp(-pow(d*.36,2.4))*smoothstep(0.,uFade,gl_FragCoord.y);
+            // Not tone-mapped, so it ends in exactly the colour the rest of the screen is cleared to.
             gl_FragColor = vec4(c,a);
-            #include <tonemapping_fragment>
             #include <colorspace_fragment>
           }`,
       }),
@@ -1184,7 +1190,7 @@ export function createGlobe(host: HTMLElement, opts: GlobeOptions): GlobeHandle 
     renderer.render(inside, near)
     renderer.setRenderTarget(null)
     renderer.toneMapping = tone
-    renderer.setClearColor("#0a1224", 1)
+    renderer.setClearColor(BAIZE, 1)
     renderer.render(room, camera)
     const hidden = storm > 0.16
     opts.onFrame(hidden ? null : label(chosen), hidden || hovered === chosen ? null : label(hovered))

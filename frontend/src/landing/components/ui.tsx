@@ -56,11 +56,11 @@ export function SectionHeading({
 }) {
   return (
     <Reveal className={cn("max-w-3xl", className)}>
-      <h2 id={id} className={cn("display text-[2.6rem] text-balance sm:text-5xl lg:text-[3.5rem]", tone === "dark" ? "text-snow" : "text-navy-deep")}>
+      <h2 id={id} className={cn("display text-[2.6rem] text-balance sm:text-5xl lg:text-[3.5rem]", tone === "dark" ? "text-lime" : "text-navy-deep")}>
         {title}
       </h2>
       {sub && (
-        <p className={cn("mt-4 max-w-[38rem] text-lg text-pretty", tone === "dark" ? "text-[#b9c6dc]" : "text-muted-foreground")}>{sub}</p>
+        <p className={cn("mt-4 max-w-[38rem] text-lg text-pretty", tone === "dark" ? "text-[#e6dfc8]" : "text-muted-foreground")}>{sub}</p>
       )}
     </Reveal>
   )
@@ -80,7 +80,7 @@ export function StatusChip({ status, tone, className }: { status: Status; tone: 
             ? "bg-glacier/12 text-[#7fe0d4] ring-glacier/30"
             : status === "next"
               ? "bg-amber/10 text-amber ring-amber/30"
-              : "bg-white/5 text-mist ring-white/15"
+              : "bg-white/5 text-[#d8ccb6] ring-white/20"
           : status === "built"
             ? "bg-triage-green-soft text-triage-green ring-triage-green/25"
             : status === "next"
@@ -136,13 +136,13 @@ export function Reveal({
   )
 }
 
-export function Wordmark({ className, compact, onLight }: { className?: string; compact?: boolean; onLight?: boolean }) {
+export function Wordmark({ className, compact, onLight, warm }: { className?: string; compact?: boolean; onLight?: boolean; warm?: boolean }) {
   return (
     <span className={cn("flex items-center gap-2.5", className)} style={onLight ? ({ "--frost": "#5c1a10", "--ember": "#c2501c" } as CSSProperties) : undefined}>
       <KavachMark className="size-9" />
       <span className="flex flex-col leading-none">
-        <span className={cn("display text-[1.7rem] leading-none", onLight ? "text-[#4a160d]" : "text-snow")}>Kavach</span>
-        {!compact && <span className={cn("hindi mt-0.5 text-sm leading-none font-semibold", onLight ? "text-[#6a1f10]" : "text-ice/80")}>कवच</span>}
+        <span className={cn("display text-[1.7rem] leading-none", onLight ? "text-[#4a160d]" : warm ? "text-lime" : "text-snow")}>Kavach</span>
+        {!compact && <span className={cn("hindi mt-0.5 text-sm leading-none font-semibold", onLight ? "text-[#6a1f10]" : warm ? "text-[#e8c48f]" : "text-ice/80")}>कवच</span>}
       </span>
     </span>
   )

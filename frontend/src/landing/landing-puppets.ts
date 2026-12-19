@@ -598,7 +598,7 @@ export const frame = (half: number) =>
 /** A neighbour seen from behind: dark, with the cloth's light along the top edge. */
 const watcher = (p: Pen, d: string, extra?: (p: Pen) => void) => {
   const path = new Path2D(d)
-  p.fillStyle = "#070b19"
+  p.fillStyle = "#17090b"
   p.fill(path)
   p.save()
   p.clip(path)
@@ -643,7 +643,7 @@ export const roofs = (seed: number) =>
       return v - Math.floor(v)
     }
     for (const row of [0, 1]) {
-      p.fillStyle = row ? "#0c1738" : "#111f49"
+      p.fillStyle = row ? "#260f12" : "#3a1a1f"
       for (let i = 0; i < 6; i++) {
         const w = 1.5 + at(i + row * 9) * 0.9
         const x = i * 2.7 + at(i + row * 5) * 0.9 + row * 1.2
@@ -658,11 +658,11 @@ export const roofs = (seed: number) =>
         p.lineTo(x + w, y - h * 0.5)
         p.lineTo(x + w, 2.4)
         p.fill()
-        score(p, `M${x - 0.35} ${y - h * 0.46}L${x + w / 2} ${y - h - 0.7}L${x + w + 0.35} ${y - h * 0.46}`, 0.13, row ? "#2b3f78" : "#25366b")
+        score(p, `M${x - 0.35} ${y - h * 0.46}L${x + w / 2} ${y - h - 0.7}L${x + w + 0.35} ${y - h * 0.46}`, 0.13, row ? "#95584f" : "#743f3d")
         if (at(i * 2 + row) > 0.45) {
           p.fillStyle = row ? "#f0a94e" : "#a9763d"
           p.fillRect(x + w * 0.42, y - h * 0.28, 0.26, 0.34)
-          p.fillStyle = row ? "#0c1738" : "#111f49"
+          p.fillStyle = row ? "#260f12" : "#3a1a1f"
         }
       }
     }

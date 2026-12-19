@@ -148,7 +148,7 @@ const CLOTH_F = /* glsl */ `
     // At night the top of the cloth is dyed with dusk, and the lamp keeps the bottom of it warm.
     float high = smoothstep(1.2, 8.6, vAt.y + 0.05 * vAt.x * sin(vAt.x * 0.2));
     vec3 ember = mix(vec3(0.52, 0.24, 0.24), vec3(1.0, 0.84, 0.6), smoothstep(0.05, 0.95, lamp));
-    vec3 dusk = mix(vec3(0.15, 0.2, 0.48), vec3(0.46, 0.54, 0.9), smoothstep(0.0, 0.8, lamp));
+    vec3 dusk = mix(vec3(0.30, 0.12, 0.17), vec3(0.88, 0.58, 0.58), smoothstep(0.0, 0.8, lamp));
     vec3 night = mix(ember, dusk, high);
     vec3 light = mix(day, night, uNight);
     light = mix(light, light * vec3(1.0, 0.5, 0.4), uRed * 0.85);
@@ -492,9 +492,9 @@ function withoutWebGL(canvas: HTMLCanvasElement): Painter {
       const lamp = q.createRadialGradient(x, y - 2.6 * unit, 0, x, y - 2.6 * unit, half * 1.05 * unit)
       const k = mood.flick
       const red = (c: number[]) => [c[0], c[1] * (1 - 0.46 * mood.red), c[2] * (1 - 0.52 * mood.red)]
-      lamp.addColorStop(0, mix(red([255, 230, 168]), red([220, 190, 176]), mood.night, k))
-      lamp.addColorStop(0.55, mix(red([240, 178, 98]), red([104, 112, 176]), mood.night, k))
-      lamp.addColorStop(1, mix(red([190, 104, 46]), red([32, 46, 112]), mood.night, k))
+      lamp.addColorStop(0, mix(red([255, 230, 168]), red([228, 186, 168]), mood.night, k))
+      lamp.addColorStop(0.55, mix(red([240, 178, 98]), red([168, 100, 104]), mood.night, k))
+      lamp.addColorStop(1, mix(red([190, 104, 46]), red([70, 28, 40]), mood.night, k))
       q.fillStyle = lamp
       q.fillRect(0, 0, w, h)
       q.globalCompositeOperation = "multiply"

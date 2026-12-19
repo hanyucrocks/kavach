@@ -188,8 +188,8 @@ void main(){
   }
 
   col = pow(max(col,0.),vec3(1./2.2));
-  // It comes out of the dark the fifth screen ends in (ink-900).
-  col = mix(vec3(10.,18.,36.)/255.,col,smoothstep(0.,1.,smoothstep(0.,230.,at.y)));
+  // It comes out of the green the fifth screen ends in (--color-baize).
+  col = mix(vec3(18.,50.,42.)/255.,col,smoothstep(0.,1.,smoothstep(0.,230.,at.y)));
   col += (hash(ivec2(gl_FragCoord.xy))-.5)/200.;
   o = vec4(col,1.);
 }`

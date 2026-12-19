@@ -237,7 +237,7 @@ export function AdminDashboardPreview() {
   const moving = state === "ready" && !reduced
 
   return (
-    <section id="command" aria-labelledby="command-title" className="relative isolate overflow-hidden bg-ink-900 pt-20 pb-24 text-snow sm:pt-24 xl:pt-7 xl:pb-16">
+    <section id="command" aria-labelledby="command-title" className="relative isolate overflow-hidden bg-baize pt-20 pb-24 text-lime sm:pt-24 xl:pt-7 xl:pb-16">
       <Container className="grid grid-cols-1 gap-x-10 gap-y-12 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] xl:grid-cols-[21.5rem_minmax(0,1fr)_21.5rem] xl:gap-x-6">
         <div className="lg:max-xl:col-span-2 xl:pt-6">
           <SectionHeading
@@ -260,8 +260,8 @@ export function AdminDashboardPreview() {
                   onClick={() => ask(v.id)}
                   className="group grid min-h-12 w-full grid-cols-[5.4rem_1fr_auto] items-center gap-2 text-left focus-visible:ring-2 focus-visible:ring-ice focus-visible:outline-none"
                 >
-                  <span className={cn("numeral text-2xl leading-none whitespace-nowrap transition-colors", v.id === view.id ? "text-[#ffcf8a]" : "text-[#b9c6dc] group-hover:text-snow")}>{v.count}</span>
-                  <span className={cn("text-sm leading-tight transition-colors", v.id === view.id ? "font-bold text-[#ffcf8a]" : "font-semibold text-[#b9c6dc] group-hover:text-snow")}>{v.label}</span>
+                  <span className={cn("numeral text-2xl leading-none whitespace-nowrap transition-colors", v.id === view.id ? "text-[#ffcf8a]" : "text-[#d0d6c0] group-hover:text-lime")}>{v.count}</span>
+                  <span className={cn("text-sm leading-tight transition-colors", v.id === view.id ? "font-bold text-[#ffcf8a]" : "font-semibold text-[#d0d6c0] group-hover:text-lime")}>{v.label}</span>
                   <StatusChip status={v.status} tone="dark" />
                 </button>
               </li>
@@ -322,7 +322,7 @@ export function AdminDashboardPreview() {
                 onClick={() => pickArea(s)}
                 className={cn(
                   "h-11 rounded-full px-3.5 text-sm font-semibold transition-colors focus-visible:ring-2 focus-visible:ring-ice focus-visible:outline-none",
-                  scope === s ? "bg-[#ffcf8a] text-ink-900" : "text-[#b9c6dc] hover:text-snow",
+                  scope === s ? "bg-[#ffcf8a] text-wall-deep" : "text-[#d0d6c0] hover:text-lime",
                 )}
               >
                 {s === "all" ? "All homes" : s}
@@ -330,8 +330,8 @@ export function AdminDashboardPreview() {
             ))}
           </div>
           <div className="mt-5">
-            <h3 className="display text-3xl text-snow">{view.label}</h3>
-            <p className="mt-1.5 text-sm text-pretty text-[#b9c6dc]">{view.hint}</p>
+            <h3 className="display text-3xl text-lime">{view.label}</h3>
+            <p className="mt-1.5 text-sm text-pretty text-[#d0d6c0]">{view.hint}</p>
             {view.groups.map((g) => (
               <RegisterGroup key={g.title} group={g} chosen={chosen} onPick={pickRow} />
             ))}
@@ -350,7 +350,7 @@ export function AdminDashboardPreview() {
 }
 
 const round =
-  "inline-flex w-14 min-h-16 shrink-0 flex-col items-center justify-center gap-1.5 self-center rounded-2xl font-semibold text-[#c5d3ee] transition-colors hover:text-snow focus-visible:ring-2 focus-visible:ring-ice focus-visible:outline-none disabled:opacity-60"
+  "inline-flex w-14 min-h-16 shrink-0 flex-col items-center justify-center gap-1.5 self-center rounded-2xl font-semibold text-[#dfe3cd] transition-colors hover:text-lime focus-visible:ring-2 focus-visible:ring-ice focus-visible:outline-none disabled:opacity-60"
 
 function areaPlate(asha: Asha) {
   const listed = HOMES.filter((h) => h.asha === asha && h.list !== "off")
@@ -362,17 +362,17 @@ function RegisterGroup({ group, chosen, onPick }: { group: Group; chosen: string
   const count = group.codes?.length ?? group.rows?.length ?? 0
   if (count === 0)
     return (
-      <p className="mt-5 flex items-center gap-2 border-t border-white/12 pt-3 text-sm text-[#b9c6dc]">
+      <p className="mt-5 flex items-center gap-2 border-t border-white/12 pt-3 text-sm text-[#d0d6c0]">
         {group.look && <Lamp look={group.look} />}
         {group.title}: none
       </p>
     )
   return (
     <div className="mt-5">
-      <p className="flex items-center gap-2 text-sm font-semibold text-[#b9c6dc]">
+      <p className="flex items-center gap-2 text-sm font-semibold text-[#d0d6c0]">
         {group.look && <Lamp look={group.look} />}
         {group.title}
-        <span className="text-snow tabular-nums">{count}</span>
+        <span className="text-lime tabular-nums">{count}</span>
         {group.planned && <StatusChip status="planned" tone="dark" className="ml-auto" />}
       </p>
       {group.codes && (
@@ -385,7 +385,7 @@ function RegisterGroup({ group, chosen, onPick }: { group: Group; chosen: string
                 onClick={() => onPick(code)}
                 className={cn(
                   "h-11 rounded-lg px-2.5 text-sm font-semibold tabular-nums ring-1 transition-colors ring-inset focus-visible:ring-2 focus-visible:ring-ice focus-visible:outline-none",
-                  chosen === code ? "bg-snow text-ink-900 ring-snow" : "text-snow ring-white/15 hover:bg-white/8",
+                  chosen === code ? "bg-snow text-wall-deep ring-snow" : "text-lime ring-white/15 hover:bg-white/8",
                 )}
               >
                 {code}
@@ -402,10 +402,10 @@ function RegisterGroup({ group, chosen, onPick }: { group: Group; chosen: string
                 <span className="mt-1 w-3.5 shrink-0">{r.look && <Lamp look={r.look} />}</span>
                 <span className="min-w-0 flex-1">
                   <span className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
-                    <span className="text-sm leading-tight font-semibold text-snow">{r.title}</span>
+                    <span className="text-sm leading-tight font-semibold text-lime">{r.title}</span>
                     {r.aside}
                   </span>
-                  {r.text && <span className="block text-sm leading-snug text-pretty text-[#b9c6dc]">{r.text}</span>}
+                  {r.text && <span className="block text-sm leading-snug text-pretty text-[#d0d6c0]">{r.text}</span>}
                 </span>
               </>
             )
