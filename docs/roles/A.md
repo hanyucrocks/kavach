@@ -26,21 +26,26 @@ Member B owns the cloud stack, the apps and WhatsApp.
 - **Both of you, together only:** `docs/SPEC.md` and `frontend/src/lib/api-types.ts`. Changes to these go in a `spec:` commit, after B agrees.
 - **Everything else is B's.** That includes `template.yaml`, so ask B before adding memory or packages there.
 
-## Already built (Fri 18, 09:00)
+## Already built (Sat 19, 03:30)
 
 - **measureFn:** the counter, the quality gate and `POST /measure`. Merged, and live on the deployed stack.
 - **Capture module** (`frontend/src/asha/capture/`, PR #5, merged):
   - consent, aim, preflight, the indicator, the live wave, the shake warning and retry instructions;
   - the tap counter, and `withHandCount` / `countForTriage` for verification;
   - a dev page for phone testing. See its README.
+- **The camera in the ASHA app** (#13, merged Fri 17:55): the Measure screen takes the camera count, and asks for a hand count when the camera count alone would raise the triage. Checked on an iPhone.
+- **Validation set 1** (Fri 18, 13:17–14:29, `camera-v1`, [session log](../../validation/session-log.md)): 8 counted readings, every one within ±1/min of the metronome (mean absolute error 0.5/min). Refusals: 4 of 12 saved readings, 7 of 15 attempts. The shaken reading was refused (1 of 1). The Fri 12:00 go/no-go passed with the first reading, at 13:21, so the camera is the main method.
+- **watchlistFn** (#12, merged Fri 15:38): the cold-night list with four dimensions, tiers, statuses, forecast freshness, the demo forecast override, reasons and the route, sending one WhatsApp message per list. Points and tiers are in `backend/functions/watchlist/rules.json`, and the response shape is in SPEC (`GET /watchlist`). Row 45 records the choices the plan left open.
 - **Triage rules from published guidelines** ([SPEC-TRIAGE-DRAFT.md](../SPEC-TRIAGE-DRAFT.md), row 13). B coded them in `backend/functions/visits/triage_rules.json`.
 - **Hindi template text** ([TEMPLATES.md](../TEMPLATES.md)).
 - **`validation/`:** turns clips and phone readings into the accuracy table, with the hand-count cross-check (`hand_bpm`) and the go/no-go verdict.
-- **Tests:** 36 in `validation/`, all passing. 4 of them check that the phone port matches `extract.py` exactly.
+- **Tests,** all passing on Sat 19, 03:30: 36 in `validation/` (4 of them check that the phone port matches `extract.py` exactly), and 38 for watchlistFn.
+- **In review:** #15, the tracker fix (`camera-v2`, row 46); #16, the README; #17, PLAN-CHANGES rows 47–53.
 - **Not yet:**
-  - a single real clip or phone reading;
-  - a run on a real phone;
-  - watchlistFn, which is still a stub.
+  - `docs/AUDIO.md`: the audio script, first aid and copy check (row 49);
+  - the accuracy chart (row 47);
+  - validation sets 2–3 and the blanket rig;
+  - the D2 `spec:` commit that settles SPEC §6 (row 39).
 
 ## Your schedule
 
@@ -50,33 +55,38 @@ Times are IST, from plan v2 §13 (p.23). "A missed checkpoint means switching to
 |---|---|---|
 | Thu 8–18 (past) | Template text, triage draft, measureFn on synthetic data | Thu 18:00 checkpoint missed: no clips |
 | Thu 20–23 (past) | Record 6 clips and a shaken one; tune; merge `a/measure`; start the capture module | Merged and built the capture module. Clips not recorded: see row 41 |
-| Fri 8–12 | Capture live against `/measure`; consent, indicator, preflight; tap counter | Code is done; run it on a real phone. Phone testing needs B's PR #9 (`/api` proxy) |
-| **Fri 12:00 go/no-go** (joint) | A live count within ±3/min of the metronome makes the camera the main method | If it fails: the demo loop runs on tap counting; the camera stays in the app and video, labelled experimental; camera work continues until Sat 14:00. Never remove the camera (v2 §6) |
-| Fri 12–18 | Live wave, retry instructions (both done); validation recordings | Protocol in `validation/README.md`. Row 42 proposes starting watchlistFn at about 14:00 |
-| Fri 18–23 | watchlistFn: forecast with the demo override, dimensions, tiers, statuses, freshness, reasons, route | Hand to B by 23:00, in the v2 WatchLists shape (row 39) |
-| **Fri 23:00 checkpoint** (joint) | Full loop: ASHA → CHO taps on WhatsApp → ASHA hears the reply, plus E2E steps 1–8 | Pass → P1b on Saturday; miss → P1b becomes "planned" |
-| Sat 8–14 | Validation table with refusal rate; rules config; audio script; emergency content | First aid from the Indian First Aid Manual 2016 (row 13) |
-| Sat 14–18 | Bug bash on real phones, hallway test (row 9), full E2E run of scenarios A–G | Screen-record each run (row 10) |
+| Fri 8–12 (past) | Capture live against `/measure`; consent, indicator, preflight; tap counter | Done. Set 1 ran on the phone itself (row 41), not on recorded clips |
+| **Fri 12:00 go/no-go** (joint, past) | A live count within ±3/min of the metronome makes the camera the main method | Passed at 13:21 with set 1's first reading (20/min, counted 20). The camera is the main method, with tap counting as the per-reading fallback |
+| Fri 12–18 (past) | Live wave, retry instructions; validation recordings | Set 1 recorded (13:17–14:29); the camera added to the Measure screen (#13); watchlistFn started early (row 42) |
+| Fri 18–23 (past) | watchlistFn: forecast with the demo override, dimensions, tiers, statuses, freshness, reasons, route | Handed to B early: merged Fri 15:38 (#12). Rows 47 (chart) and 49 (AUDIO.md) were planned for this slot and aren't done |
+| **Fri 23:00 checkpoint** (joint, past) | Full loop: ASHA → CHO taps on WhatsApp → ASHA hears the reply, plus E2E steps 1–8 | **Missed:** steps 1–4 passed at 23:42–23:43 (#20); steps 5–8 and the WhatsApp tap move to Sat morning. P1b becomes "planned" (B's call on #19; confirm at the 9:00 sync) |
+| Sat 8–14 | Validation table with refusal rate; rules config; audio script; emergency content | In row 52's order (proposed): E2E steps 5, 5b and 6 at 08:00; `docs/AUDIO.md` by 10:00, with first aid checked against the Indian First Aid Manual 2016 (row 13); step 8 once #19 is deployed; merge #15, then set 2 on `camera-v2` with the rig and 3 shaken readings; the table and the chart; set 3 only if time is left. The rules config is done (`rules.json`). Row 19's tuning is P2: don't start it |
+| Sat 14–18 | Bug bash on real phones, hallway test (row 9), full E2E run of scenarios A–G | Screen-record each run (row 10). At 17:30, the status pass with B (row 53) |
 | **Sat 18:00 feature freeze** | Nothing new after this | |
-| Sat 18–23 | Shoot the video (both) | Open the 24-hour WhatsApp windows first |
+| Sat 18–23 | Shoot the video (both) | Before the shoot, every phone sends "Hi" to the test number again (row 48). The AWS segment uses B's recordings from the morning run (row 51) |
 | Sun 8–14 | Final script, voice-over, README accuracy section and integration table (row 24) | |
 | Sun 14–18 | Review the writeup | |
 | Sun 18–20 (both) | Upload to YouTube (unlisted), check the link signed out, make the repo public, submit by 20:00 | The form closes at midnight |
 
-Hours before the freeze (v2 §12): 32 against about 28 available, so the P-levels and the cut order decide what lands. Your P0 items are the live camera count with the quality gate and tap fallback, and the watch list with reasons. The camera is never cut.
+Hours before the freeze (v2 §12): 32 against about 28 available, so the P-levels and the cut order decide what lands. Your P0 items are the live camera count with the quality gate and tap fallback, and the watch list with reasons; both are built. The camera is never cut. After the Fri 23:00 miss, P1b goes to "planned" and P2 isn't started (v2 §12).
 
 ## What you owe B (v2 §12 hand-offs)
 
 | To B | Due | Status |
 |---|---|---|
-| A working `POST /measure`, the capture component and the tap counter | Fri 12:00 | Merged; `/measure` live. A real-phone run is still to do |
-| Watch-list output in the v2 WatchLists shape | Fri 23:00 | Not started; needs the shape agreed (row 39) |
-| Audio script, first-aid script, UI copy check (including the draft Hindi in `capture/copy.ts`) | Sat morning | Not started |
+| A working `POST /measure`, the capture component and the tap counter | Fri 12:00 | Done: `/measure` live, the camera on the Measure screen (#13), run on real phones in set 1 and the #13 iPhone check |
+| Watch-list output in the v2 WatchLists shape | Fri 23:00 | Done Fri 15:38 (#12); the shape is in SPEC |
+| Audio script, first-aid script, UI copy check (including the draft Hindi in `capture/copy.ts` and the first aid on B's Emergency screen) | Sat ~10:00 (row 49) | Not started. Goes in `docs/AUDIO.md`; B makes the Polly clips from it |
+| E2E steps 5, 5b, 6 and 8; confirm step 4 from your recording and fill the Recording column (#20) | Sat 08:00 | Steps 5, 5b and 6 don't need #19; step 8 waits for its deploy |
+| Reviews: #20, then #18 (B's order; #19 is approved) | Sat morning | |
 
 ## What you need from B
 
 - ~~The stack's `ApiUrl`~~: `https://tipjvbajgi.execute-api.ap-southeast-2.amazonaws.com` (Sydney).
 - ~~Seed data with lat, lon and homeRisk~~: on main in `backend/seed/seed_demo.py`, with `Staff.availableMin`.
-- Merge PR #9. The deployed CORS no longer allows the laptop's Wi-Fi address, so phone testing goes through its `/api` proxy.
-- Agreement on PLAN-CHANGES rows 1–27 (folded into v2) and on the D2 `spec:` commit (row 39).
-- A budget alert on the AWS account (row 16).
+- ~~Merge PR #9~~: merged Fri 18.
+- Merge #19 and deploy `main` before E2E step 7; then steps 7 and 9, and the results for steps 5–9 in #20.
+- The Polly clips from `docs/AUDIO.md`, at about 10:00 (row 49).
+- Reviews of #15, #16 and #17.
+- Agreement on the rows waiting for B: 1–27 (folded into v2), 38 (B.md and SPLIT still point at v1), 39 (the D2 `spec:` commit), 41, 43, 45 (g) and 51–53.
+- A budget alert on the AWS account (row 16). Nothing pushed shows it yet.
