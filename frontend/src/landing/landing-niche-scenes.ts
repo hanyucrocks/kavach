@@ -1565,102 +1565,180 @@ const block: Niche = {
   built: true,
   lampSide: 1,
   need: 4.1,
-  depth: 2.9,
-  loop: 12,
-  still: 4.4,
+  loop: 13,
+  still: 9,
   build(k, g) {
-    mural(k, g, 4, 1.6, [0, 2.35, -2.7], (p, W, H) => {
-      p.lineWidth = 4
-      for (let j = 1; j < 4; j++) {
+    // A string of mango leaves over the board, as over a door. Its ends go behind the board.
+    mural(k, g, 3, 0.8, [0.12, 2.1, -1.6], (p, W, H) => {
+      const line = (x: number) => H * (0.72 - 0.66 * Math.sin((x / W) * Math.PI))
+      p.lineWidth = 5
+      p.beginPath()
+      for (let x = 0; x <= W; x += 6) p.lineTo(x, line(x))
+      p.stroke()
+      for (let i = 0; i < 13; i++) {
+        const x = W * (0.08 + i * 0.07)
+        const y = line(x)
         p.beginPath()
-        for (let x = 0; x <= W; x += 8) p.lineTo(x, H * (0.34 + j * 0.14) + Math.sin(x / 90 + j) * 24 + Math.sin(x / 41 + j * 2) * 9)
-        p.stroke()
-      }
-    }, 0.38)
-    // The whole block on a turntable.
-    const tilt = k.group(g, [0, 0.62, -1.5])
-    tilt.rotation.x = 0.36
-    const R = 1.5
-    k.put(g, k.turned([[0, 0], [0.62, 0], [0.64, 0.06], [0.3, 0.14], [0.2, 0.3], [0.3, 0.42], [0, 0.44]], 40), k.lacquer(C.madder), [0, 0, -1.5])
-    const table = k.group(tilt)
-    const land = k.paint(900, 900, (p) => {
-      p.fillStyle = "#e9eef6"
-      p.fillRect(0, 0, 900, 900)
-      for (const [x, y, r, c] of [[250, 300, 170, "#cfdcc4"], [640, 260, 150, "#d8e2ef"], [620, 640, 190, "#cfdcc4"], [260, 640, 140, "#dfe6f0"]] as const) {
-        p.fillStyle = c
-        p.beginPath()
-        p.ellipse(x, y, r, r * 0.74, 0.4, 0, 7)
+        p.moveTo(x, y)
+        p.quadraticCurveTo(x - 19, y + 24, x, y + 60)
+        p.quadraticCurveTo(x + 19, y + 24, x, y)
         p.fill()
       }
-      // Paths from the centre to every lane, and one pond.
-      p.strokeStyle = "#c79a6a"
-      p.lineWidth = 24
+    }, 0.42)
+    // Three rails, in the block view's own order and words. Cards hang from them.
+    const ROWS = [1.61, 1.02, 0.43]
+    const SLOTS = [0.38, 1.11]
+    const FRONT = 0.2
+    const board = k.group(g, [0.14, 0.08, -0.86])
+    board.rotation.x = -0.07
+    k.put(board, k.block(3.46, 2.08, 0.12, 0.1), k.lacquer(C.marigold), [0, 1.02, -0.02])
+    decal(k, board, 3.4, 2.02, [0, 1.02, 0.043], 200, (p, W, H) => {
+      p.strokeStyle = C.madder
+      p.lineWidth = 9
       p.lineCap = "round"
+      p.setLineDash([0.1, 21])
       p.beginPath()
-      p.arc(450, 450, 265, 0, 7)
-      for (let i = 0; i < 4; i++) {
-        const a = (i / 4) * TURN + 0.5
-        p.moveTo(450, 450)
-        p.lineTo(450 + Math.cos(a) * 265, 450 + Math.sin(a) * 265)
-      }
+      p.roundRect(13, 13, W - 26, H - 26, 12)
       p.stroke()
-      p.fillStyle = "#6fb6cf"
-      p.beginPath()
-      p.ellipse(700, 440, 62, 44, 0.3, 0, 7)
-      p.fill()
     })
-    k.put(table, new THREE.CylinderGeometry(R, R - 0.05, 0.13, 72), [k.lacquer(C.marigold), k.matte("#ffffff", { map: land }), k.lacquer(C.wood)])
-    k.put(table, new THREE.TorusGeometry(R, 0.035, 10, 80), k.lacquer(C.madder), [0, 0.065, 0]).rotation.x = Math.PI / 2
-    const TOP = 0.066
-    // The health centre, in the middle.
-    const centre = k.group(table, [0, TOP, 0])
-    k.put(centre, k.block(0.5, 0.34, 0.38, 0.03), k.lacquer("#f8f3e8"), [0, 0.17, 0])
-    k.put(centre, k.block(0.58, 0.06, 0.46, 0.025), k.lacquer(C.leaf), [0, 0.37, 0])
-    for (const r of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) {
-      const side = k.group(centre)
-      side.rotation.y = r
-      decal(k, side, 0.2, 0.2, [0, 0.19, r % Math.PI ? 0.253 : 0.193], 300, (p, W, H) => {
-        p.fillStyle = "#1b8a66"
-        p.fillRect(W * 0.38, H * 0.12, W * 0.24, H * 0.76)
-        p.fillRect(W * 0.12, H * 0.38, W * 0.76, H * 0.24)
+    k.put(board, k.block(3.2, 1.84, 0.12, 0.05), k.lacquer(C.indigo), [0, 1.02, 0.03])
+    k.put(g, k.block(2.6, 0.12, 0.5, 0.045), k.lacquer(C.madder), [0.14, 0.06, -0.8])
+    // The health officer, looking up at it.
+    doll(k, g, [-1.79, 0, -0.5], 0.98, { body: "#f3ead8", hair: "#1f1512", veil: C.leaf, trim: C.madder }).rotation.y = 0.75
+    const words = [["Open", "emergencies"], ["No reply", "in time"], ["Waiting for", "the CHO"]]
+    decal(k, board, 3.14, 1.78, [0, 1.02, 0.093], 280, (p, W, H) => {
+      words.forEach((two, i) => {
+        const v = H * (1 / 6 + i / 3)
+        pill(p, 8, v - H * 0.15, W - 16, H * 0.3, 20, "#1d2f63")
+        two.forEach((word, j) => write(p, word, W * 0.168, v + (j ? 25 : -21), 47, C.cream, LATIN, "left", 600))
       })
-    }
-    const tiles = [C.madder, C.indigo, "#c8643a", C.plum, C.leaf]
-    const spots = Array.from({ length: 10 }, (_, i) => {
-      const a = (i / 10) * TURN + 0.2
-      const r = i % 2 ? 1.18 : 0.68
-      return { x: Math.cos(a) * r, z: Math.sin(a) * r, a }
     })
-    spots.forEach((s, i) => {
-      const h = house(k, table, [s.x, TOP, s.z], { w: 0.3, h: 0.19, d: 0.24, wall: i % 3 ? "#ecd9b4" : "#dcb489", tile: tiles[i % 5], snow: i % 2 === 0 })
-      h.rotation.y = -s.a + Math.PI / 2
-    })
-    for (const [a, r, h] of [[0.5, 0.98, 0.36], [1.7, 0.96, 0.3], [2.9, 1.28, 0.4], [4.2, 0.95, 0.34], [5.4, 1.28, 0.38], [3.6, 0.42, 0.26]]) fir(k, table, [Math.cos(a) * r, TOP, Math.sin(a) * r], h, false)
-    // Open cases, most urgent first.
-    const pins = [
-      { at: spots[1], color: C.red, word: "1", ink: "#ffffff" },
-      { at: spots[5], color: "#e8a02c", word: "2", ink: C.ink },
-      { at: spots[8], color: "#e8a02c", word: "3", ink: C.ink },
-    ].map((s, i) => {
-      const stay = k.group(table, [s.at.x, TOP, s.at.z])
-      const pin = k.group(stay)
-      rod(k, pin, k.metal("#e2e6ee"), [0, 0.3, 0], [0, 0.74, 0], 0.014)
-      const head = k.group(pin, [0, 0.9, 0])
-      const coin = k.put(head, new THREE.CylinderGeometry(0.2, 0.2, 0.07, 36), k.lacquer(s.color))
-      coin.rotation.x = Math.PI / 2
-      decal(k, head, 0.3, 0.3, [0, 0, 0.037], 320, (p, W, H) => write(p, s.word, W / 2, H * 0.56, 82, s.ink))
-      return { stay, pin, head, at: 1.2 + i * 1.3 }
-    })
-    return (t) => {
-      const spin = (t / 12) * TURN
-      table.rotation.y = spin
-      for (const p of pins) {
-        const gone = span(t, 10.6, 11.4)
-        p.pin.position.y = fall(t, p.at, 2.4) + gone * 2.6 + 0.04 * Math.max(0, Math.sin((t - p.at) * 2.2)) * (1 - gone)
-        p.pin.visible = t > p.at - 0.5 && gone < 1
-        // Always turned to face whoever is looking.
-        p.head.rotation.y = -spin
+    const brass = k.metal("#dba647")
+    for (const y of ROWS) {
+      rod(k, board, brass, [0, y + 0.21, FRONT], [1.49, y + 0.21, FRONT], 0.017)
+      for (const x of [0, 1.49]) {
+        rod(k, board, brass, [x, y + 0.21, 0.06], [x, y + 0.21, FRONT], 0.017)
+        k.put(board, new THREE.SphereGeometry(0.03, 14, 10), brass, [x, y + 0.21, FRONT])
       }
+    }
+    // What each rail is for: a siren, a clock and a message still waiting.
+    const ICON = -1.33
+    k.put(board, k.turned([[0, 0], [0.145, 0], [0.15, 0.03], [0.135, 0.07], [0, 0.07]], 28), k.lacquer(C.cream), [ICON, ROWS[0] - 0.14, 0.2])
+    const dome = k.lacquer(C.red, { emissive: "#ff4a2e", emissiveIntensity: 0 })
+    k.put(board, k.turned([[0, 0.2], [0.05, 0.195], [0.1, 0.14], [0.11, 0.05], [0.11, 0], [0, 0]], 28), dome, [ICON, ROWS[0] - 0.07, 0.2])
+    const shine = k.glow(board, "#ff6a3d", 1.15, [ICON, ROWS[0] + 0.02, 0.36])
+    const clock = k.group(board, [ICON, ROWS[1], 0.12])
+    k.put(clock, new THREE.CylinderGeometry(0.165, 0.165, 0.07, 36), brass).rotation.x = Math.PI / 2
+    decal(k, clock, 0.28, 0.28, [0, 0, 0.037], 420, (p, W) => {
+      p.fillStyle = "#fbf3e1"
+      p.beginPath()
+      p.arc(W / 2, W / 2, W / 2, 0, 7)
+      p.fill()
+      p.fillStyle = C.ink
+      for (let i = 0; i < 12; i++) {
+        p.beginPath()
+        p.arc(W / 2 + Math.cos((i / 12) * TURN) * W * 0.4, W / 2 + Math.sin((i / 12) * TURN) * W * 0.4, i % 3 ? 2.2 : 4.5, 0, 7)
+        p.fill()
+      }
+    })
+    const ink = k.lacquer(C.ink)
+    const hand = (long: number, r: number, z: number) => {
+      const h = k.group(clock, [0, 0, z])
+      rod(k, h, ink, [0, -0.015, 0], [0, long, 0], r)
+      return h
+    }
+    const hour = hand(0.066, 0.011, 0.047)
+    const minute = hand(0.105, 0.008, 0.06)
+    const ask = k.group(board, [ICON, ROWS[2], 0.12])
+    k.put(ask, k.block(0.33, 0.22, 0.07, 0.035), k.lacquer(C.cream), [0, 0.02, 0])
+    k.put(ask, k.block(0.09, 0.09, 0.06, 0.012), k.lacquer(C.cream), [-0.085, -0.085, 0]).rotation.z = Math.PI / 4
+    const dots = [-0.085, 0, 0.085].map((x) => k.put(ask, new THREE.SphereGeometry(0.023, 12, 10), ink, [x, 0.02, 0.04], false))
+
+    // The open cases, from the page's sample data. Each has its triage colour, a symbol and the home's code.
+    const card = (code: string, color: string, symbol: (p: Pen, x: number, y: number) => void) => {
+      const c = k.group(board)
+      for (const x of [-0.23, 0.23]) k.put(c, new THREE.TorusGeometry(0.034, 0.009, 8, 18), brass, [x, -0.008, 0]).rotation.y = Math.PI / 2
+      k.put(c, k.block(0.7, 0.39, 0.055, 0.04), k.lacquer("#fbf3e1"), [0, -0.225, 0])
+      decal(k, c, 0.67, 0.36, [0, -0.225, 0.03], 390, (p, W, H) => {
+        pill(p, 0, 0, W * 0.38, H, 13, color)
+        symbol(p, W * 0.19, H * 0.5)
+        write(p, code, W * 0.69, H * 0.54, 64, C.ink)
+      })
+      return c
+    }
+    const sharp = (p: Pen, sides: number, x: number, y: number, r: number, turn: number) => {
+      p.fillStyle = "#ffffff"
+      p.beginPath()
+      for (let i = 0; i < sides; i++) p.lineTo(x + Math.cos((i / sides) * TURN + turn) * r, y + Math.sin((i / sides) * TURN + turn) * r)
+      p.closePath()
+      p.fill()
+    }
+    const cases = {
+      yellow: card("H-13", C.marigold, (p, x, y) => {
+        p.fillStyle = C.ink
+        p.beginPath()
+        p.moveTo(x, y - 34)
+        p.lineTo(x + 37, y + 30)
+        p.lineTo(x - 37, y + 30)
+        p.closePath()
+        p.fill()
+        write(p, "!", x, y + 10, 46, C.marigold)
+      }),
+      red: card("H-07", C.red, (p, x, y) => {
+        sharp(p, 8, x, y, 37, Math.PI / 8)
+        write(p, "!", x, y + 4, 54, C.red)
+      }),
+      emergency: card("H-28", "#8a1230", (p, x, y) => {
+        p.fillStyle = "#ffffff"
+        p.beginPath()
+        p.arc(x, y + 14, 23, Math.PI, 0)
+        p.fill()
+        p.fillRect(x - 32, y + 18, 64, 12)
+        p.strokeStyle = "#ffffff"
+        p.lineWidth = 7
+        p.lineCap = "round"
+        for (const a of [-2.5, -Math.PI / 2, -0.64]) {
+          p.beginPath()
+          p.moveTo(x + Math.cos(a) * 33, y + 12 + Math.sin(a) * 33)
+          p.lineTo(x + Math.cos(a) * 45, y + 12 + Math.sin(a) * 45)
+          p.stroke()
+        }
+      }),
+    }
+    const LAND = { yellow: 0.9, red: 3.2, emergency: 7.6 }
+    const RAIL = ROWS.map((y) => y + 0.21)
+    const hang = (c: THREE.Group, t: number, at: number, x: number, y: number, z: number, swing: number) => {
+      const away = span(t, 11.2, 12.1)
+      const up = fall(t, at, 2.2) + away * 2.6
+      c.position.set(x, y + up, FRONT + z + Math.min(0.22, up))
+      c.rotation.set(0.1 * ring(t, at, 8, 2.4), 0, 0.12 * ring(t, at, 6.5, 1.8) + swing)
+      c.visible = t > at - 0.5 && away < 1
+    }
+    return (t) => {
+      // RED goes ahead of the one already waiting, as the real list sorts it.
+      const aside = span(t, 2.45, 3.05)
+      // Nobody answered that one in time, so it moves up a rail.
+      const late = span(t, 5.3, 6.4)
+      hang(
+        cases.yellow,
+        t,
+        LAND.yellow,
+        lerp(SLOTS[0], SLOTS[1], aside * (1 - late)),
+        lerp(RAIL[2], RAIL[1], late),
+        Math.sin(late * Math.PI) * 0.34,
+        -0.1 * Math.sin(aside * Math.PI) * (1 - late) + 0.08 * ring(t, 6.4, 6.5, 1.8),
+      )
+      hang(cases.red, t, LAND.red, SLOTS[0], RAIL[2], 0, 0)
+      hang(cases.emergency, t, LAND.emergency, SLOTS[0], RAIL[0], 0, 0)
+      // The clock runs out, then winds on for the next round.
+      const turns = span(t, 3.7, 5.2) + span(t, 11.4, 12.8)
+      minute.rotation.z = -turns * TURN * 2
+      hour.rotation.z = -turns * TURN * 0.5 - 0.9
+      clock.rotation.z = 0.16 * ring(t, 5.2, 26, 4)
+      const on = span(t, 7.6, 7.9) * (1 - span(t, 11.2, 11.9)) * (0.78 + 0.22 * Math.cos((t - 7.9) * 3.4))
+      dome.emissiveIntensity = on * 1.25
+      shine.material.opacity = on * 0.7
+      dots.forEach((d, i) => d.scale.setScalar(1 + 0.45 * Math.max(0, Math.sin(t * 3.2 - i * 0.8))))
     }
   },
 }
