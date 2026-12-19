@@ -119,13 +119,13 @@ WhatsApp goes through Meta's WhatsApp Cloud API on its free test number.
 | eSanjeevani teleconsultation | Planned | "Send to doctor" is recorded, and the CHO arranges the doctor outside Kavach |
 | IMD cold-wave warnings | Planned | Only the forecast minimum decides a cold night today |
 
-## Status (Sat 19 Dec, 17:15)
+## Status (Sat 19 Dec, 18:05)
 
-- ✅ The watch list reached a real phone on WhatsApp, once per list.
+- ✅ The 6 PM run works by itself. On Sat 19 Dec it read the real forecast (9.3 °C), made the list and sent it to the ASHA's phone on WhatsApp at 18:00.
 - ✅ The camera count works on a real iPhone (validation set 1).
 - ✅ The ASHA app and the CHO dashboard are live on the hosted site.
 - ✅ 186 automated tests pass: 147 for the backend, 39 for the breath count.
-- ⏳ Still to confirm on real phones: the CHO's WhatsApp tap reaching the ASHA as a reply, the alert to the block officer, the follow-up reminder, the emergency alert, sending saved visits after being offline, and the scheduled 6 PM run.
+- ⏳ Still to confirm on real phones: the CHO's WhatsApp tap reaching the ASHA as a reply, the alert to the block officer, the follow-up reminder, the emergency alert, and sending saved visits after being offline.
 - ⏳ Still to do: a validation set on `camera-v2`.
 
 ## Run it
