@@ -39,7 +39,16 @@ export default defineConfig(({ mode }) => {
           // Precache the app shell, fonts and the emergency screen so they work offline.
           globPatterns: ['**/*.{js,css,html,svg,woff2}'],
           // Hindi + English only: skip font subsets a low-end phone would download for nothing.
-          globIgnores: ['**/*-{cyrillic,cyrillic-ext,greek,greek-ext,vietnamese}-*.woff2'],
+          // The landing page isn't part of the phone app either: leave it out of the precache.
+          globIgnores: [
+            '**/*-{cyrillic,cyrillic-ext,greek,greek-ext,vietnamese}-*.woff2',
+            'landing/**',
+            'assets/landing-*',
+            'assets/anek-*',
+            'assets/mukta-*',
+          ],
+          // ...and never answer /landing/ with the cached ASHA app: it always comes from the network.
+          navigateFallbackDenylist: [/^\/landing(\/|$)/],
         },
       }),
     ],
@@ -59,6 +68,8 @@ export default defineConfig(({ mode }) => {
         input: {
           asha: path.resolve(root, 'index.html'),
           cho: path.resolve(root, 'cho/index.html'),
+          // Landing page at /landing/ (PLAN-CHANGES row 44). Routes for the app are unchanged.
+          landing: path.resolve(root, 'landing/index.html'),
         },
       },
     },
