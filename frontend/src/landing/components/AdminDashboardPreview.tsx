@@ -1,11 +1,10 @@
-import { Activity, BellRing, CircleCheck, CircleDashed, LayoutDashboard, List, MapPin, Send, Siren, TriangleAlert, Users } from "lucide-react"
-import { useMemo, useState, type ReactNode } from "react"
+import { ArrowUpRight, Pause, Play, Snowflake } from "lucide-react"
+import { useCallback, useMemo, useRef, useState, type ReactNode } from "react"
 
 import { TriageBadge } from "@/components/TriageBadge"
 import { cn } from "@/lib/utils"
 
 import {
-  ALERTS,
   ASHAS,
   FEED,
   HOMES,
@@ -16,533 +15,434 @@ import {
   homeByCode,
   homeLabel,
   type Asha,
-  type HomeStatus,
-  type ReferralStatus,
+  type FeedEvent,
+  type Home,
+  type Referral,
 } from "../data/demo"
-import { Container, DemoTag, Reveal, Section, SectionHeading, StatusChip } from "./ui"
-import { StatusLegend, StatusShape, VillageMap } from "./VillageMap"
+import type { Status } from "../data/content"
+import { useOnScreen, useReducedMotion } from "../hooks"
+import type { GlobeHandle, Light } from "../landing-globe"
+import { BlockGlobe, type GlobeState } from "./BlockGlobe"
+import { Container, DemoTag, SectionHeading, StatusChip } from "./ui"
 
-type Tab = "overview" | "referrals" | "homes"
 type Scope = Asha | "all"
+type ViewId = "cases" | "seen" | "order" | "support" | "evening"
+type Look = Pick<Light, "color" | "glow" | "beam">
 
-const TABS: { id: Tab; label: string; icon: typeof List }[] = [
-  { id: "overview", label: "Overview", icon: LayoutDashboard },
-  { id: "referrals", label: "Referrals", icon: Send },
-  { id: "homes", label: "Homes", icon: List },
-]
+/** What each light in the globe means. A home that still needs somebody has a light standing over it. */
+const LOOK = {
+  emergency: { color: "#ff3f63", glow: 1, beam: "whole" },
+  waiting: { color: "#ffa632", glow: 1, beam: "whole" },
+  answered: { color: "#35cdb9", glow: 0.75, beam: "none" },
+  urgent: { color: "#ff3f63", glow: 1, beam: "whole" },
+  inTime: { color: "#ffb75e", glow: 0.7, beam: "none" },
+  unreached: { color: "#ff3f63", glow: 0.9, beam: "broken" },
+  notCovered: { color: "#8fb4ff", glow: 0.8, beam: "broken" },
+  news: { color: "#8fdcef", glow: 0.9, beam: "whole" },
+} as const satisfies Record<string, Look>
 
-export function AdminDashboardPreview() {
-  const [tab, setTab] = useState<Tab>("overview")
-  const [scope, setScope] = useState<Scope>("all")
-  const [selected, setSelected] = useState<string | null>("H-21")
-
-  const data = useMemo(() => summarize(scope), [scope])
-
-  return (
-    <Section id="command" tone="dark" labelledBy="command-title" className="py-24 sm:py-32">
-      <div aria-hidden="true" className="bg-grid-dark absolute inset-0 -z-10 [mask-image:linear-gradient(to_bottom,transparent,black_20%,black_80%,transparent)] opacity-60" />
-      <Container>
-        <SectionHeading
-          id="command-title"
-          tone="dark"
-          title="Who is still waiting for an answer?"
-          sub="The block view shows the CHO and block officer every open case. Today it lists referrals, escalations and emergencies. The preview below has 30 homes, all made up. It also shows what we'll add next, marked Planned."
-        />
-
-        <Reveal className="mt-12">
-          <div className="glass-strong overflow-hidden rounded-[1.6rem] shadow-[0_40px_120px_-50px_rgb(58_165_194/0.4)]">
-            {/* title bar */}
-            <div className="flex flex-wrap items-center gap-3 border-b border-white/10 px-4 py-3 sm:px-5">
-              <LayoutDashboard className="size-4 text-ice" aria-hidden="true" />
-              <p className="text-sm font-semibold text-snow">
-                Block view<span className="font-normal text-mist">, 5 °C night</span>
-              </p>
-              <DemoTag tone="dark" className="ml-auto" />
-            </div>
-
-            {/* filters: one row, above everything they scope */}
-            <div className="flex flex-col gap-3 border-b border-white/10 px-4 py-3 sm:flex-row sm:items-center sm:px-5">
-              <div role="tablist" aria-label="Block view sections" className="flex gap-1 rounded-full bg-white/[0.05] p-1">
-                {TABS.map((t) => (
-                  <button
-                    key={t.id}
-                    type="button"
-                    role="tab"
-                    id={`tab-${t.id}`}
-                    aria-selected={tab === t.id}
-                    aria-controls={`tabpanel-${t.id}`}
-                    onClick={() => setTab(t.id)}
-                    className={cn(
-                      "inline-flex h-9 items-center justify-center gap-1.5 rounded-full px-3 text-sm font-semibold transition max-sm:flex-1 sm:px-3.5 focus-visible:ring-2 focus-visible:ring-ice focus-visible:outline-none",
-                      tab === t.id ? "bg-snow text-ink-900" : "text-mist hover:text-snow",
-                    )}
-                  >
-                    <t.icon className="size-4 max-sm:hidden" aria-hidden="true" />
-                    {t.label}
-                  </button>
-                ))}
-              </div>
-              <div className="flex items-center gap-2 sm:ml-auto">
-                <Users className="size-4 text-mist max-sm:hidden" aria-hidden="true" />
-                <span className="text-sm text-mist" id="scope-label">
-                  ASHA
-                </span>
-                <div role="group" aria-labelledby="scope-label" className="flex flex-wrap gap-1">
-                  {(["all", ...ASHAS] as Scope[]).map((s) => (
-                    <button
-                      key={s}
-                      type="button"
-                      aria-pressed={scope === s}
-                      onClick={() => setScope(s)}
-                      className={cn(
-                        "h-9 rounded-full px-3 text-sm font-medium ring-1 transition focus-visible:ring-2 focus-visible:ring-ice focus-visible:outline-none",
-                        scope === s ? "bg-ice/15 text-snow ring-ice/50" : "text-mist ring-white/10 hover:text-snow",
-                      )}
-                    >
-                      {s === "all" ? "All" : s}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
-
-            <div id={`tabpanel-${tab}`} role="tabpanel" aria-labelledby={`tab-${tab}`} className="p-3 sm:p-5">
-              {tab === "overview" && <Overview data={data} scope={scope} selected={selected} onSelect={setSelected} />}
-              {tab === "referrals" && <ReferralTable referrals={data.referrals} />}
-              {tab === "homes" && <HomeTable homes={data.listed} />}
-            </div>
-          </div>
-        </Reveal>
-      </Container>
-    </Section>
-  )
+interface Row {
+  key: string
+  home: string | null
+  look?: Look
+  title: ReactNode
+  text?: string
+  aside?: ReactNode
+}
+interface Group {
+  title: string
+  look?: Look
+  planned?: boolean
+  /** Full rows, or only the codes of the homes. */
+  rows?: Row[]
+  codes?: string[]
+}
+interface View {
+  id: ViewId
+  label: string
+  status: Status
+  hint: string
+  count: string
+  groups: Group[]
 }
 
-function summarize(scope: Scope) {
+const caseRow = (r: Referral, look?: Look): Row => ({
+  key: r.id,
+  home: r.home,
+  look,
+  title: homeLabel(r.home),
+  text: r.note + (r.bpm ? `. ${r.bpm} a minute` : ""),
+  aside: <TriageBadge triage={r.triage} size="sm" />,
+})
+
+const caseLook = (r: Referral): Look | undefined =>
+  r.status === "EMERGENCY_OPEN" ? LOOK.emergency : r.status === "PENDING_CHO" || r.status === "ESCALATED_SLA" ? LOOK.waiting : OPEN_STATUSES.includes(r.status) ? LOOK.answered : undefined
+
+const eventHome = (e: FeedEvent) => {
+  const code = e.text.match(/[HRE]-\d+/)?.[0]
+  return code?.startsWith("H") ? code : (REFERRALS.find((r) => r.id === code)?.home ?? null)
+}
+
+/** The five questions the block view answers, or will. Counts and groups follow the ASHA who is picked. */
+function views(scope: Scope): View[] {
   const homes = scope === "all" ? HOMES : HOMES.filter((h) => h.asha === scope)
-  const referrals = scope === "all" ? REFERRALS : REFERRALS.filter((r) => r.asha === scope)
+  const cases = scope === "all" ? REFERRALS : REFERRALS.filter((r) => r.asha === scope)
   const listed = homes.filter((h) => h.list !== "off")
-  const count = (s: HomeStatus) => listed.filter((h) => h.status === s).length
+  const codes = (keep: (h: Home) => boolean) => listed.filter(keep).map((h) => h.code)
+  const inState = (...s: Referral["status"][]) => s.flatMap((x) => cases.filter((r) => r.status === x)).map((r) => caseRow(r, caseLook(r)))
+  const seen = codes((h) => h.status === "VERIFIED")
+  const urgent = codes((h) => h.list === "t1")
+  const support = homes.filter((h) => h.supportNeeded)
+  const events = FEED.filter((e) => scope === "all" || e.asha === null || e.asha === scope)
+  return [
+    {
+      id: "cases",
+      label: "Open cases",
+      status: "built",
+      hint: "Emergencies first, then cases nobody answered in time.",
+      count: String(cases.filter((r) => OPEN_STATUSES.includes(r.status)).length),
+      groups: [
+        { title: "Waiting for an answer", rows: inState("EMERGENCY_OPEN", "ESCALATED_SLA", "PENDING_CHO") },
+        { title: "Answered, still open", rows: inState("ADVISED", "FOLLOW_UP_DUE") },
+        { title: "Closed tonight", planned: true, rows: inState("NOT_COMPLETED", "COMPLETED") },
+      ],
+    },
+    {
+      id: "seen",
+      label: "Seen tonight",
+      status: "planned",
+      hint: "A home nobody reached is never marked safe.",
+      count: `${seen.length} of ${listed.length}`,
+      groups: [
+        { title: STATUS_WORD.UNREACHABLE, look: LOOK.unreached, codes: codes((h) => h.status === "UNREACHABLE") },
+        { title: STATUS_WORD.UNVERIFIED, look: LOOK.waiting, codes: codes((h) => h.status === "UNVERIFIED") },
+        { title: STATUS_WORD.VERIFIED, look: LOOK.answered, codes: seen },
+      ],
+    },
+    {
+      id: "order",
+      label: "Urgent homes",
+      status: "planned",
+      hint: "Urgent homes are always on the list. The rest fill the time the ASHA has.",
+      count: String(urgent.length),
+      groups: [
+        { title: "Urgent, always on the list", look: LOOK.urgent, codes: urgent },
+        { title: "Not covered tonight", look: LOOK.notCovered, codes: codes((h) => h.list === "nc") },
+        { title: "Others she has time for", look: LOOK.inTime, codes: codes((h) => h.list === "t2") },
+      ],
+    },
+    {
+      id: "support",
+      label: "Support needed",
+      status: "planned",
+      hint: "Blanket and heating needs, so partners can act on them.",
+      count: String(support.length),
+      groups: [
+        {
+          title: "Not enough to keep warm",
+          rows: support.map((h) => ({ key: h.code, home: h.code, look: LOOK.waiting, title: homeLabel(h.code), text: h.reasons?.join(". ") })),
+        },
+      ],
+    },
+    {
+      id: "evening",
+      label: "The evening so far",
+      status: "planned",
+      hint: "What happened, in order. The lights come on in the same order.",
+      count: String(events.length),
+      groups: [
+        {
+          title: "Since 18:00",
+          rows: events.map((e) => ({
+            key: e.time,
+            home: eventHome(e),
+            look: eventHome(e) ? (e.tone === "alert" ? LOOK.emergency : e.tone === "warn" ? LOOK.waiting : e.tone === "good" ? { ...LOOK.answered, beam: "whole" } : LOOK.news) : undefined,
+            title: <span className="numeral text-lg">{e.time}</span>,
+            text: e.text,
+          })),
+        },
+      ],
+    },
+  ]
+}
+
+const homesIn = (v: View) => v.groups.flatMap((g) => (g.codes ?? []).concat((g.rows ?? []).flatMap((r) => r.home ?? [])))
+
+/** The plate in front of the globe: everything known about the chosen home. */
+function about(code: string): { title: string; text: string } {
+  const h = homeByCode(code)
+  const r = REFERRALS.find((x) => x.home === code)
+  if (!h) return { title: code, text: "" }
+  const state = h.status
+    ? STATUS_WORD[h.status] + (h.list === "t1" ? ", urgent" : h.list === "nc" ? ", not covered tonight" : h.score !== undefined ? `, score ${h.score}` : "")
+    : "Not on tonight's list"
   return {
-    homes,
-    referrals,
-    listed,
-    verified: count("VERIFIED"),
-    unverified: count("UNVERIFIED"),
-    unreachable: count("UNREACHABLE"),
-    tier1: listed.filter((h) => h.list === "t1").length,
-    tier2: listed.filter((h) => h.list === "t2").length,
-    notCovered: listed.filter((h) => h.list === "nc").length,
-    open: referrals.filter((r) => OPEN_STATUSES.includes(r.status)).length,
-    support: homes.filter((h) => h.supportNeeded).length,
-    emergencies: referrals.filter((r) => r.status === "EMERGENCY_OPEN").length,
-    feed: FEED.filter((e) => scope === "all" || e.asha === null || e.asha === scope),
+    title: homeLabel(code),
+    text: [`${h.asha}'s area`, r && REFERRAL_STATUS_TEXT[r.status], state, ...(h.reasons ?? [])].filter(Boolean).join(". ").replace(/(\d)-(\d)/g, "$1\u2011$2") + ".",
   }
 }
 
-type Data = ReturnType<typeof summarize>
+/** The block view, as the whole block under one glass. Every home in it is made up (data/demo.ts). */
+export function AdminDashboardPreview() {
+  const reduced = useReducedMotion()
+  const [viewId, setView] = useState<ViewId>("cases")
+  const [scope, setScope] = useState<Scope>("all")
+  const [chosen, setChosen] = useState<string | null>("H-28")
+  const [paused, setPaused] = useState(false)
+  const [state, setState] = useState<GlobeState>("loading")
+  const [box, onScreen] = useOnScreen<HTMLDivElement>()
+  const slot = useRef<HTMLDivElement>(null)
+  const globe = useRef<GlobeHandle | null>(null)
 
-function Overview({ data, scope, selected, onSelect }: { data: Data; scope: Scope; selected: string | null; onSelect: (c: string) => void }) {
-  const sel = selected ? homeByCode(selected) : undefined
-  const selRef = sel ? REFERRALS.find((r) => r.home === sel.code) : undefined
+  const all = useMemo(() => views(scope), [scope])
+  const view = all.find((v) => v.id === viewId) ?? all[0]
+  const lights = useMemo(
+    () =>
+      view.groups.flatMap((g) => [
+        ...(g.codes ?? []).flatMap((code) => (g.look ? [{ code, ...g.look }] : [])),
+        ...(g.rows ?? []).flatMap((r) => (r.home && r.look ? [{ code: r.home, ...r.look }] : [])),
+      ]),
+    [view],
+  )
+
+  const ask = (id: ViewId) => {
+    setView(id)
+    setChosen(homesIn(all.find((v) => v.id === id) ?? all[0])[0] ?? null)
+  }
+  const pickArea = (s: Scope) => {
+    setScope(s)
+    // One ASHA: her side comes to the front, and the plate says how far she has got.
+    setChosen(s === "all" ? (homesIn(views(s).find((v) => v.id === viewId) ?? all[0])[0] ?? null) : null)
+  }
+  const pick = useCallback((code: string) => setChosen(code), [])
+  const pickRow = (code: string) => {
+    setChosen(code)
+    // On a phone the globe is further up: bring it back, so what was picked can be seen.
+    const b = slot.current?.getBoundingClientRect()
+    if (b && b.top + b.height * 0.6 < 96) slot.current?.scrollIntoView({ block: "center", behavior: reduced ? "auto" : "smooth" })
+  }
+
+  const tag = useCallback(
+    (code: string) => {
+      const r = REFERRALS.find((x) => x.home === code)
+      if (viewId === "cases" && r) return REFERRAL_STATUS_TEXT[r.status]
+      const h = homeByCode(code)
+      if (!h?.status) return "Not on tonight's list"
+      return viewId === "support" && h.supportNeeded ? "Support needed" : h.list === "t1" ? `Urgent, ${STATUS_WORD[h.status].toLowerCase()}` : STATUS_WORD[h.status]
+    },
+    [viewId],
+  )
+
+  const plate = chosen ? about(chosen) : scope === "all" ? null : areaPlate(scope)
+  const moving = state === "ready" && !reduced
+
   return (
-    <div className="grid grid-cols-1 gap-3 lg:grid-cols-12">
-      {/* KPI row */}
-      <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:col-span-12 lg:grid-cols-8">
-        <Kpi label="Homes registered" value={data.homes.length} chip />
-        <Kpi label="Seen tonight" value={data.verified} mark="VERIFIED" chip />
-        <Kpi label="Not seen yet" value={data.unverified} mark="UNVERIFIED" chip />
-        <Kpi label="Couldn't reach" value={data.unreachable} mark="UNREACHABLE" chip />
-        <Kpi label="Urgent" value={data.tier1} chip />
-        <Kpi label="Open referrals" value={data.open} />
-        <Kpi label="Support needed" value={data.support} chip />
-        <Kpi label="Emergencies" value={data.emergencies} tone="alert" />
-      </ul>
-
-      {/* map */}
-      <Card className="lg:col-span-7" title="Homes" icon={MapPin} aside={<StatusChip status="planned" tone="dark" />}>
-        <VillageMap
-          homes={HOMES}
-          focusAsha={scope}
-          selected={selected}
-          onSelect={onSelect}
-          label="Drawing of the demo block. Select a home for details."
-        />
-        <StatusLegend className="mt-2" />
-        {sel && (
-          <div className="mt-3 flex flex-wrap items-start gap-3 rounded-xl bg-white/[0.04] p-3 ring-1 ring-white/[0.08]" aria-live="polite">
-            <div className="min-w-0 flex-1">
-              <p className="text-sm font-semibold text-snow">
-                {homeLabel(sel.code)} <span className="font-normal text-mist">in {sel.asha}'s area</span>
-              </p>
-              <p className="mt-0.5 text-xs text-mist">
-                {sel.status ? STATUS_WORD[sel.status] : "Not on tonight's list"}
-                {sel.list === "t1" && ", urgent"}
-                {sel.list === "t2" && sel.score !== undefined && `, score ${sel.score}`}
-                {sel.list === "nc" && ", not covered tonight"}
-                {sel.reasons && `. ${sel.reasons.join(". ")}.`}
-              </p>
-            </div>
-            {selRef && (
-              <span className="flex items-center gap-2 text-xs text-mist">
-                <TriageBadge triage={selRef.triage} size="sm" />
-                {REFERRAL_STATUS_TEXT[selRef.status]}
-              </span>
-            )}
-          </div>
-        )}
-        <p className="mt-2 text-xs text-mist">A drawing, not a real map.</p>
-      </Card>
-
-      <div className="grid content-start gap-3 lg:col-span-5">
-        <Card title="Tonight's homes" icon={CircleCheck} aside={<StatusChip status="planned" tone="dark" />}>
-          <Segmented
-            parts={[
-              { name: "Seen", n: data.verified, color: "var(--color-viz-verified)", status: "VERIFIED" },
-              { name: "Not seen yet", n: data.unverified, color: "var(--color-viz-unverified)", status: "UNVERIFIED" },
-              { name: "Couldn't reach", n: data.unreachable, color: "var(--color-viz-unreachable)", status: "UNREACHABLE" },
-            ]}
+    <section id="command" aria-labelledby="command-title" className="relative isolate overflow-hidden bg-ink-900 pt-20 pb-24 text-snow sm:pt-24 xl:pt-7 xl:pb-16">
+      <Container className="grid grid-cols-1 gap-x-10 gap-y-12 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] xl:grid-cols-[21.5rem_minmax(0,1fr)_21.5rem] xl:gap-x-6">
+        <div className="lg:max-xl:col-span-2 xl:pt-6">
+          <SectionHeading
+            id="command-title"
+            tone="dark"
+            title="Who is still waiting for an answer?"
+            sub={`The block view shows the CHO and block officer every open case. ${
+              reduced || state === "flat" ? "Here, the homes still waiting are lit." : "Shake this one: when the snow settles, the homes still waiting stay lit."
+            }`}
           />
-        </Card>
-
-        <Card title="Priority tonight" icon={TriangleAlert} aside={<StatusChip status="planned" tone="dark" />}>
-          <Bars
-            unit="homes"
-            rows={[
-              { name: "Urgent, always on the list", n: data.tier1 },
-              { name: "Others she has time for", n: data.tier2 },
-              { name: "Not covered tonight", n: data.notCovered },
-            ]}
-          />
-        </Card>
-
-        <Card title="Needs attention" icon={BellRing}>
-          <ul className="space-y-2">
-            {ALERTS.filter((a) => {
-              if (scope === "all") return true
-              const ref = REFERRALS.find((r) => r.id === a.code)
-              const home = homeByCode(a.code) ?? (ref ? homeByCode(ref.home) : undefined)
-              return home?.asha === scope
-            }).map((a) => (
-              <li key={a.title} className="flex gap-2.5 rounded-xl bg-white/[0.035] p-2.5 ring-1 ring-white/[0.06]">
-                {a.tone === "alert" ? (
-                  <Siren className="mt-0.5 size-4 shrink-0 text-[#ff8fa6]" aria-hidden="true" />
-                ) : a.tone === "warn" ? (
-                  <TriangleAlert className="mt-0.5 size-4 shrink-0 text-amber" aria-hidden="true" />
-                ) : (
-                  <CircleDashed className="mt-0.5 size-4 shrink-0 text-ice" aria-hidden="true" />
-                )}
-                <div>
-                  <p className="text-sm font-semibold text-snow">{a.title}</p>
-                  <p className="text-xs text-mist">{a.text}</p>
-                </div>
+          <DemoTag tone="dark" className="mt-5">
+            30 homes, all made up
+          </DemoTag>
+          <ul aria-label="What to look for" className="mt-7 border-b border-white/12 lg:max-xl:grid lg:max-xl:grid-cols-2 lg:max-xl:gap-x-10">
+            {all.map((v) => (
+              <li key={v.id} className="border-t border-white/12">
+                <button
+                  type="button"
+                  aria-pressed={v.id === view.id}
+                  onClick={() => ask(v.id)}
+                  className="group grid min-h-12 w-full grid-cols-[5.4rem_1fr_auto] items-center gap-2 text-left focus-visible:ring-2 focus-visible:ring-ice focus-visible:outline-none"
+                >
+                  <span className={cn("numeral text-2xl leading-none whitespace-nowrap transition-colors", v.id === view.id ? "text-[#ffcf8a]" : "text-[#b9c6dc] group-hover:text-snow")}>{v.count}</span>
+                  <span className={cn("text-sm leading-tight transition-colors", v.id === view.id ? "font-bold text-[#ffcf8a]" : "font-semibold text-[#b9c6dc] group-hover:text-snow")}>{v.label}</span>
+                  <StatusChip status={v.status} tone="dark" />
+                </button>
               </li>
             ))}
           </ul>
-        </Card>
-      </div>
+        </div>
 
-      <Card className="lg:col-span-4" title="Referral status" icon={Send} aside={<StatusChip status="planned" tone="dark" />}>
-        <Bars
-          unit="referrals"
-          rows={(["EMERGENCY_OPEN", "PENDING_CHO", "ESCALATED_SLA", "ADVISED", "FOLLOW_UP_DUE", "COMPLETED", "NOT_COMPLETED"] as ReferralStatus[]).map((s) => ({
-            name: REFERRAL_STATUS_TEXT[s],
-            n: data.referrals.filter((r) => r.status === s).length,
-          }))}
-        />
-      </Card>
+        <div ref={box} className="relative flex flex-col items-center lg:static">
+          <BlockGlobe
+            slot={slot}
+            globe={globe}
+            lights={lights}
+            view={view.id}
+            chosen={chosen}
+            area={scope === "all" ? null : scope}
+            tag={tag}
+            running={onScreen && !paused}
+            state={state}
+            onState={setState}
+            onPick={pick}
+          />
+          <div
+            ref={slot}
+            data-ready={state === "ready"}
+            className={cn("globe-slot w-full touch-pan-y", state === "ready" && "cursor-grab active:cursor-grabbing")}
+          />
+          <div className="mt-2 flex w-full max-w-[34rem] items-stretch justify-center gap-1.5 max-sm:flex-wrap max-sm:gap-x-8">
+            {moving && (
+              <button type="button" onClick={() => globe.current?.shake()} disabled={paused} className={round} title="Shake the globe">
+                <Snowflake className="size-5" aria-hidden="true" />
+                <span className="text-sm leading-none">Shake</span>
+              </button>
+            )}
+            <div className="plate min-w-0 flex-1 max-sm:order-first max-sm:basis-full" aria-live="polite">
+              {plate && (
+                <>
+                  <p className="text-base leading-tight font-bold">{plate.title}</p>
+                  <p className="mt-0.5 text-sm leading-snug text-pretty">{plate.text}</p>
+                </>
+              )}
+            </div>
+            {moving && (
+              <button type="button" onClick={() => setPaused((p) => !p)} className={round} title={paused ? "Let the snow fall" : "Pause the globe"}>
+                {paused ? <Play className="size-5" aria-hidden="true" /> : <Pause className="size-5" aria-hidden="true" />}
+                <span className="text-sm leading-none">{paused ? "Play" : "Pause"}</span>
+              </button>
+            )}
+          </div>
+        </div>
 
-      <Card className="lg:col-span-4" title="Homes seen by each ASHA" icon={Users} aside={<StatusChip status="planned" tone="dark" />}>
-        <ul className="space-y-4">
-          {ASHAS.filter((a) => scope === "all" || a === scope).map((a) => {
-            const listed = HOMES.filter((h) => h.asha === a && h.list !== "off")
-            const seen = listed.filter((h) => h.status === "VERIFIED").length
-            return (
-              <li key={a}>
-                <div className="flex items-baseline justify-between text-sm">
-                  <span className="font-medium text-snow">{a}</span>
-                  <span className="text-mist tabular-nums">
-                    {seen} of {listed.length} seen
+        <div className="xl:pt-6">
+          <div role="group" aria-label="Whose homes" className="flex flex-wrap gap-1">
+            {(["all", ...ASHAS] as Scope[]).map((s) => (
+              <button
+                key={s}
+                type="button"
+                aria-pressed={scope === s}
+                onClick={() => pickArea(s)}
+                className={cn(
+                  "h-11 rounded-full px-3.5 text-sm font-semibold transition-colors focus-visible:ring-2 focus-visible:ring-ice focus-visible:outline-none",
+                  scope === s ? "bg-[#ffcf8a] text-ink-900" : "text-[#b9c6dc] hover:text-snow",
+                )}
+              >
+                {s === "all" ? "All homes" : s}
+              </button>
+            ))}
+          </div>
+          <div className="mt-5">
+            <h3 className="display text-3xl text-snow">{view.label}</h3>
+            <p className="mt-1.5 text-sm text-pretty text-[#b9c6dc]">{view.hint}</p>
+            {view.groups.map((g) => (
+              <RegisterGroup key={g.title} group={g} chosen={chosen} onPick={pickRow} />
+            ))}
+          </div>
+          <a
+            href="/cho/"
+            className="mt-6 inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-[#ffcf8a] underline decoration-[#ffcf8a]/40 underline-offset-4 hover:decoration-[#ffcf8a] focus-visible:ring-2 focus-visible:ring-ice focus-visible:outline-none"
+          >
+            Open the real block view
+            <ArrowUpRight className="size-4" aria-hidden="true" />
+          </a>
+        </div>
+      </Container>
+    </section>
+  )
+}
+
+const round =
+  "inline-flex w-14 min-h-16 shrink-0 flex-col items-center justify-center gap-1.5 self-center rounded-2xl font-semibold text-[#c5d3ee] transition-colors hover:text-snow focus-visible:ring-2 focus-visible:ring-ice focus-visible:outline-none disabled:opacity-60"
+
+function areaPlate(asha: Asha) {
+  const listed = HOMES.filter((h) => h.asha === asha && h.list !== "off")
+  const seen = listed.filter((h) => h.status === "VERIFIED").length
+  return { title: `${asha}'s area`, text: `${seen} of the ${listed.length} homes on her list seen tonight.` }
+}
+
+function RegisterGroup({ group, chosen, onPick }: { group: Group; chosen: string | null; onPick: (code: string) => void }) {
+  const count = group.codes?.length ?? group.rows?.length ?? 0
+  if (count === 0)
+    return (
+      <p className="mt-5 flex items-center gap-2 border-t border-white/12 pt-3 text-sm text-[#b9c6dc]">
+        {group.look && <Lamp look={group.look} />}
+        {group.title}: none
+      </p>
+    )
+  return (
+    <div className="mt-5">
+      <p className="flex items-center gap-2 text-sm font-semibold text-[#b9c6dc]">
+        {group.look && <Lamp look={group.look} />}
+        {group.title}
+        <span className="text-snow tabular-nums">{count}</span>
+        {group.planned && <StatusChip status="planned" tone="dark" className="ml-auto" />}
+      </p>
+      {group.codes && (
+        <ul className="mt-2 flex flex-wrap gap-1.5">
+          {group.codes.map((code) => (
+            <li key={code}>
+              <button
+                type="button"
+                aria-pressed={chosen === code}
+                onClick={() => onPick(code)}
+                className={cn(
+                  "h-11 rounded-lg px-2.5 text-sm font-semibold tabular-nums ring-1 transition-colors ring-inset focus-visible:ring-2 focus-visible:ring-ice focus-visible:outline-none",
+                  chosen === code ? "bg-snow text-ink-900 ring-snow" : "text-snow ring-white/15 hover:bg-white/8",
+                )}
+              >
+                {code}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {group.rows && (
+        <ul className="mt-1.5 border-b border-white/12">
+          {group.rows.map((r) => {
+            const inner = (
+              <>
+                <span className="mt-1 w-3.5 shrink-0">{r.look && <Lamp look={r.look} />}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
+                    <span className="text-sm leading-tight font-semibold text-snow">{r.title}</span>
+                    {r.aside}
                   </span>
-                </div>
-                <div
-                  role="meter"
-                  aria-label={`${a}: ${seen} of ${listed.length} homes seen`}
-                  aria-valuenow={seen}
-                  aria-valuemin={0}
-                  aria-valuemax={listed.length}
-                  className="mt-1.5 h-2 overflow-hidden rounded-full bg-[#1d3a52]"
-                >
-                  <div className="h-full rounded-full bg-viz-bar" style={{ width: `${(seen / listed.length) * 100}%` }} />
-                </div>
+                  {r.text && <span className="block text-sm leading-snug text-pretty text-[#b9c6dc]">{r.text}</span>}
+                </span>
+              </>
+            )
+            const line = "flex min-h-11 w-full items-start gap-2 py-2 text-left"
+            return (
+              <li key={r.key} className="border-t border-white/12">
+                {r.home ? (
+                  <button
+                    type="button"
+                    aria-pressed={chosen === r.home}
+                    onClick={() => r.home && onPick(r.home)}
+                    className={cn(
+                      line,
+                      "-mx-2.5 w-[calc(100%+1.25rem)] rounded-lg px-2.5 transition-colors focus-visible:ring-2 focus-visible:ring-ice focus-visible:outline-none",
+                      chosen === r.home ? "bg-white/10" : "hover:bg-white/5",
+                    )}
+                  >
+                    {inner}
+                  </button>
+                ) : (
+                  <div className={line}>{inner}</div>
+                )}
               </li>
             )
           })}
         </ul>
-      </Card>
-
-      <Card className="lg:col-span-4" title="Recent activity" icon={Activity} aside={<StatusChip status="planned" tone="dark" />}>
-        <ol className="relative space-y-3 border-l border-white/10 pl-4">
-          {data.feed.slice(-5).reverse().map((e) => (
-            <li key={e.time + e.text} className="relative">
-              <span
-                aria-hidden="true"
-                className={cn(
-                  "absolute top-1.5 -left-[1.3rem] size-2 rounded-full ring-2 ring-ink-850",
-                  e.tone === "alert" ? "bg-alert" : e.tone === "warn" ? "bg-amber" : e.tone === "good" ? "bg-glacier" : "bg-ice",
-                )}
-              />
-              <p className="text-xs leading-snug text-snow">{e.text}</p>
-              <p className="text-xs text-mist tabular-nums">{e.time}</p>
-            </li>
-          ))}
-        </ol>
-      </Card>
+      )}
     </div>
   )
 }
 
-function Card({ title, icon: Icon, aside, className, children }: { title: string; icon: typeof List; aside?: ReactNode; className?: string; children: ReactNode }) {
+/** The same light as in the globe, small: a window, with a light standing over it if the home still needs somebody. */
+function Lamp({ look }: { look: Look }) {
   return (
-    <div className={cn("rounded-2xl bg-ink-850/80 p-4 ring-1 ring-white/[0.07]", className)}>
-      <div className="mb-3 flex items-center gap-2">
-        <Icon className="size-4 text-ice" aria-hidden="true" />
-        <p className="text-sm font-semibold text-snow">{title}</p>
-        {aside && <span className="ml-auto">{aside}</span>}
-      </div>
-      {children}
-    </div>
-  )
-}
-
-function Kpi({ label, value, mark, chip, tone }: { label: string; value: number; mark?: HomeStatus; chip?: boolean; tone?: "alert" }) {
-  return (
-    <li className={cn("rounded-xl p-3 ring-1", tone === "alert" ? "bg-alert/10 ring-alert/30" : "bg-ink-850/80 ring-white/[0.07]")}>
-      <p className="flex items-center gap-1.5 text-xs leading-tight text-mist">
-        {mark && (
-          <svg viewBox="0 0 10 10" className="size-2.5 shrink-0" aria-hidden="true">
-            <StatusShape status={mark} x={5} y={5} r={3.4} />
-          </svg>
-        )}
-        {label}
-      </p>
-      <p className={cn("numeral mt-1.5 text-4xl leading-none", tone === "alert" ? "text-[#ff8fa6]" : "text-snow")}>{value}</p>
-      {chip && <StatusChip status="planned" tone="dark" className="mt-1" />}
-    </li>
-  )
-}
-
-/** One whole split into parts: each block prints its count; the legend names them. */
-function Segmented({ parts }: { parts: { name: string; n: number; color: string; status: HomeStatus }[] }) {
-  const total = parts.reduce((a, p) => a + p.n, 0)
-  return (
-    <div>
-      <div className="flex h-7 gap-[2px]" role="img" aria-label={parts.map((p) => `${p.name}: ${p.n} of ${total}`).join("; ")}>
-        {parts
-          .filter((p) => p.n > 0)
-          .map((p) => (
-            <div
-              key={p.name}
-              title={`${p.name}: ${p.n} of ${total} (${Math.round((p.n / total) * 100)}%)`}
-              className="flex items-center rounded-[4px] px-2 text-xs font-bold text-[#0b1222] transition-[flex-grow] duration-500 hover:brightness-110"
-              style={{ flexGrow: p.n, flexBasis: 0, background: p.color }}
-            >
-              {(p.n / total) * 100 >= 12 && p.n}
-            </div>
-          ))}
-      </div>
-      <ul className="mt-3 flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-mist">
-        {parts.map((p) => (
-          <li key={p.name} className="flex items-center gap-1.5">
-            <svg viewBox="0 0 10 10" className="size-3" aria-hidden="true">
-              <StatusShape status={p.status} x={5} y={5} r={3.4} />
-            </svg>
-            {p.name} <span className="font-semibold text-snow tabular-nums">{p.n}</span>
-          </li>
-        ))}
-      </ul>
-      <p className="mt-2 text-xs text-mist">{total} homes tonight. A home nobody reached is never marked safe.</p>
-    </div>
-  )
-}
-
-/** Horizontal bars on one baseline, one hue, the value at the tip. */
-function Bars({ rows, unit }: { rows: { name: string; n: number }[]; unit: string }) {
-  const max = Math.max(1, ...rows.map((r) => r.n))
-  const total = rows.reduce((a, r) => a + r.n, 0)
-  return (
-    <ul className="space-y-2.5">
-      {rows.map((r) => (
-        <li key={r.name} className="group" title={`${r.name}: ${r.n} ${unit}${total ? ` (${Math.round((r.n / total) * 100)}%)` : ""}`}>
-          <p className="text-xs text-mist">{r.name}</p>
-          <div className="mt-1 flex items-center gap-2">
-            <div className="h-3.5 flex-1 border-l border-viz-grid">
-              {r.n > 0 && (
-                <div
-                  className="h-full rounded-r-[4px] bg-viz-bar transition-[width] duration-700 group-hover:brightness-125"
-                  style={{ width: `${(r.n / max) * 100}%` }}
-                />
-              )}
-            </div>
-            <span className="w-6 text-right text-sm font-semibold text-snow tabular-nums">{r.n}</span>
-          </div>
-        </li>
-      ))}
-    </ul>
-  )
-}
-
-function ReferralTable({ referrals }: { referrals: typeof REFERRALS }) {
-  const [filter, setFilter] = useState<"all" | "open" | "closed">("all")
-  const rows = referrals.filter((r) =>
-    filter === "all" ? true : filter === "open" ? OPEN_STATUSES.includes(r.status) : !OPEN_STATUSES.includes(r.status),
-  )
-  return (
-    <div>
-      <FilterChips
-        value={filter}
-        onChange={setFilter}
-        options={[
-          ["all", "All"],
-          ["open", "Open"],
-          ["closed", "Closed"],
-        ]}
-        label="Referral status"
-      />
-      <div className="mt-3 overflow-x-auto rounded-2xl ring-1 ring-white/[0.07]">
-        <table className="w-full min-w-[40rem] text-left text-sm max-sm:whitespace-nowrap">
-          <thead className="bg-white/[0.04] text-xs text-mist">
-            <tr>
-              <th className="px-4 py-2.5 font-medium">Case</th>
-              <th className="px-4 py-2.5 font-medium">Household</th>
-              <th className="px-4 py-2.5 font-medium">ASHA</th>
-              <th className="px-4 py-2.5 font-medium">Triage</th>
-              <th className="px-4 py-2.5 text-right font-medium">Breaths a minute</th>
-              <th className="px-4 py-2.5 font-medium">Status</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-white/[0.06]">
-            {rows.map((r) => (
-              <tr key={r.id} className="transition hover:bg-white/[0.03]">
-                <td className="px-4 py-3 font-semibold text-snow tabular-nums">{r.id}</td>
-                <td className="px-4 py-3 text-snow">{homeLabel(r.home)}</td>
-                <td className="px-4 py-3 text-mist">{r.asha}</td>
-                <td className="px-4 py-3">
-                  <TriageBadge triage={r.triage} size="sm" />
-                </td>
-                <td className="px-4 py-3 text-right text-snow tabular-nums">{r.bpm ?? "—"}</td>
-                <td className="px-4 py-3">
-                  <p className="text-snow">{REFERRAL_STATUS_TEXT[r.status]}</p>
-                  <p className="text-xs text-mist">{r.note}</p>
-                </td>
-              </tr>
-            ))}
-            {rows.length === 0 && (
-              <tr>
-                <td colSpan={6} className="px-4 py-6 text-center text-mist">
-                  No referrals in this view.
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      </div>
-    </div>
-  )
-}
-
-function HomeTable({ homes }: { homes: typeof HOMES }) {
-  const [filter, setFilter] = useState<"all" | HomeStatus>("all")
-  const order = { t1: 0, t2: 1, nc: 2, off: 3 }
-  const rows = homes
-    .filter((h) => filter === "all" || h.status === filter)
-    .sort((a, b) => order[a.list] - order[b.list] || (b.score ?? 0) - (a.score ?? 0))
-  return (
-    <div>
-      <FilterChips
-        value={filter}
-        onChange={setFilter}
-        options={[
-          ["all", "All"],
-          ["VERIFIED", "Seen"],
-          ["UNVERIFIED", "Not seen yet"],
-          ["UNREACHABLE", "Couldn't reach"],
-        ]}
-        label="Check status"
-      />
-      <div className="mt-3 overflow-x-auto rounded-2xl ring-1 ring-white/[0.07]">
-        <table className="w-full min-w-[40rem] text-left text-sm max-sm:whitespace-nowrap">
-          <thead className="bg-white/[0.04] text-xs text-mist">
-            <tr>
-              <th className="px-4 py-2.5 font-medium">Household</th>
-              <th className="px-4 py-2.5 font-medium">ASHA</th>
-              <th className="px-4 py-2.5 font-medium">Priority</th>
-              <th className="px-4 py-2.5 font-medium">Status</th>
-              <th className="px-4 py-2.5 font-medium">Reasons</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-white/[0.06]">
-            {rows.map((h) => (
-              <tr key={h.code} className="transition hover:bg-white/[0.03]">
-                <td className="px-4 py-3 font-semibold text-snow">{homeLabel(h.code)}</td>
-                <td className="px-4 py-3 text-mist">{h.asha}</td>
-                <td className="px-4 py-3 text-snow">
-                  {h.list === "t1" ? "Urgent" : h.list === "nc" ? "Not covered" : `Score ${h.score}`}
-                </td>
-                <td className="px-4 py-3">
-                  {h.status && (
-                    <span className="inline-flex items-center gap-1.5 text-snow">
-                      <svg viewBox="0 0 10 10" className="size-3" aria-hidden="true">
-                        <StatusShape status={h.status} x={5} y={5} r={3.4} />
-                      </svg>
-                      {STATUS_WORD[h.status]}
-                    </span>
-                  )}
-                </td>
-                <td className="px-4 py-3 text-xs text-mist">{h.reasons?.join(". ")}</td>
-              </tr>
-            ))}
-            {rows.length === 0 && (
-              <tr>
-                <td colSpan={5} className="px-4 py-6 text-center text-mist">
-                  No homes in this view.
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      </div>
-    </div>
-  )
-}
-
-function FilterChips<T extends string>({
-  value,
-  onChange,
-  options,
-  label,
-}: {
-  value: T
-  onChange: (v: T) => void
-  options: [T, string][]
-  label: string
-}) {
-  return (
-    <div role="group" aria-label={label} className="flex flex-wrap gap-1.5">
-      {options.map(([v, text]) => (
-        <button
-          key={v}
-          type="button"
-          aria-pressed={value === v}
-          onClick={() => onChange(v)}
-          className={cn(
-            "h-9 rounded-full px-3.5 text-sm font-medium ring-1 transition focus-visible:ring-2 focus-visible:ring-ice focus-visible:outline-none",
-            value === v ? "bg-ice/15 text-snow ring-ice/50" : "text-mist ring-white/10 hover:text-snow",
-          )}
-        >
-          {text}
-        </button>
-      ))}
-    </div>
+    <svg viewBox="0 0 14 20" className="inline-block h-5 w-3.5 shrink-0" aria-hidden="true">
+      {look.beam !== "none" && <path d="M7 1V13" stroke={look.color} strokeWidth={2} strokeLinecap="round" strokeDasharray={look.beam === "broken" ? "2.4 3.4" : undefined} />}
+      <rect x={3} y={12} width={8} height={7} rx={1.4} fill={look.color} />
+    </svg>
   )
 }

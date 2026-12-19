@@ -476,6 +476,47 @@ html {
         0 -0.4rem 1.4rem rgb(255 180 96 / 0.16);
 }
 
+/* The fifth screen: the block under glass, on the block officer's desk. landing-globe.ts draws the desk over the whole
+   screen and stands the globe in this box. */
+@utility globe-slot {
+    position: relative;
+    height: min(106vw, 33rem);
+    @media (width >= 80rem) {
+        height: clamp(30rem, calc(100svh - 15rem), 44rem);
+    }
+    /* A picture of our own 3D scene, for the moment before it's drawn and for browsers that can't draw it. */
+    &::before {
+        content: "";
+        position: absolute;
+        z-index: -1;
+        inset: 0;
+        background: url("./assets/landing-globe-still.webp") center / contain no-repeat;
+        mask-image: radial-gradient(54% 56% at 50% 50%, black 84%, transparent);
+        transition: opacity 1s;
+    }
+    &[data-ready="true"]::before {
+        opacity: 0;
+    }
+}
+/* The brass plate in front of it, engraved with the home that's turned to the front */
+@utility plate {
+    min-height: 5.25rem;
+    padding: 0.7rem 1.1rem 0.75rem;
+    border-radius: 0.3rem;
+    color: #150b02;
+    text-align: center;
+    text-shadow: 0 1px 0 rgb(255 226 168 / 0.28);
+    background:
+        linear-gradient(98deg, rgb(20 24 50 / 0.1), transparent 30%, rgb(255 238 196 / 0.2) 62%, rgb(255 190 110 / 0.14) 82%, transparent),
+        repeating-linear-gradient(0deg, rgb(70 42 8 / 0.06) 0 1px, transparent 1px 3px),
+        linear-gradient(180deg, #b8924f, #ad8744 55%, #a47e3d);
+    box-shadow:
+        inset 0 1px 0 rgb(255 236 190 / 0.6),
+        inset 0 0 0 1px rgb(60 36 8 / 0.4),
+        inset 0 -1px 0 rgb(50 30 6 / 0.6),
+        0 0.9rem 1.4rem rgb(2 4 12 / 0.6);
+}
+
 @utility text-ice-gradient {
     background: linear-gradient(100deg, #e8eef8 0%, #8fdcef 45%, #2bb3a3 100%);
     background-clip: text;
