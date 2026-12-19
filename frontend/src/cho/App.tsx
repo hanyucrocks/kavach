@@ -54,7 +54,7 @@ export function App() {
     <div className="min-h-dvh bg-background">
       <DemoBanner />
       <header className="frost-header text-primary-foreground">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-6 py-5">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-5 sm:px-6">
           <div className="flex items-center gap-3">
             <KavachMark className="size-10" />
             <div className="leading-tight">
@@ -74,7 +74,7 @@ export function App() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl space-y-6 px-6 py-6">
+      <main className="mx-auto max-w-6xl space-y-6 px-4 py-5 sm:px-6 sm:py-6">
         <Freshness offline={offline} error={error} loadedAt={loadedAt} now={now} onReload={reload} />
 
         <div className="grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-4 lg:grid-cols-5">

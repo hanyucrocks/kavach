@@ -364,6 +364,11 @@ export function BreathCapture({ personId, ageGroup, onDone, measure, onRequest }
 
       {cameraOn && (
         <Card className="gap-0 overflow-hidden rounded-2xl bg-navy-deep py-0 text-frost">
+          {/* Its own strip above the picture: always readable, and it covers neither box. */}
+          <div className={cn("flex items-center justify-center gap-2 px-3 py-1.5 text-xs text-white", !cameraReady && "invisible")}>
+            <span className="size-2 shrink-0 rounded-full bg-triage-red motion-safe:animate-pulse" aria-hidden="true" />
+            <Say line={COPY.indicator} dim={false} />
+          </div>
           <div
             className="relative mx-auto touch-none select-none"
             style={{
@@ -378,14 +383,6 @@ export function BreathCapture({ personId, ageGroup, onDone, measure, onRequest }
               <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-sm">
                 <Loader2 className="size-6 animate-spin motion-reduce:animate-none" aria-hidden="true" />
                 <Say line={COPY.opening} stacked className="text-center" />
-              </div>
-            )}
-
-            {cameraReady && (
-              <div className="absolute top-3 left-3 z-10 flex items-center gap-1.5 rounded-full bg-black/75 px-2.5 py-1 text-xs text-white">
-                <span className="size-2 rounded-full bg-triage-red motion-safe:animate-pulse" aria-hidden="true" />
-                <span className="hindi">{COPY.indicator.hi}</span>
-                <span className="sr-only">{COPY.indicator.en}</span>
               </div>
             )}
 

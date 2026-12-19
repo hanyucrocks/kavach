@@ -142,7 +142,7 @@ export function Emergency() {
             </li>
           ))}
         </ul>
-        <p className="mt-3 text-xs text-white/60">From the Delhi DGHS cold-wave advisory. Not reviewed by a clinician.</p>
+        <p className="mt-3 text-xs text-white/85">From the Delhi DGHS cold-wave advisory. Not reviewed by a clinician.</p>
       </section>
     </div>
   )

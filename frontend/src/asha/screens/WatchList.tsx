@@ -33,7 +33,7 @@ export function WatchList() {
   const warm = list.coldNight === false
 
   return (
-    <div className="-mt-3 space-y-4 px-4">
+    <div className="-mt-4 space-y-4 px-4">
       {list.origin === "none" ? <NoListCard /> : <ForecastCard list={list} />}
       <Freshness list={list} />
       <Progress list={list} />
@@ -108,9 +108,9 @@ function ForecastCard({ list }: { list: WatchListView }) {
   return (
     <Card className="gap-0 rounded-2xl border-0 bg-card py-0 shadow-md">
       <div className="flex items-center gap-4 p-4">
-        <div className="flex size-16 shrink-0 flex-col items-center justify-center rounded-2xl bg-secondary text-navy">
-          <Snowflake className="size-5" aria-hidden="true" />
-          <span className="text-xl font-bold tabular-nums">{forecastMinC === null ? "?" : `${forecastMinC}°`}</span>
+        <div className="flex size-18 shrink-0 flex-col items-center justify-center gap-0.5 rounded-2xl bg-linear-to-b from-navy to-navy-deep text-white">
+          <Snowflake className="size-5 text-frost" aria-hidden="true" />
+          <span className="text-2xl leading-none font-bold tabular-nums">{forecastMinC === null ? "?" : `${forecastMinC}°`}</span>
         </div>
         <div className="min-w-0">
           {warm ? (
@@ -251,13 +251,6 @@ function Home({ item, n }: { item: WatchItem; n: number }) {
             <p className="text-sm text-muted-foreground">
               {[person.householdId && `House ${person.householdId}`, person.age].filter(Boolean).join(" · ")}
             </p>
-            <div className="mt-2 flex flex-wrap gap-1.5">
-              {item.reasons.map((r) => (
-                <Badge key={r} variant="secondary" className="h-auto min-h-7 rounded-md px-2.5 py-0.5 text-sm whitespace-normal">
-                  {r}
-                </Badge>
-              ))}
-            </div>
           </div>
           <div className="text-right">
             {item.tier === 1 ? (
@@ -278,6 +271,16 @@ function Home({ item, n }: { item: WatchItem; n: number }) {
             )}
           </div>
         </div>
+
+        {item.reasons.length > 0 && (
+          <div className="flex flex-wrap gap-1.5 px-4">
+            {item.reasons.map((r) => (
+              <Badge key={r} variant="secondary" className="h-auto min-h-7 rounded-full px-3 py-0.5 text-sm whitespace-normal">
+                {r}
+              </Badge>
+            ))}
+          </div>
+        )}
 
         <div className="flex flex-wrap items-center gap-2 px-4">
           <Status item={item} />
