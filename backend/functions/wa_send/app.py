@@ -289,14 +289,20 @@ def _history(status: str) -> dict:
 
 
 def _move(referral_id: str, from_status: str, to_status: str, extra: str = "") -> bool:
-    """Conditional status change with a history entry; False if the referral had moved on."""
+    """Conditional status change with a history entry; False if the referral had moved on.
+
+    `extra` may use :n (now). DynamoDB refuses a value the expression doesn't use, so :n is passed
+    only when `extra` uses it: the follow-up move has no extra and failed on Fri 18 Dec."""
+    values = {":to": to_status, ":from": from_status, **_history(to_status)}
+    if ":n" in extra:
+        values[":n"] = _now()
     try:
         _table("REFERRALS_TABLE").update_item(
             Key={"referralId": referral_id},
             UpdateExpression=f"SET #s = :to, {HISTORY_SET}{extra}",
             ConditionExpression="#s = :from",
             ExpressionAttributeNames={"#s": "status"},
-            ExpressionAttributeValues={":to": to_status, ":from": from_status, ":n": _now(), **_history(to_status)},
+            ExpressionAttributeValues=values,
         )
         return True
     except ClientError as e:

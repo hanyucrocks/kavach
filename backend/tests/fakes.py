@@ -43,6 +43,15 @@ def _split_top(text: str, sep: str) -> list[str]:
     return [p.strip() for p in parts if p.strip()]
 
 
+def _reject_unused(names: dict, values: dict, *exprs) -> None:
+    """DynamoDB refuses a request that passes a value or name its expressions don't use
+    ("Value provided in ExpressionAttributeValues unused in expressions"). Do the same here."""
+    used = " ".join(e for e in exprs if isinstance(e, str))
+    for key in [*values, *names]:
+        if not re.search(re.escape(key) + r"(?!\w)", used):
+            raise client_error("ValidationException", "UpdateItem")
+
+
 def _cond_attr(c):
     expr = c.get_expression()
     return expr["values"][0].name, expr["values"][1]
@@ -113,6 +122,7 @@ class FakeTable:
     def update_item(self, Key, UpdateExpression, ExpressionAttributeValues=None, ConditionExpression=None,
                     ExpressionAttributeNames=None, ReturnValues=None):
         names, values = ExpressionAttributeNames or {}, ExpressionAttributeValues or {}
+        _reject_unused(names, values, UpdateExpression, ConditionExpression)
         row = self.rows.get(Key[self.key])
         self._check(row, ConditionExpression, names, values)
         if row is None:
