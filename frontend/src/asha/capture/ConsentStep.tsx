@@ -35,7 +35,7 @@ export function ConsentStep({ onAgree, onDecline }: { onAgree: (consentAt: strin
             agreed ? "border-triage-green bg-triage-green-soft" : "border-border active:bg-muted",
           )}
         >
-          <Checkbox className="size-6" checked={agreed} onCheckedChange={(v) => setAgreed(v === true)} />
+          <Checkbox className="size-6 border-muted-foreground" checked={agreed} onCheckedChange={(v) => setAgreed(v === true)} />
           <Say line={COPY.consentCheck} className="text-base" />
         </label>
         <SayButton

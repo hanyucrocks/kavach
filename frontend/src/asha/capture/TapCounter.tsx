@@ -38,6 +38,7 @@ export function TapCounter({ seconds = 60, onDone }: { seconds?: number; onDone:
       setLeft(0)
       setRunning(false)
       setFinished(true)
+      navigator.vibrate?.(200) // her eyes are on the tummy, not the clock
       onDoneRef.current(countRef.current)
     }, 100)
     return () => window.clearInterval(id)
@@ -76,7 +77,7 @@ export function TapCounter({ seconds = 60, onDone }: { seconds?: number; onDone:
           <Say line={COPY.tapTitle} />
         </p>
         <p className="text-sm text-muted-foreground">
-          <Say line={COPY.tapHelp} stacked />
+          <Say line={COPY.tapHelp} stacked dim={false} />
         </p>
       </div>
 

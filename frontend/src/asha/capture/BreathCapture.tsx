@@ -10,7 +10,7 @@ import {
   TriangleAlert,
   WifiOff,
 } from "lucide-react"
-import { useCallback, useEffect, useRef, useState, type PointerEvent } from "react"
+import { useCallback, useEffect, useRef, useState, type PointerEvent, type ReactNode } from "react"
 
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
@@ -20,7 +20,7 @@ import { cn } from "@/lib/utils"
 import { postMeasure } from "./api.ts"
 import { FrameGrabber, onEachFrame, openCamera, setTorch, stopCamera, torchSupported } from "./camera.ts"
 import { ConsentStep } from "./ConsentStep.tsx"
-import { COPY, COPY_N, PREFLIGHT_HELP, REFUSAL_HELP, type Line } from "./copy.ts"
+import { COPY, COPY_N, PREFLIGHT_HELP, REFUSAL_HELP, TOO_DARK_NO_TORCH, type Line } from "./copy.ts"
 import { LiveWave } from "./LiveWave.tsx"
 import { finishSignal, rowProfile, toRequest, Tracker, TRIM_START_S, type Box } from "./motion.ts"
 import { ALGO_VERSION, type CaptureOutcome } from "./outcome.ts"
@@ -36,11 +36,15 @@ import {
 import { Ring } from "./Ring.tsx"
 import { Say, SayButton } from "./Say.tsx"
 import { TapCounter } from "./TapCounter.tsx"
+import { useWakeLock } from "./wake-lock.ts"
 
 export const COUNT_SECONDS = 60
 const NOMINAL_FPS = 30
 const TAP_OFFER_AFTER = 2 // refusals before counting by hand is offered (plan v2 section 6)
 const AIM_EVERY = 6 // check the picture every 6th frame while aiming
+// The longest hole in the frames a reading survives. Cut from set 1's 8 accepted readings, a 2 s hole
+// moves no count by more than 1/min; at 3 s one of them is refused, and blamed on the patient.
+const MAX_GAP_MS = 2000
 
 type Phase =
   | { kind: "consent" }
@@ -48,6 +52,7 @@ type Phase =
   | { kind: "recording" }
   | { kind: "counting" }
   | { kind: "refused"; reason: RefusalReason }
+  | { kind: "interrupted" }
   | { kind: "unreachable"; offline: boolean }
   | { kind: "no_camera" }
   | { kind: "tap" }
@@ -60,6 +65,8 @@ interface Recording {
   tummyTracker: Tracker | null
   bgTracker: Tracker | null
   wall0: number
+  /** When the last frame arrived (performance.now()), to notice a call or a sleeping screen. */
+  lastFrame: number
 }
 
 export interface BreathCaptureProps {
@@ -93,6 +100,7 @@ export function BreathCapture({ personId, ageGroup, onDone, measure, onRequest }
   const [torchOn, setTorchOn] = useState(false)
   const [refusalCount, setRefusalCount] = useState(0)
 
+  const rootRef = useRef<HTMLDivElement>(null)
   const videoRef = useRef<HTMLVideoElement>(null)
   const streamRef = useRef<MediaStream | null>(null)
   const grabberRef = useRef<FrameGrabber | null>(null)
@@ -112,6 +120,29 @@ export function BreathCapture({ personId, ageGroup, onDone, measure, onRequest }
   }, [])
 
   const cameraOn = phase.kind === "aim" || phase.kind === "recording"
+  useWakeLock(cameraOn)
+
+  // Each step starts at the top of the screen: the module opens low on the Measure page, where
+  // the picture and its Start button would sit under the EMERGENCY bar. Aiming and recording are
+  // one view, so starting the count doesn't move the picture.
+  const view = cameraOn ? "camera" : phase.kind
+  useEffect(() => {
+    if (view === "done") return
+    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    rootRef.current?.scrollIntoView({ block: "start", behavior: still ? "auto" : "smooth" })
+  }, [view])
+
+  // A call, another app or a sleeping screen stops the frames. Say so at once, instead of sending
+  // half a reading that the gate would refuse as "the patient moved". It isn't a refusal, so it
+  // doesn't use up a try.
+  const recordingNow = phase.kind === "recording"
+  useEffect(() => {
+    if (!recordingNow) return
+    const id = window.setInterval(() => {
+      if (rec.current && performance.now() - rec.current.lastFrame > MAX_GAP_MS) go({ kind: "interrupted" })
+    }, 500)
+    return () => window.clearInterval(id)
+  }, [recordingNow, go])
 
   // The camera is on only while aiming and recording, and off the moment counting ends.
   useEffect(() => {
@@ -151,6 +182,7 @@ export function BreathCapture({ personId, ageGroup, onDone, measure, onRequest }
 
   const finish = () => {
     const r = rec.current
+    navigator.vibrate?.(200) // the minute is over: she can lower the phone without looking
     go({ kind: "counting" })
     if (!r) return
     let req: MeasureRequest
@@ -214,6 +246,12 @@ export function BreathCapture({ personId, ageGroup, onDone, measure, onRequest }
 
     if (p.kind === "recording" && rec.current && tummyRef.current && bgRef.current) {
       const r = rec.current
+      const nowMs = performance.now()
+      if (nowMs - r.lastFrame > MAX_GAP_MS) {
+        go({ kind: "interrupted" })
+        return
+      }
+      r.lastFrame = nowMs
       const tb = tummyRef.current
       const bb = bgRef.current
       g.draw()
@@ -229,7 +267,7 @@ export function BreathCapture({ personId, ageGroup, onDone, measure, onRequest }
       wave.current.push(yt - yb)
       if (wave.current.length > 1200) wave.current = wave.current.slice(-600)
 
-      const seconds = (performance.now() - r.wall0) / 1000
+      const seconds = (nowMs - r.wall0) / 1000
       setElapsed(Math.floor(seconds))
       if (r.times.length > 30) setMeasuredFps(Math.round((r.times.length - 1) / (t - r.times[0])))
       setShaking(seconds > TRIM_START_S && isShaking(r.bg))
@@ -255,7 +293,8 @@ export function BreathCapture({ personId, ageGroup, onDone, measure, onRequest }
   }
 
   const startRecording = () => {
-    rec.current = { times: [], tum: [], bg: [], tummyTracker: null, bgTracker: null, wall0: performance.now() }
+    const wall0 = performance.now()
+    rec.current = { times: [], tum: [], bg: [], tummyTracker: null, bgTracker: null, wall0, lastFrame: wall0 }
     wave.current = []
     setElapsed(0)
     setShaking(false)
@@ -281,12 +320,14 @@ export function BreathCapture({ personId, ageGroup, onDone, measure, onRequest }
     onDone(outcome)
   }
 
-  const recording = phase.kind === "recording"
+  const recording = recordingNow
   const leadIn = recording && elapsed < TRIM_START_S
   const secondsLeft = Math.max(0, Math.ceil(TRIM_START_S + COUNT_SECONDS - elapsed))
   const canStart = cameraReady && tummy !== null && bg !== null
   const shown = Math.min(COUNT_SECONDS, secondsLeft)
   const ready = phase.kind === "aim" && canStart && issue === null
+  const retryCard = phase.kind === "refused" || phase.kind === "interrupted"
+  const issueHelp = issue === "too_dark" && !hasTorch ? TOO_DARK_NO_TORCH : issue && PREFLIGHT_HELP[issue]
 
   // Screen readers hear each step and two reminders, not every second.
   const status: Line | null = recording
@@ -306,7 +347,7 @@ export function BreathCapture({ personId, ageGroup, onDone, measure, onRequest }
         : null
 
   return (
-    <div className="space-y-3">
+    <div ref={rootRef} className="scroll-mt-3 space-y-3">
       <p role="status" className="sr-only">
         {status && <Say line={status} />}
       </p>
@@ -368,7 +409,13 @@ export function BreathCapture({ personId, ageGroup, onDone, measure, onRequest }
               />
             )}
             {frame && bg && (
-<BoxOutline box={bg} frame={frame} className="border border-dashed border-frost/80" />
+              <BoxOutline
+                box={bg}
+                frame={frame}
+                label={COPY.stillBox}
+                className="border border-dashed border-frost/80"
+                tagClassName="bottom-1 left-1 bg-black/75 text-white"
+              />
             )}
 
             {recording && (
@@ -383,43 +430,27 @@ export function BreathCapture({ personId, ageGroup, onDone, measure, onRequest }
                 <span className="relative text-xl font-bold tabular-nums">{leadIn ? "…" : shown}</span>
               </span>
             )}
-
-            <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/75 to-transparent p-3 pt-10 text-sm text-white">
-              {recording ? (
-                leadIn ? (
-                  <Say line={COPY.holdStill} />
-                ) : shaking ? (
-                  <span className="flex w-fit items-center gap-1.5 rounded-lg bg-black/80 px-2 py-1 font-semibold text-ember">
-                    <TriangleAlert className="size-4 shrink-0" aria-hidden="true" />
-                    <Say line={COPY.shaking} />
-                  </span>
-                ) : null
-              ) : cameraReady ? (
-                tummy && issue ? (
-                  <span className="flex w-fit items-start gap-1.5 rounded-lg bg-black/80 px-2 py-1 font-semibold text-ember">
-                    <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-                    <Say line={PREFLIGHT_HELP[issue]} />
-                  </span>
-                ) : ready ? (
-                  <span className="flex items-center gap-1.5 font-semibold">
-                    <CircleCheck className="size-4 shrink-0 text-triage-green-soft" aria-hidden="true" />
-                    <Say line={COPY.ready} />
-                  </span>
-                ) : (
-                  <Say line={COPY.aim} />
-                )
-              ) : null}
-            </div>
           </div>
-          {recording && (
-            <div className="bg-navy px-4 pt-2.5 pb-4">
-              <p className="mb-1 flex items-center gap-1.5 text-xs text-frost/85">
-                <Activity className="size-3.5 text-ember" aria-hidden="true" />
-                <Say line={COPY.waveCaption} />
-              </p>
-              <LiveWave samples={wave} fps={measuredFps} />
-            </div>
-          )}
+
+          {/* Under the picture, not on it: readable over any blanket, and nothing covers the boxes. */}
+          <div className="min-h-18 space-y-1.5 bg-navy px-4 py-3 text-sm">
+            {!cameraReady ? null : recording ? (
+              leadIn ? (
+                <Hint line={COPY.holdStill} icon={<Hand className="text-ember" />} />
+              ) : shaking ? (
+                <Hint line={COPY.shaking} icon={<TriangleAlert />} warn />
+              ) : (
+                <Hint line={COPY.waveCaption} icon={<Activity className="text-ember" />} />
+              )
+            ) : tummy && issueHelp ? (
+              <Hint line={issueHelp} icon={<TriangleAlert />} warn />
+            ) : ready ? (
+              <Hint line={COPY.ready} icon={<CircleCheck className="text-triage-green-soft" />} />
+            ) : (
+              <Hint line={COPY.aim} icon={<Pointer className="text-ember" />} />
+            )}
+            {recording && <LiveWave samples={wave} fps={measuredFps} />}
+          </div>
         </Card>
       )}
 
@@ -461,16 +492,19 @@ export function BreathCapture({ personId, ageGroup, onDone, measure, onRequest }
         </Card>
       )}
 
-      {(phase.kind === "refused" || phase.kind === "unreachable" || phase.kind === "no_camera") && (
+      {(phase.kind === "refused" ||
+        phase.kind === "interrupted" ||
+        phase.kind === "unreachable" ||
+        phase.kind === "no_camera") && (
         <Card className="gap-3 rounded-2xl p-4">
           <div role="alert" className="flex items-start gap-3">
             <span
               className={cn(
                 "grid size-10 shrink-0 place-items-center rounded-full",
-                phase.kind === "refused" ? "bg-triage-yellow text-navy-deep" : "bg-muted text-foreground",
+                retryCard ? "bg-triage-yellow text-navy-deep" : "bg-muted text-foreground",
               )}
             >
-              {phase.kind === "refused" ? (
+              {retryCard ? (
                 <RotateCcw className="size-5" aria-hidden="true" />
               ) : (
                 <WifiOff className="size-5" aria-hidden="true" />
@@ -479,7 +513,7 @@ export function BreathCapture({ personId, ageGroup, onDone, measure, onRequest }
             <div className="space-y-1">
               {phase.kind === "refused" && refusalCount < TAP_OFFER_AFTER && (
                 <p className="text-xs font-semibold tracking-wide text-muted-foreground">
-                  <Say line={COPY_N.tryOf(refusalCount, TAP_OFFER_AFTER)} />
+                  <Say line={COPY_N.tryOf(refusalCount, TAP_OFFER_AFTER)} dim={false} />
                 </p>
               )}
               <Say
@@ -488,7 +522,9 @@ export function BreathCapture({ personId, ageGroup, onDone, measure, onRequest }
                 line={
                   phase.kind === "refused"
                     ? REFUSAL_HELP[phase.reason]
-                    : phase.kind === "no_camera"
+                    : phase.kind === "interrupted"
+                      ? COPY.interrupted
+                      : phase.kind === "no_camera"
                       ? COPY.noCamera
                       : phase.offline
                         ? COPY.offline
@@ -528,11 +564,11 @@ export function BreathCapture({ personId, ageGroup, onDone, measure, onRequest }
             <p className="text-3xl font-bold tabular-nums">
               {phase.outcome.breathsPerMin}
               <span className="ml-2 text-sm font-normal text-muted-foreground">
-                <Say line={COPY.perMin} />
+                <Say line={COPY.perMin} dim={false} />
               </span>
             </p>
             <p className="text-xs text-muted-foreground">
-              {phase.outcome.method === "tap" ? <Say line={COPY.byHand} /> : <Say line={COPY.experimental} />}
+              <Say line={phase.outcome.method === "tap" ? COPY.byHand : COPY.experimental} dim={false} />
             </p>
           </div>
         </Card>
@@ -540,10 +576,20 @@ export function BreathCapture({ personId, ageGroup, onDone, measure, onRequest }
 
       {phase.kind !== "done" && phase.kind !== "tap" && (
         <p className="text-center text-xs text-muted-foreground">
-          <Say line={COPY.experimental} />
+          <Say line={COPY.experimental} dim={false} />
         </p>
       )}
     </div>
+  )
+}
+
+/** One instruction in the bar under the picture; warnings in ember. */
+function Hint({ line, icon, warn = false }: { line: Line; icon: ReactNode; warn?: boolean }) {
+  return (
+    <p className={cn("flex items-start gap-2 [&>svg]:mt-0.5 [&>svg]:size-4 [&>svg]:shrink-0", warn && "font-semibold text-ember")}>
+      {icon}
+      <Say line={line} stacked dim={!warn} />
+    </p>
   )
 }
 

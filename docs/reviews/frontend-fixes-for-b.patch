@@ -1,0 +1,553 @@
+diff --git a/frontend/src/asha/App.tsx b/frontend/src/asha/App.tsx
+index 33be8cc..6e184d8 100644
+--- a/frontend/src/asha/App.tsx
++++ b/frontend/src/asha/App.tsx
+@@ -1,9 +1,10 @@
+ import { CloudUpload, Siren } from "lucide-react"
+-import { useEffect } from "react"
++import { useEffect, useLayoutEffect } from "react"
+ import { Link, Redirect, Route, Router, Switch, useLocation } from "wouter"
+ import { useHashLocation } from "wouter/use-hash-location"
+ 
+ import { DemoBanner } from "@/components/DemoBanner"
++import { ErrorBoundary } from "@/components/ErrorBoundary"
+ import { KavachMark } from "@/components/KavachMark"
+ import { startOutbox, usePendingCount } from "@/lib/outbox"
+ import { Emergency, EmergencyFromVisit, EmergencyStart } from "./screens/Emergency"
+@@ -25,22 +26,31 @@ function Shell() {
+   const [location] = useLocation()
+   const inEmergency = location.startsWith("/emergency")
+ 
++  // Every screen opens at its top. Without this the watch list's scroll position carries over, and
++  // Measure opens past the patient's name and the emergency signs.
++  // Braces on purpose: scrollTo returns a promise in new Chrome, and React would call it as a cleanup.
++  useLayoutEffect(() => {
++    window.scrollTo(0, 0)
++  }, [location])
++
+   return (
+     <div className="mx-auto flex min-h-dvh max-w-md flex-col bg-background shadow-[0_0_0_1px_var(--border)]">
+       <DemoBanner />
+       {!inEmergency && <Header />}
+       <main className={inEmergency ? "flex flex-1 flex-col" : "flex-1 pb-28"}>
+-        <Switch>
+-          <Route path="/" component={WatchList} />
+-          <Route path="/measure/:personId" component={Measure} />
+-          <Route path="/result/:visitId" component={Result} />
+-          <Route path="/emergency" component={EmergencyStart} />
+-          <Route path="/emergency/visit/:visitId" component={EmergencyFromVisit} />
+-          <Route path="/emergency/e/:id" component={Emergency} />
+-          <Route>
+-            <Redirect to="/" />
+-          </Route>
+-        </Switch>
++        <ErrorBoundary key={location}>
++          <Switch>
++            <Route path="/" component={WatchList} />
++            <Route path="/measure/:personId" component={Measure} />
++            <Route path="/result/:visitId" component={Result} />
++            <Route path="/emergency" component={EmergencyStart} />
++            <Route path="/emergency/visit/:visitId" component={EmergencyFromVisit} />
++            <Route path="/emergency/e/:id" component={Emergency} />
++            <Route>
++              <Redirect to="/" />
++            </Route>
++          </Switch>
++        </ErrorBoundary>
+       </main>
+       {!inEmergency && <EmergencyBar />}
+     </div>
+diff --git a/frontend/src/asha/screens/Emergency.tsx b/frontend/src/asha/screens/Emergency.tsx
+index e7e9366..b07be7e 100644
+--- a/frontend/src/asha/screens/Emergency.tsx
++++ b/frontend/src/asha/screens/Emergency.tsx
+@@ -1,4 +1,4 @@
+-import { BellOff, BellRing, CheckCircle2, Clock, CloudOff, Hospital, Phone, RefreshCw, X } from "lucide-react"
++import { BellOff, BellRing, CheckCircle2, Clock, CloudOff, Phone, RefreshCw, X } from "lucide-react"
+ import { useEffect, useState } from "react"
+ import { Link, Redirect, useParams } from "wouter"
+ 
+@@ -72,7 +72,7 @@ export function Emergency() {
+         </Link>
+       </div>
+ 
+-      <PersonLine em={em} />
++      {em.personId && <Patient personId={em.personId} />}
+ 
+       <div className="mt-4 space-y-3">
+         {lines.map((l) => {
+@@ -104,11 +104,14 @@ export function Emergency() {
+           <p className="text-center text-xs font-semibold text-white/80">
+             {DEMO_DIAL
+               ? "DEMO: these buttons ring the team's demo phone, never 108, 102 or 112"
+-              : "DEMO: no call is placed (VITE_DEMO_DIAL not set); the tap is recorded"}
++              : "DEMO: no call is placed; the tap is recorded"}
+           </p>
+         )}
+       </div>
+ 
++      {/* Below the dial buttons: the call comes first (v2 §9), the name can wait. */}
++      {!em.personId && <ChoosePatient em={em} />}
++
+       {em.calls.length > 0 && (
+         <ul className="mt-4 space-y-1 rounded-2xl bg-white/10 p-3 text-sm">
+           {em.calls.map((c, i) => (
+@@ -121,12 +124,8 @@ export function Emergency() {
+         </ul>
+       )}
+ 
+-      <div className="mt-4 grid grid-cols-2 gap-3 text-sm">
++      <div className="mt-4 text-sm">
+         <AlertStatus em={em} />
+-        <div className="flex items-center gap-2 rounded-xl bg-white/10 p-3 text-white/70">
+-          <Hospital className="size-5 shrink-0" aria-hidden="true" />
+-          Nearest 24-hour facility: planned
+-        </div>
+       </div>
+ 
+       {first && <HospitalCheck em={em} due={first.ts + CHECK_AFTER_MS} now={now} />}
+@@ -149,12 +148,6 @@ export function Emergency() {
+   )
+ }
+ 
+-/** Who the emergency is for. The always-on button starts without one: the alert waits for it. */
+-function PersonLine({ em }: { em: EmergencyState }) {
+-  if (em.personId) return <Patient personId={em.personId} />
+-  return <ChoosePatient em={em} />
+-}
+-
+ function Patient({ personId }: { personId: string }) {
+   const p = usePerson(personId)
+   return (
+@@ -166,12 +159,15 @@ function Patient({ personId }: { personId: string }) {
+   )
+ }
+ 
+-/** Tonight's list first: the patient is almost always one of these homes. */
++/**
++ * Who the emergency is for. The always-on button starts without one, and the alert waits for it.
++ * Tonight's list first: the patient is almost always one of these homes.
++ */
+ function ChoosePatient({ em }: { em: EmergencyState }) {
+   const list = useWatchList()
+   const register = people.use().data
+   return (
+-    <div className="mt-3 rounded-2xl bg-white/10 p-3">
++    <div className="mt-4 rounded-2xl bg-white/10 p-3">
+       <p className="text-sm font-semibold">
+         <span className="hindi">मरीज़ कौन है?</span> · Who is the patient?
+         {em.calls.length > 0 && <span className="block text-xs text-white/70">The CHO is alerted once you choose.</span>}
+@@ -184,7 +180,7 @@ function ChoosePatient({ em }: { em: EmergencyState }) {
+               key={item.personId}
+               type="button"
+               onClick={() => setPerson(em.id, item.personId)}
+-              className="rounded-full bg-white px-3 py-1.5 text-sm font-semibold text-triage-emergency"
++              className="min-h-11 rounded-full bg-white px-4 text-base font-semibold text-triage-emergency"
+             >
+               {p?.name ?? item.personId}
+             </button>
+@@ -202,7 +198,7 @@ function AlertStatus({ em }: { em: EmergencyState }) {
+ 
+   if (state === "not_delivered" || state === "refused") {
+     return (
+-      <div className="col-span-2 space-y-2 rounded-xl bg-white p-3 text-base text-triage-emergency" role="alert">
++      <div className="space-y-2 rounded-xl bg-white p-3 text-base text-triage-emergency" role="alert">
+         <p className="flex items-start gap-2 font-semibold">
+           <BellOff className="mt-0.5 size-5 shrink-0" aria-hidden="true" />
+           <span>
+diff --git a/frontend/src/asha/screens/Measure.tsx b/frontend/src/asha/screens/Measure.tsx
+index 2c1cda2..c65021d 100644
+--- a/frontend/src/asha/screens/Measure.tsx
++++ b/frontend/src/asha/screens/Measure.tsx
+@@ -1,12 +1,12 @@
+-import { ArrowLeft, Camera, ChevronRight, RotateCcw, X } from "lucide-react"
+-import { useState, type ReactNode } from "react"
++import { ArrowLeft, Camera, ChevronRight, Loader2, RotateCcw, X } from "lucide-react"
++import { useEffect, useState, type ReactNode } from "react"
+ import { Link, useLocation, useParams } from "wouter"
+ 
+ import { BreathCapture, COPY, withHandCount, TapCounter, type CaptureOutcome } from "@/asha/capture"
+ import { Button, buttonVariants } from "@/components/ui/button"
+ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+ import { Checkbox } from "@/components/ui/checkbox"
+-import { usePerson } from "@/lib/people"
++import { people, usePerson, type PersonView } from "@/lib/people"
+ import { countForTriage, handCountNeeded, saveVisit, type Measurement } from "@/lib/outbox"
+ import { rules } from "@/lib/rules"
+ import type { Sign } from "@/lib/triage-core"
+@@ -21,6 +21,30 @@ import { cn } from "@/lib/utils"
+ export function Measure() {
+   const { personId = "" } = useParams()
+   const person = usePerson(personId)
++  const { state } = people.use()
++  const known = person.ageGroup !== ""
++  // Opened by a link or a reload, before the register is on this phone.
++  useEffect(() => {
++    if (!known) void people.refresh()
++  }, [known])
++  if (known) return <Visit person={person} />
++
++  const loading = state === "idle" || state === "loading"
++  return (
++    <div role="status" className="space-y-4 px-4 pt-10 text-center">
++      {loading && <Loader2 className="mx-auto size-7 animate-spin motion-reduce:animate-none" aria-hidden="true" />}
++      <p className="hindi text-lg font-semibold">{loading ? "मरीज़ की जानकारी आ रही है…" : "यह मरीज़ सूची में नहीं मिला"}</p>
++      <p className="text-sm text-muted-foreground">
++        {loading ? "Loading the patient…" : "This patient isn't in the register on this phone."}
++      </p>
++      <Link href="/" className={cn(buttonVariants({ variant: "outline", size: "lg" }), "h-12 w-full")}>
++        <span className="hindi">सूची पर वापस</span> · Back to the list
++      </Link>
++    </div>
++  )
++}
++
++function Visit({ person }: { person: PersonView }) {
+   const [, navigate] = useLocation()
+   const [signs, setSigns] = useState<Set<string>>(new Set())
+   const [handCount, setHandCount] = useState("")
+@@ -36,6 +60,13 @@ export function Measure() {
+   const canSave = !cameraOn && (measurement !== null || signs.size > 0)
+   const confirmByHand = needsHandCount(person.ageGroup, measurement, [...signs])
+ 
++  // v2 §9: an emergency sign opens emergency mode at once, with no scrolling to a button first.
++  // Nothing is sent to the CHO until a call button is tapped, so a mis-tap costs one tap on ✕.
++  const toggleEmergency = (id: string, on: boolean) => {
++    if (on) save([...signs, id])
++    else toggle(id, false)
++  }
++
+   const toggle = (id: string, on: boolean) =>
+     setSigns((prev) => {
+       const next = new Set(prev)
+@@ -44,11 +75,11 @@ export function Measure() {
+       return next
+     })
+ 
+-  const save = () => {
++  const save = (dangerSigns = [...signs]) => {
+     const { visitId, triage } = saveVisit({
+       personId: person.personId,
+       ageGroup: person.ageGroup,
+-      dangerSigns: [...signs],
++      dangerSigns,
+       measurement,
+     })
+     navigate(triage === "EMERGENCY" ? `/emergency/visit/${visitId}` : `/result/${visitId}`)
+@@ -73,7 +104,7 @@ export function Measure() {
+         note="Any of these opens emergency mode at once."
+         signs={emergency}
+         checked={signs}
+-        onToggle={toggle}
++        onToggle={toggleEmergency}
+         tone="emergency"
+       />
+ 
+@@ -150,7 +181,7 @@ export function Measure() {
+         onToggle={toggle}
+       />
+ 
+-      <Button size="xl" className="w-full" disabled={!canSave} onClick={save}>
++      <Button size="xl" className="w-full" disabled={!canSave} onClick={() => save()}>
+         <span className="hindi">नतीजा देखें</span>
+         <ChevronRight aria-hidden="true" />
+       </Button>
+@@ -177,7 +208,7 @@ function SignList({
+       <CardContent className="space-y-1">
+         {signs.map((s) => (
+           <label key={s.id} className="flex min-h-12 items-center gap-3 rounded-lg px-1 active:bg-muted">
+-            <Checkbox className="size-6" checked={checked.has(s.id)} onCheckedChange={(v) => onToggle(s.id, v === true)} />
++            <Checkbox className="size-6 border-muted-foreground" checked={checked.has(s.id)} onCheckedChange={(v) => onToggle(s.id, v === true)} />
+             <span className="min-w-0">
+               <span className="hindi block text-base">{s.hi}</span>
+               <span className="block text-sm text-muted-foreground">{s.en}</span>
+diff --git a/frontend/src/cho/App.tsx b/frontend/src/cho/App.tsx
+index 68f77e1..c5cacb5 100644
+--- a/frontend/src/cho/App.tsx
++++ b/frontend/src/cho/App.tsx
+@@ -77,10 +77,10 @@ export function App() {
+       <main className="mx-auto max-w-6xl space-y-6 px-6 py-6">
+         <Freshness offline={offline} error={error} loadedAt={loadedAt} now={now} onReload={reload} />
+ 
+-        <div className="grid gap-4 sm:grid-cols-3 lg:grid-cols-5">
++        <div className="grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-4 lg:grid-cols-5">
+           <Stat icon={<Siren className="size-5 text-triage-emergency" />} label="Open emergencies" value={String(emergencies.length)} />
+           <Stat icon={<Inbox className="size-5" />} label="Waiting for the CHO" value={String(waiting.length)} />
+-          <Stat icon={<AlarmClock className="size-5 text-triage-yellow" />} label="No reply in time" value={String(escalated.length)} />
++          <Stat icon={<AlarmClock className="size-5" />} label="No reply in time" value={String(escalated.length)} />
+           <Stat icon={<OctagonAlert className="size-5 text-triage-red" />} label="Open RED cases" value={String(red)} />
+           <Stat icon={<Clock className="size-5" />} label="Longest open wait" value={`${oldest} min`} />
+         </div>
+@@ -136,47 +136,66 @@ function Section({
+       {sorted.length === 0 ? (
+         <p className="px-5 py-6 text-sm text-muted-foreground">Nothing here.</p>
+       ) : (
+-        <Table>
+-          <TableHeader>
+-            <TableRow>
+-              <TableHead className="pl-5">Triage</TableHead>
+-              <TableHead>Patient</TableHead>
+-              <TableHead>Age group</TableHead>
+-              <TableHead className="text-right">Breaths/min</TableHead>
+-              <TableHead className="text-right">{answerable || status === "EMERGENCY_OPEN" ? "Waiting" : "Answered"}</TableHead>
+-              <TableHead>ASHA</TableHead>
+-              <TableHead className="pr-5 text-right">
+-                {answerable ? "Reply" : status === "EMERGENCY_OPEN" ? "Calls" : "Decision"}
+-              </TableHead>
+-            </TableRow>
+-          </TableHeader>
+-          <TableBody>
++        <>
++          <ul className="divide-y md:hidden">
+             {sorted.map((r) => (
+-              <Row key={r.referralId} r={r} viewer={viewer} now={now} readOnly={readOnly} onAnswered={onAnswered} />
++              <PhoneCase key={r.referralId} r={r} viewer={viewer} now={now} readOnly={readOnly} onAnswered={onAnswered} />
+             ))}
+-          </TableBody>
+-        </Table>
++          </ul>
++          <div className="hidden md:block">
++            <Table>
++              <TableHeader>
++                <TableRow>
++                  <TableHead className="pl-5">Triage</TableHead>
++                  <TableHead>Patient</TableHead>
++                  <TableHead>Age group</TableHead>
++                  <TableHead className="text-right">Breaths/min</TableHead>
++                  <TableHead className="text-right">{answerable || status === "EMERGENCY_OPEN" ? "Waiting" : "Answered"}</TableHead>
++                  <TableHead>ASHA</TableHead>
++                  <TableHead className="pr-5 text-right">
++                    {answerable ? "Reply" : status === "EMERGENCY_OPEN" ? "Calls" : "Decision"}
++                  </TableHead>
++                </TableRow>
++              </TableHeader>
++              <TableBody>
++                {sorted.map((r) => (
++                  <Row key={r.referralId} r={r} viewer={viewer} now={now} readOnly={readOnly} onAnswered={onAnswered} />
++                ))}
++              </TableBody>
++            </Table>
++          </div>
++        </>
+       )}
+     </Card>
+   )
+ }
+ 
+-function Row({
+-  r, viewer, now, readOnly, onAnswered,
+-}: {
++interface CaseProps {
+   r: ReferralView
+   viewer: Viewer
+   now: number
+   readOnly: boolean
+   onAnswered: () => void
+-}) {
++}
++
++/** How long the case has waited, or when it was answered. */
++function Wait({ r, now }: { r: ReferralView; now: number }) {
++  if (r.status !== "PENDING_CHO" && r.status !== "ESCALATED_SLA" && r.status !== "EMERGENCY_OPEN") {
++    return <span>{minutesSince(r.choActionAt, now) ?? "—"} min ago</span>
++  }
++  const overdue = r.status === "PENDING_CHO" && r.slaDueAt !== undefined && Date.parse(r.slaDueAt) < now
++  return (
++    <span className={cn(overdue && "font-semibold text-triage-red")}>
++      {minutesSince(r.createdAt, now) ?? "—"} min{overdue ? " · late" : ""}
++    </span>
++  )
++}
++
++/** The reply buttons while a case is open, the calls of an emergency, or the decision. */
++function Action({ r, viewer, readOnly, onAnswered }: Omit<CaseProps, "now">) {
+   const [busy, setBusy] = useState<ChoDecision>()
+   const [msg, setMsg] = useState<string>()
+-  const answerable = r.status === "PENDING_CHO" || r.status === "ESCALATED_SLA"
+   const allowed = mayAnswer(viewer, r.status)
+-  const wait = minutesSince(r.createdAt, now)
+-  const overdue = r.status === "PENDING_CHO" && r.slaDueAt !== undefined && Date.parse(r.slaDueAt) < now
+-  const p = r.person ?? {}
+ 
+   const answer = async (decision: ChoDecision) => {
+     setBusy(decision)
+@@ -187,6 +206,81 @@ function Row({
+     else setMsg(REPLY_ERRORS[out.reason] ?? `Not sent (${out.reason}).`)
+   }
+ 
++  if (r.status === "PENDING_CHO" || r.status === "ESCALATED_SLA") {
++    return (
++      <div className="flex flex-col gap-1 md:items-end">
++        <div className="grid grid-cols-3 gap-1.5 md:flex md:justify-end">
++          {BUTTONS.map((b) => (
++            <Button
++              key={b.decision}
++              variant={b.variant}
++              className="h-auto min-h-12 flex-col gap-0 px-2.5 py-1 whitespace-normal md:min-h-11"
++              disabled={readOnly || !allowed || busy !== undefined}
++              onClick={() => answer(b.decision)}
++            >
++              <span className="hindi flex items-center gap-1 leading-tight">
++                {busy === b.decision && <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden="true" />}
++                {b.hi}
++              </span>
++              <span className="text-xs leading-tight font-normal">{b.en}</span>
++            </Button>
++          ))}
++        </div>
++        {!allowed && !readOnly && <p className="text-xs text-muted-foreground">Only the CHO answers while the case waits.</p>}
++        {msg && <p role="alert" className="text-xs text-triage-red">{msg}</p>}
++      </div>
++    )
++  }
++  if (r.status === "EMERGENCY_OPEN") {
++    return (
++      <ul className="text-sm md:text-right">
++        {(r.calls ?? []).map((c, i) => (
++          <li key={i} className="flex items-center gap-1.5 md:justify-end">
++            <Phone className="size-3.5" aria-hidden="true" />
++            {c.line} at {istClock(c.at)}
++          </li>
++        ))}
++      </ul>
++    )
++  }
++  if (!r.choAction) return null
++  return (
++    <div className="md:text-right">
++      <p className="hindi text-sm font-medium">{ADVICE[r.choAction].hi}</p>
++      <p className="text-xs text-muted-foreground">
++        {ADVICE[r.choAction].en} · {STAFF_NAME[r.choActorId ?? ""] ?? r.choActorId ?? "—"}, {r.choVia === "dashboard" ? "dashboard" : "WhatsApp"}
++      </p>
++    </div>
++  )
++}
++
++/** One case on a phone: the CHO's own device. The table would hide the reply off the right edge. */
++function PhoneCase(props: CaseProps) {
++  const { r, now } = props
++  const p = r.person ?? {}
++  return (
++    <li className="space-y-3 px-5 py-4">
++      <div className="flex items-start justify-between gap-3">
++        <div>
++          <p className="font-semibold">{p.firstName ?? "—"}</p>
++          <p className="text-sm text-muted-foreground">
++            {[p.householdId, AGE_EN[p.ageGroup ?? ""] ?? p.ageGroup].filter(Boolean).join(" · ")}
++          </p>
++        </div>
++        <TriageBadge triage={(r.triage as Triage) ?? "YELLOW"} size="sm" />
++      </div>
++      <p className="text-sm">
++        <span className="text-lg font-semibold tabular-nums">{r.countForTriage ?? r.breathsPerMin ?? "—"}</span> breaths/min
++        <span className="text-muted-foreground"> · {methodNote(r)} · <Wait r={r} now={now} /></span>
++      </p>
++      <Action {...props} />
++    </li>
++  )
++}
++
++function Row(props: CaseProps) {
++  const { r, now } = props
++  const p = r.person ?? {}
+   return (
+     <TableRow>
+       <TableCell className="pl-5 align-top">
+@@ -204,55 +298,11 @@ function Row({
+         <p className="text-xs text-muted-foreground">{methodNote(r)}</p>
+       </TableCell>
+       <TableCell className="text-right align-top tabular-nums">
+-        {answerable || r.status === "EMERGENCY_OPEN" ? (
+-          <span className={cn(overdue && "font-semibold text-triage-red")}>
+-            {wait ?? "—"} min{overdue ? " · late" : ""}
+-          </span>
+-        ) : (
+-          <span>{minutesSince(r.choActionAt, now) ?? "—"} min ago</span>
+-        )}
++        <Wait r={r} now={now} />
+       </TableCell>
+       <TableCell className="align-top">{STAFF_NAME[r.ashaId ?? ""] ?? r.ashaId ?? "—"}</TableCell>
+       <TableCell className="pr-5 align-top">
+-        {answerable ? (
+-          <div className="flex flex-col items-end gap-1">
+-            <div className="flex flex-wrap justify-end gap-1.5">
+-              {BUTTONS.map((b) => (
+-                <Button
+-                  key={b.decision}
+-                  size="sm"
+-                  variant={b.variant}
+-                  disabled={readOnly || !allowed || busy !== undefined}
+-                  onClick={() => answer(b.decision)}
+-                  title={b.en}
+-                >
+-                  {busy === b.decision && <Loader2 className="animate-spin" aria-hidden="true" />}
+-                  <span className="hindi">{b.hi}</span>
+-                </Button>
+-              ))}
+-            </div>
+-            {!allowed && !readOnly && <p className="text-xs text-muted-foreground">Only the CHO answers while the case waits.</p>}
+-            {msg && <p className="text-xs text-triage-red">{msg}</p>}
+-          </div>
+-        ) : r.status === "EMERGENCY_OPEN" ? (
+-          <ul className="text-right text-sm">
+-            {(r.calls ?? []).map((c, i) => (
+-              <li key={i} className="flex items-center justify-end gap-1.5">
+-                <Phone className="size-3.5" aria-hidden="true" />
+-                {c.line} at {istClock(c.at)}
+-              </li>
+-            ))}
+-          </ul>
+-        ) : (
+-          r.choAction && (
+-            <div className="text-right">
+-              <p className="hindi text-sm font-medium">{ADVICE[r.choAction].hi}</p>
+-              <p className="text-xs text-muted-foreground">
+-                by {STAFF_NAME[r.choActorId ?? ""] ?? r.choActorId ?? "—"} · {r.choVia === "dashboard" ? "dashboard" : "WhatsApp"}
+-              </p>
+-            </div>
+-          )
+-        )}
++        <Action {...props} />
+       </TableCell>
+     </TableRow>
+   )
+@@ -317,8 +367,8 @@ function Freshness({
+ 
+ function Stat({ icon, label, value }: { icon: ReactNode; label: string; value: string }) {
+   return (
+-    <Card className="flex-row items-center gap-4 rounded-2xl px-5 py-4">
+-      <span className="flex size-11 items-center justify-center rounded-xl bg-secondary text-navy">{icon}</span>
++    <Card className="flex-row items-center gap-3 rounded-2xl px-4 py-3 last:col-span-2 md:gap-4 md:px-5 md:py-4 md:last:col-span-1">
++      <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-secondary text-navy">{icon}</span>
+       <div>
+         <p className="text-2xl font-bold tabular-nums">{value}</p>
+         <p className="text-sm text-muted-foreground">{label}</p>
+diff --git a/frontend/src/components/ErrorBoundary.tsx b/frontend/src/components/ErrorBoundary.tsx
+new file mode 100644
+index 0000000..e6c0ee9
+--- /dev/null
++++ b/frontend/src/components/ErrorBoundary.tsx
+@@ -0,0 +1,23 @@
++import { Component, type ReactNode } from "react"
++
++/** A screen that crashes says so and offers the way back, instead of a blank page. */
++export class ErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
++  state = { failed: false }
++
++  static getDerivedStateFromError() {
++    return { failed: true }
++  }
++
++  render() {
++    if (!this.state.failed) return this.props.children
++    return (
++      <div role="alert" className="space-y-4 px-4 pt-10 text-center">
++        <p className="hindi text-lg font-semibold">यह स्क्रीन नहीं खुली</p>
++        <p className="text-sm text-muted-foreground">This screen didn't open. Saved visits are safe on the phone.</p>
++        <a href="#/" className="inline-flex h-14 items-center rounded-xl bg-primary px-6 font-semibold text-primary-foreground">
++          <span className="hindi">सूची पर वापस</span>&nbsp;· Back to the list
++        </a>
++      </div>
++    )
++  }
++}
