@@ -321,7 +321,7 @@ export function BreathCountShowcase() {
       </div>
 
       {/* ------------------------------------------------ what it is, and what it isn't */}
-      <div className="notes-ground relative pt-24 pb-32 sm:pb-40">
+      <div className="notes-ground relative pt-24 pb-20 sm:pb-24">
         <Container className="grid gap-10 lg:grid-cols-2 lg:gap-16">
           <details className="group">
             <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-4 border-b border-white/15 pb-3 font-display text-xl font-semibold text-snow focus-visible:ring-2 focus-visible:ring-ice focus-visible:outline-none [&::-webkit-details-marker]:hidden">
@@ -342,11 +342,6 @@ export function BreathCountShowcase() {
             </p>
           </div>
         </Container>
-        {/* Back out into the snow, which is the next section's ground. */}
-        <svg aria-hidden="true" viewBox="0 0 1440 90" preserveAspectRatio="none" className="absolute inset-x-0 -bottom-px h-14 w-full text-background sm:h-20">
-          <path d="M0 58C170 20 330 12 520 36s330 40 520 12 290-34 400-6v48H0Z" fill="#cbd9ef" />
-          <path d="M0 74c190-34 400-38 610-16s380 22 530 2 220-18 300-4v34H0Z" fill="currentColor" />
-        </svg>
       </div>
     </section>
   )
