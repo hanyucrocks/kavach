@@ -2,7 +2,8 @@ AWSTemplateFormatVersion: "2010-09-09"
 Transform: AWS::Serverless-2016-10-31
 Description: >
   Kavach - a winter shield for children and elders, run from the ASHA worker's phone.
-  Skeleton: every function is a stub. Contract and tables: docs/SPEC.md.
+  The whole backend: HTTP API, 7 Lambda functions, 2 Step Functions workflows, 6 DynamoDB
+  tables and the 6 PM schedule. Contract and tables: docs/SPEC.md.
 
 Parameters:
   DemoMode:
@@ -57,6 +58,15 @@ Resources:
         AllowMethods: [GET, POST, OPTIONS]
         AllowHeaders: [content-type]
         MaxAge: 600
+      # The API has no login yet, so cap how fast anyone can call it. Over the limit, API Gateway
+      # answers 429, and the app's send queue tries again later, so no saved visit is lost.
+      DefaultRouteSettings:
+        ThrottlingRateLimit: 20 # requests a second, across all callers
+        ThrottlingBurstLimit: 40
+      # These two start workflows and their WhatsApp alerts, so they get less.
+      RouteSettings:
+        "POST /visits": { ThrottlingRateLimit: 1, ThrottlingBurstLimit: 5 }
+        "POST /emergency": { ThrottlingRateLimit: 1, ThrottlingBurstLimit: 5 }
 
   # ---------------------------------------------------------- Functions
 
