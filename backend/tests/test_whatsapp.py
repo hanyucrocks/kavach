@@ -312,6 +312,7 @@ def test_block_view_list_sorted_and_without_token(world):
     assert code == 200
     assert [r["referralId"] for r in out["referrals"]] == ["R-abc123", "R-r2", "R-y1"]  # RED by wait, then YELLOW
     assert all("taskToken" not in r for r in out["referrals"])
+    assert all("waMessageIds" not in r for r in out["referrals"])  # a WhatsApp message id has the phone number inside
     assert out["referrals"][0]["person"]["householdId"] == "H-07"
 
 
