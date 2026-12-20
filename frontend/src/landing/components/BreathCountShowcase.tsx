@@ -386,15 +386,15 @@ function Phone({
 }) {
   const open = phase === "recording" || phase === "processing"
   return (
-    <div className="relative rounded-[2.2rem] bg-[#070b18] p-2 shadow-[0_30px_70px_-12px_rgb(4_6_18/0.85),0_0_0_1.5px_rgb(160_180_220/0.35)]">
-      <div className="relative h-[20.5rem] overflow-hidden lg:h-[25.5rem] rounded-[1.75rem] bg-[linear-gradient(180deg,#16244a,#0b1330)]">
+    <div className="relative rounded-[2.2rem] bg-[#120a06] p-2 shadow-[0_30px_70px_-12px_rgb(10_5_3/0.85),0_0_0_1.5px_rgb(249_236_211/0.3)]">
+      <div className="relative h-[20.5rem] overflow-hidden lg:h-[25.5rem] rounded-[1.75rem] bg-[linear-gradient(180deg,#5a3220,#26140f)]">
         {open && <div aria-hidden="true" className="phone-still absolute inset-0" />}
         <canvas ref={canvas} aria-hidden="true" className={cn("absolute inset-0 size-full transition-opacity duration-500", open ? "opacity-100" : "opacity-0")} />
 
         <p
           className={cn(
-            "absolute top-3 left-1/2 z-10 flex h-7 -translate-x-1/2 items-center gap-1.5 rounded-full bg-ink-950/75 px-2.5 text-sm font-semibold whitespace-nowrap tabular-nums",
-            !open && "text-[#c9d6ee]",
+            "absolute top-3 left-1/2 z-10 flex h-7 -translate-x-1/2 items-center gap-1.5 rounded-full bg-[#120a06]/75 px-2.5 text-sm font-semibold whitespace-nowrap tabular-nums",
+            !open && "text-[#e9d6b8]",
           )}
         >
           {open ? (
@@ -414,7 +414,7 @@ function Phone({
           <div aria-hidden="true" className={cn("absolute inset-0 text-sm font-semibold", shaking ? "text-[#ffc56b]" : "text-[#d5f5fd]")}>
             <Box className="top-[38%] left-[14%] h-[23%] w-[56%]" label="Tummy" />
             <Box className="top-[25%] left-[62%] h-[9%] w-[29%]" label="Still" />
-            <div className="absolute inset-x-0 bottom-0 bg-linear-to-t from-ink-950/95 via-ink-950/75 to-transparent px-4 pt-16 pb-4 text-center text-snow">
+            <div className="absolute inset-x-0 bottom-0 bg-linear-to-t from-[#120a06]/95 via-[#120a06]/75 to-transparent px-4 pt-16 pb-4 text-center text-snow">
               <p className={cn(shaking && "text-[#ffc56b]")}>{phase === "processing" ? "Counting twice…" : shaking ? "The phone is moving" : "Hold still"}</p>
             </div>
           </div>
@@ -422,7 +422,7 @@ function Phone({
           <div className="absolute inset-0 flex flex-col items-center px-4 pt-14 text-center lg:px-5 lg:pt-16">
             {phase === "consent" ? (
               <>
-                <Camera className="size-9 text-ice" aria-hidden="true" />
+                <Camera className="size-9 text-[#ffcf8a]" aria-hidden="true" />
                 <p className="mt-3 text-sm leading-snug font-semibold text-snow lg:text-base lg:leading-snug">
                   “May I use the camera to count the child's breathing for one minute? No video is sent.”
                 </p>
@@ -437,7 +437,7 @@ function Phone({
                   <p className="mt-2 font-display text-lg leading-tight font-semibold text-snow">breaths a minute</p>
                 </div>
                 {/* Below the wave, which crosses the phone here. */}
-                <p className="absolute inset-x-2 bottom-3 text-xs text-balance text-[#c9d6ee] lg:hidden">
+                <p className="absolute inset-x-2 bottom-3 text-xs text-balance text-[#e9d6b8] lg:hidden">
                   {phase === "hand" ? "Counted by hand" : `Both counts agree: ${count} and ${(count ?? 0) + 1}`}
                 </p>
               </>
@@ -454,7 +454,7 @@ function Phone({
               <>
                 <KavachMark className="size-14" />
                 <p className="mt-4 font-display text-2xl leading-tight font-semibold text-snow">Breath count</p>
-                <p className="mt-1 text-sm text-[#c9d6ee]">Ask the family first</p>
+                <p className="mt-1 text-sm text-[#e9d6b8]">Ask the family first</p>
               </>
             )}
           </div>
@@ -473,7 +473,7 @@ function Box({ label, className }: { label: string; className: string }) {
           <span key={c} className={cn("absolute size-5 border-current drop-shadow-[0_0_3px_rgb(0_0_0/0.8)]", c)} />
         ),
       )}
-      <span className="absolute -top-7 left-0 rounded-md bg-ink-950/92 px-1.5 leading-6">{label}</span>
+      <span className="absolute -top-7 left-0 rounded-md bg-[#120a06]/92 px-1.5 leading-6">{label}</span>
     </div>
   )
 }

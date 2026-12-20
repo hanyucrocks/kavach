@@ -5,7 +5,7 @@ import { Link, Redirect, useParams } from "wouter"
 import { DEMO_DIAL } from "@/lib/config"
 import { DEMO } from "@/lib/demo"
 import { lookupPerson, people, usePerson } from "@/lib/people"
-import { useWatchList } from "@/lib/watchlist"
+import { useWatchList, watchList } from "@/lib/watchlist"
 import {
   alertState,
   answerHospital,
@@ -61,7 +61,7 @@ export function Emergency() {
       <div className="flex items-center justify-between">
         <div>
           <p className="hindi text-3xl font-bold">आपातकाल</p>
-          <p className="text-sm font-semibold tracking-widest text-white/70">EMERGENCY</p>
+          <p className="font-display text-xl leading-tight font-semibold text-white/85">Emergency</p>
         </div>
         <Link
           href="/"
@@ -79,17 +79,17 @@ export function Emergency() {
           const href = dialHref(l.line)
           const inner = (
             <>
-              <span className="flex size-12 items-center justify-center rounded-full bg-triage-emergency text-white">
+              <span className="flex size-12 shrink-0 items-center justify-center rounded-full bg-triage-emergency text-white max-[359px]:size-10">
                 <Phone className="size-6" aria-hidden="true" />
               </span>
-              <span className="text-4xl font-black tabular-nums">{l.line}</span>
+              <span className="font-display text-5xl leading-none font-bold tabular-nums max-[359px]:text-4xl">{l.line}</span>
               <span className="min-w-0 leading-tight">
                 <span className="hindi block text-lg font-bold">{l.hi}</span>
-                <span className="block text-xs text-triage-emergency/70">{l.en}</span>
+                <span className="block text-sm text-triage-emergency/80">{l.en}</span>
               </span>
             </>
           )
-          const cls = "flex h-20 w-full items-center gap-4 rounded-2xl bg-white px-5 text-left text-triage-emergency shadow-lg active:scale-[0.98]"
+          const cls = "flex min-h-20 w-full items-center gap-4 rounded-2xl bg-frost px-5 py-2 text-left max-[359px]:gap-3 max-[359px]:px-3 text-triage-emergency shadow-lg active:scale-[0.98]"
           return href ? (
             <a key={l.line} href={href} className={cls} onClick={() => recordCall(em.id, l.line)}>
               {inner}
@@ -166,11 +166,19 @@ function Patient({ personId }: { personId: string }) {
 function ChoosePatient({ em }: { em: EmergencyState }) {
   const list = useWatchList()
   const register = people.use().data
+  // Opened on a phone that has never loaded tonight's list: the names below are only samples until it has.
+  // A saved list is left as it is, so no name moves under her finger.
+  const onlySamples = list.origin === "sample"
+  useEffect(() => {
+    if (!onlySamples) return
+    void watchList.refresh()
+    void people.refresh()
+  }, [onlySamples])
   return (
     <div className="mt-4 rounded-2xl bg-white/10 p-3">
       <p className="text-sm font-semibold">
         <span className="hindi">मरीज़ कौन है?</span> · Who is the patient?
-        {em.calls.length > 0 && <span className="block text-xs text-white/70">The CHO is alerted once you choose.</span>}
+        {em.calls.length > 0 && <span className="block text-sm font-normal text-white/80">The CHO is alerted once you choose.</span>}
       </p>
       <div className="mt-2 flex flex-wrap gap-2">
         {list.items.map((item) => {
@@ -180,9 +188,11 @@ function ChoosePatient({ em }: { em: EmergencyState }) {
               key={item.personId}
               type="button"
               onClick={() => setPerson(em.id, item.personId)}
-              className="min-h-11 rounded-full bg-white px-4 text-base font-semibold text-triage-emergency"
+              className="min-h-11 rounded-full bg-frost px-4 text-base font-semibold text-triage-emergency"
             >
               {p?.name ?? item.personId}
+              {/* Two homes can have a Sonu each. */}
+              {p?.householdId && <span className="font-normal"> · {p.householdId}</span>}
             </button>
           )
         })}
@@ -198,7 +208,7 @@ function AlertStatus({ em }: { em: EmergencyState }) {
 
   if (state === "not_delivered" || state === "refused") {
     return (
-      <div className="space-y-2 rounded-xl bg-white p-3 text-base text-triage-emergency" role="alert">
+      <div className="space-y-2 rounded-xl bg-frost p-3 text-base text-triage-emergency" role="alert">
         <p className="flex items-start gap-2 font-semibold">
           <BellOff className="mt-0.5 size-5 shrink-0" aria-hidden="true" />
           <span>
@@ -213,7 +223,7 @@ function AlertStatus({ em }: { em: EmergencyState }) {
             type="button"
             disabled={retrying}
             onClick={() => resendAlert(em.id, jobs)}
-            className="flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-triage-emergency text-sm font-semibold text-white disabled:opacity-60"
+            className="flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-triage-emergency text-sm font-semibold text-white disabled:opacity-60"
           >
             <RefreshCw className={cn("size-4", retrying && "animate-spin")} aria-hidden="true" />
             <span className="hindi">फिर से भेजें</span> · {retrying ? "Sending…" : "Send the alert again"}
@@ -264,7 +274,7 @@ function HospitalCheck({ em, due, now }: { em: EmergencyState; due: number; now:
     )
   }
   return (
-    <div className="mt-4 rounded-2xl bg-white p-4 text-triage-emergency">
+    <div className="mt-4 rounded-2xl bg-frost p-4 text-triage-emergency">
       <p className="hindi text-xl font-bold">क्या मरीज़ अस्पताल पहुँचे?</p>
       <p className="text-sm">Did the patient reach the hospital?</p>
       {!askReason ? (
@@ -283,7 +293,7 @@ function HospitalCheck({ em, due, now }: { em: EmergencyState; due: number; now:
               key={r.id}
               type="button"
               onClick={() => answerHospital(em.id, false, r.id)}
-              className={cn("rounded-full border border-triage-emergency px-3 py-1.5 text-sm font-semibold")}
+              className={cn("min-h-11 rounded-full border border-triage-emergency px-4 text-sm font-semibold")}
             >
               <span className="hindi">{r.hi}</span> · {r.en}
             </button>

@@ -34,7 +34,7 @@ function Shell() {
   }, [location])
 
   return (
-    <div className="mx-auto flex min-h-dvh max-w-md flex-col bg-background shadow-[0_0_0_1px_var(--border)]">
+    <div className="mx-auto flex min-h-dvh max-w-md flex-col">
       <DemoBanner />
       {!inEmergency && <Header />}
       <main className={inEmergency ? "flex flex-1 flex-col" : "flex-1 pb-28"}>
@@ -60,23 +60,26 @@ function Shell() {
 function Header() {
   const pending = usePendingCount()
   return (
-    <header className="frost-header px-5 pt-5 pb-6 text-primary-foreground">
-      <Link href="/" className="flex items-center gap-3">
-        <KavachMark />
-        <div className="leading-tight">
-          <div className="flex items-baseline gap-2">
-            <span className="hindi text-2xl font-bold">कवच</span>
-            <span className="text-lg font-semibold tracking-tight text-frost/80">Kavach</span>
+    <header className="text-frost">
+      <div className="lamp-header px-5 py-4">
+        <Link href="/" className="flex items-center gap-3">
+          <KavachMark className="size-11" />
+          <div className="leading-tight">
+            <div className="flex items-baseline gap-2">
+              <span className="hindi text-2xl font-bold">कवच</span>
+              <span className="font-display text-2xl font-semibold text-frost/90">Kavach</span>
+            </div>
+            <p className="text-xs text-frost/80">ASHA · Rampur village (demo)</p>
           </div>
-          <p className="text-xs text-frost/70">ASHA · Rampur village (demo)</p>
-        </div>
-      </Link>
-      {pending > 0 && (
-        <p role="status" className="mt-3 flex items-center gap-2 rounded-full bg-white/10 px-3 py-1 text-xs text-frost">
-          <CloudUpload className="size-4" aria-hidden="true" />
-          <span className="hindi">{pending} जाँच भेजनी बाकी</span> · {pending} waiting to send
-        </p>
-      )}
+        </Link>
+        {pending > 0 && (
+          <p role="status" className="mt-3 flex items-center gap-2 rounded-full bg-white/10 px-3 py-1 text-xs text-frost">
+            <CloudUpload className="size-4" aria-hidden="true" />
+            <span className="hindi">{pending} जाँच भेजनी बाकी</span> · {pending} waiting to send
+          </p>
+        )}
+      </div>
+      <div className="painted-band" aria-hidden="true" />
     </header>
   )
 }
@@ -84,14 +87,14 @@ function Header() {
 /** Always on screen (plan section 9): the call comes first. */
 function EmergencyBar() {
   return (
-    <div className="fixed inset-x-0 bottom-0 z-20 mx-auto max-w-md bg-gradient-to-t from-background via-background/95 to-transparent px-4 pt-6 pb-[max(1rem,env(safe-area-inset-bottom))]">
+    <div className="fixed inset-x-0 bottom-0 z-20 mx-auto max-w-md rounded-t-3xl border-t border-white/12 bg-navy-deep/55 px-4 pt-3 backdrop-blur-md pb-[max(1rem,env(safe-area-inset-bottom))]">
       <Link
         href="/emergency"
-        className="flex h-14 items-center justify-center gap-2.5 rounded-2xl bg-triage-emergency text-lg font-bold text-white shadow-lg shadow-triage-emergency/30 transition active:scale-[0.98]"
+        className="flex h-14 items-center justify-center gap-2.5 rounded-2xl bg-triage-emergency text-lg font-bold text-white shadow-lg shadow-black/30 ring-1 ring-white/20 transition active:scale-[0.98]"
       >
         <Siren className="size-6" aria-hidden="true" />
         <span className="hindi">आपातकाल</span>
-        <span className="font-semibold opacity-80">· EMERGENCY</span>
+        <span className="font-semibold opacity-90">· Emergency</span>
       </Link>
     </div>
   )

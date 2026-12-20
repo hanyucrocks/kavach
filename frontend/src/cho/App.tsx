@@ -51,38 +51,41 @@ export function App() {
   const oldest = Math.max(0, ...open.map((r) => minutesSince(r.createdAt, now) ?? 0))
 
   return (
-    <div className="min-h-dvh bg-background">
+    <div className="min-h-dvh">
       <DemoBanner />
-      <header className="frost-header text-primary-foreground">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-5 sm:px-6">
-          <div className="flex items-center gap-3">
-            <KavachMark className="size-10" />
-            <div className="leading-tight">
-              <p className="text-xl font-bold tracking-tight">
-                Kavach <span className="hindi font-semibold text-frost/80">कवच</span>
-              </p>
-              <p className="text-sm text-frost/70">Block view · Rampur health centre (demo)</p>
+      <header className="text-frost">
+        <div className="lamp-header">
+          <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-4 sm:px-6">
+            <div className="flex items-center gap-3">
+              <KavachMark className="size-11" />
+              <div className="leading-tight">
+                <p className="font-display text-2xl leading-tight font-semibold">
+                  Kavach <span className="hindi font-semibold text-frost/90">कवच</span>
+                </p>
+                <p className="text-sm text-frost/80">Block view · Rampur health centre (demo)</p>
+              </div>
+            </div>
+            <div className="flex items-center gap-3">
+              <span className="hidden items-center gap-2 rounded-full bg-white/10 px-3 py-1.5 text-sm xl:flex">
+                <MessageCircle className="size-4" aria-hidden="true" />
+                Replies come from WhatsApp; buttons here are the backup
+              </span>
+              <ViewerSwitch viewer={viewer} onChange={setViewer} />
             </div>
           </div>
-          <div className="flex items-center gap-3">
-            <span className="hidden items-center gap-2 rounded-full bg-white/10 px-3 py-1.5 text-sm lg:flex">
-              <MessageCircle className="size-4" aria-hidden="true" />
-              Replies come from WhatsApp; buttons here are the backup
-            </span>
-            <ViewerSwitch viewer={viewer} onChange={setViewer} />
-          </div>
         </div>
+        <div className="painted-band" aria-hidden="true" />
       </header>
 
       <main className="mx-auto max-w-6xl space-y-6 px-4 py-5 sm:px-6 sm:py-6">
         <Freshness offline={offline} error={error} loadedAt={loadedAt} now={now} onReload={reload} />
 
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-4 lg:grid-cols-5">
-          <Stat icon={<Siren className="size-5 text-triage-emergency" />} label="Open emergencies" value={String(emergencies.length)} />
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-4 xl:grid-cols-[repeat(4,1fr)_1.35fr]">
+          <Stat icon={<Siren className="size-5 text-triage-emergency-ink" />} label="Open emergencies" value={String(emergencies.length)} />
           <Stat icon={<Inbox className="size-5" />} label="Waiting for the CHO" value={String(waiting.length)} />
           <Stat icon={<AlarmClock className="size-5" />} label="No reply in time" value={String(escalated.length)} />
           <Stat icon={<OctagonAlert className="size-5 text-triage-red" />} label="Open RED cases" value={String(red)} />
-          <Stat icon={<Clock className="size-5" />} label="Longest open wait" value={`${oldest} min`} />
+          <Stat icon={<Clock className="size-5" />} label="Longest open wait" value={oldest ? forHowLong(oldest) : "None"} />
         </div>
 
         {SECTIONS.map((s) => (
@@ -128,7 +131,7 @@ function Section({
   return (
     <Card className={cn("gap-0 rounded-2xl py-0", status === "ESCALATED_SLA" && sorted.length > 0 && "border-triage-yellow")}>
       <div className="flex flex-wrap items-baseline justify-between gap-2 border-b px-5 py-4">
-        <h2 className="text-base font-semibold">
+        <h2 className="font-display text-xl leading-tight font-semibold">
           {title} <span className="text-muted-foreground tabular-nums">({sorted.length})</span>
         </h2>
         <span className="text-sm text-muted-foreground">{hint}</span>
@@ -137,12 +140,12 @@ function Section({
         <p className="px-5 py-6 text-sm text-muted-foreground">Nothing here.</p>
       ) : (
         <>
-          <ul className="divide-y md:hidden">
+          <ul className="divide-y xl:hidden">
             {sorted.map((r) => (
               <PhoneCase key={r.referralId} r={r} viewer={viewer} now={now} readOnly={readOnly} onAnswered={onAnswered} />
             ))}
           </ul>
-          <div className="hidden md:block">
+          <div className="hidden xl:block">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -181,12 +184,12 @@ interface CaseProps {
 /** How long the case has waited, or when it was answered. */
 function Wait({ r, now }: { r: ReferralView; now: number }) {
   if (r.status !== "PENDING_CHO" && r.status !== "ESCALATED_SLA" && r.status !== "EMERGENCY_OPEN") {
-    return <span>{minutesSince(r.choActionAt, now) ?? "—"} min ago</span>
+    return <span className="whitespace-nowrap">{forHowLong(minutesSince(r.choActionAt, now))} ago</span>
   }
   const overdue = r.status === "PENDING_CHO" && r.slaDueAt !== undefined && Date.parse(r.slaDueAt) < now
   return (
-    <span className={cn(overdue && "font-semibold text-triage-red")}>
-      {minutesSince(r.createdAt, now) ?? "—"} min{overdue ? " · late" : ""}
+    <span className={cn("whitespace-nowrap", overdue && "font-semibold text-triage-red")}>
+      {forHowLong(minutesSince(r.createdAt, now))}{overdue ? ", late" : ""}
     </span>
   )
 }
@@ -208,13 +211,13 @@ function Action({ r, viewer, readOnly, onAnswered }: Omit<CaseProps, "now">) {
 
   if (r.status === "PENDING_CHO" || r.status === "ESCALATED_SLA") {
     return (
-      <div className="flex flex-col gap-1 md:items-end">
-        <div className="grid grid-cols-3 gap-1.5 md:flex md:justify-end">
+      <div className="flex flex-col gap-1 xl:items-end">
+        <div className="grid grid-cols-3 gap-1.5 xl:flex xl:justify-end">
           {BUTTONS.map((b) => (
             <Button
               key={b.decision}
               variant={b.variant}
-              className="h-auto min-h-12 flex-col gap-0 px-2.5 py-1 whitespace-normal md:min-h-11"
+              className="h-auto min-h-12 flex-col gap-0 px-2.5 py-1 whitespace-normal xl:min-h-11"
               disabled={readOnly || !allowed || busy !== undefined}
               onClick={() => answer(b.decision)}
             >
@@ -233,9 +236,9 @@ function Action({ r, viewer, readOnly, onAnswered }: Omit<CaseProps, "now">) {
   }
   if (r.status === "EMERGENCY_OPEN") {
     return (
-      <ul className="text-sm md:text-right">
+      <ul className="text-sm xl:text-right">
         {(r.calls ?? []).map((c, i) => (
-          <li key={i} className="flex items-center gap-1.5 md:justify-end">
+          <li key={i} className="flex items-center gap-1.5 xl:justify-end">
             <Phone className="size-3.5" aria-hidden="true" />
             {c.line} at {istClock(c.at)}
           </li>
@@ -245,7 +248,7 @@ function Action({ r, viewer, readOnly, onAnswered }: Omit<CaseProps, "now">) {
   }
   if (!r.choAction) return null
   return (
-    <div className="md:text-right">
+    <div className="xl:text-right">
       <p className="hindi text-sm font-medium">{ADVICE[r.choAction].hi}</p>
       <p className="text-xs text-muted-foreground">
         {ADVICE[r.choAction].en} · {STAFF_NAME[r.choActorId ?? ""] ?? r.choActorId ?? "—"}, {r.choVia === "dashboard" ? "dashboard" : "WhatsApp"}
@@ -258,11 +261,12 @@ function Action({ r, viewer, readOnly, onAnswered }: Omit<CaseProps, "now">) {
 function PhoneCase(props: CaseProps) {
   const { r, now } = props
   const p = r.person ?? {}
+  const count = r.countForTriage ?? r.breathsPerMin
   return (
     <li className="space-y-3 px-5 py-4">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <p className="font-semibold">{p.firstName ?? "—"}</p>
+          <p className="font-display text-xl leading-tight font-semibold">{p.firstName ?? "—"}</p>
           <p className="text-sm text-muted-foreground">
             {[p.householdId, AGE_EN[p.ageGroup ?? ""] ?? p.ageGroup].filter(Boolean).join(" · ")}
           </p>
@@ -270,8 +274,16 @@ function PhoneCase(props: CaseProps) {
         <TriageBadge triage={(r.triage as Triage) ?? "YELLOW"} size="sm" />
       </div>
       <p className="text-sm">
-        <span className="text-lg font-semibold tabular-nums">{r.countForTriage ?? r.breathsPerMin ?? "—"}</span> breaths/min
-        <span className="text-muted-foreground"> · {methodNote(r)} · <Wait r={r} now={now} /></span>
+        {count === undefined ? (
+          "No breath count"
+        ) : (
+          <>
+            <span className="font-display text-2xl leading-none font-semibold tabular-nums">{count}</span> breaths a minute
+          </>
+        )}
+        <span className="text-muted-foreground">
+          {methodNote(r) && ` · ${methodNote(r)}`} · <Wait r={r} now={now} />
+        </span>
       </p>
       <Action {...props} />
     </li>
@@ -294,7 +306,7 @@ function Row(props: CaseProps) {
       </TableCell>
       <TableCell className="align-top">{AGE_EN[p.ageGroup ?? ""] ?? p.ageGroup ?? "—"}</TableCell>
       <TableCell className="text-right align-top">
-        <p className="font-semibold tabular-nums">{r.countForTriage ?? r.breathsPerMin ?? "—"}</p>
+        <p className="font-display text-xl leading-tight font-semibold tabular-nums">{r.countForTriage ?? r.breathsPerMin ?? "—"}</p>
         <p className="text-xs text-muted-foreground">{methodNote(r)}</p>
       </TableCell>
       <TableCell className="text-right align-top tabular-nums">
@@ -324,7 +336,7 @@ function ViewerSwitch({ viewer, onChange }: { viewer: Viewer; onChange: (v: View
           role="radio"
           aria-checked={viewer === v}
           onClick={() => onChange(v)}
-          className={cn("rounded-full px-3 py-1", viewer === v ? "bg-white text-navy" : "text-frost/80")}
+          className={cn("h-11 rounded-full px-4 font-semibold", viewer === v ? "bg-frost text-navy-deep" : "text-frost/90")}
         >
           {v === "CHO" ? "CHO" : "Block officer"}
         </button>
@@ -353,12 +365,12 @@ function Freshness({
     <div className="flex items-center justify-between gap-3 text-sm text-muted-foreground">
       <span>
         {error
-          ? <span className="text-triage-red">Couldn't refresh ({error}). Showing the last lists.</span>
+          ? <span className="font-semibold text-triage-emergency-ink">Couldn't refresh ({error}). Showing the last lists.</span>
           : loadedAt
             ? `Updated ${Math.max(0, Math.round((now - loadedAt) / 1000))} s ago · refreshes every 15 s`
             : "Loading…"}
       </span>
-      <Button size="sm" variant="ghost" onClick={onReload}>
+      <Button variant="outline" className="h-11 rounded-xl px-3 text-base font-semibold text-navy" onClick={onReload}>
         <RefreshCw aria-hidden="true" /> Refresh
       </Button>
     </div>
@@ -367,11 +379,11 @@ function Freshness({
 
 function Stat({ icon, label, value }: { icon: ReactNode; label: string; value: string }) {
   return (
-    <Card className="flex-row items-center gap-3 rounded-2xl px-4 py-3 last:col-span-2 md:gap-4 md:px-5 md:py-4 md:last:col-span-1">
+    <Card className="flex-row items-center gap-3 rounded-2xl px-4 py-3 last:col-span-2 md:gap-4 md:px-5 md:py-4 xl:last:col-span-1">
       <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-secondary text-navy">{icon}</span>
       <div>
-        <p className="text-2xl font-bold tabular-nums">{value}</p>
-        <p className="text-sm text-muted-foreground">{label}</p>
+        <p className="font-display text-3xl leading-none font-semibold whitespace-nowrap tabular-nums">{value}</p>
+        <p className="mt-1 text-sm leading-tight text-muted-foreground">{label}</p>
       </div>
     </Card>
   )
@@ -384,6 +396,16 @@ function useNow(everyMs: number): number {
     return () => clearInterval(t)
   }, [everyMs])
   return now
+}
+
+/** 35 min, 3 h 10 min, 1 day 2 h. */
+function forHowLong(min: number | null | undefined): string {
+  if (min === null || min === undefined) return "—"
+  if (min < 60) return `${min} min`
+  const h = Math.floor(min / 60)
+  if (h < 24) return min % 60 ? `${h} h ${min % 60} min` : `${h} h`
+  const d = Math.floor(h / 24)
+  return `${d} ${d === 1 ? "day" : "days"}${h % 24 ? ` ${h % 24} h` : ""}`
 }
 
 function istClock(iso: string): string {

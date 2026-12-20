@@ -82,7 +82,7 @@ Any design keeps these:
 - **Readable outdoors:** text at least 4.5:1 against its background, checkbox and input outlines at least 3:1, tap targets at least 44 px.
 - **Always visible:** the DEMO banner, the EMERGENCY button, and "Camera on · video not saved" while the camera is on.
 
-Colours live in one place: the `:root` block of `frontend/src/index.css` (`frontend/src/theme.css` once #18 merges). Change the values and keep the names, and every screen follows, the capture screens included. A few copies don't follow: `theme-color` in `index.html` and `cho/index.html`, the manifest colours in `vite.config.ts`, `public/icon.svg`, and the dark yellow text in `lib/triage.ts` and `WatchList.tsx`.
+The app's colours live in one place: the `:root` block of `frontend/src/index.css`. Change the values and keep the names, and every screen follows, the capture screens included. (`frontend/src/theme.css` holds the landing page's.) A few copies don't follow: `theme-color` in `index.html` and `cho/index.html`, the manifest colours in `vite.config.ts`, and `public/icon.svg`.
 
 ## Git
 

@@ -99,7 +99,7 @@ function AshaPreview() {
   return (
     <div className="mx-auto w-52 rounded-t-[2rem] border-[6px] border-b-0 border-[#0b1222] bg-background shadow-2xl">
       <div className="mx-auto mt-1.5 h-1.5 w-14 rounded-full bg-[#0b1222]" />
-      <div className="frost-header mt-2 px-3 py-2.5 text-primary-foreground">
+      <div className="lamp-header mt-2 px-3 py-2.5 text-primary-foreground">
         <p className="hindi text-sm font-bold">आज की सूची</p>
         <p className="text-[0.65rem] text-frost/80">Tonight 5 °C · 6 of 9 seen</p>
       </div>

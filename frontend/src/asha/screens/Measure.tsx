@@ -1,8 +1,9 @@
-import { ArrowLeft, Camera, ChevronRight, Loader2, RotateCcw, X } from "lucide-react"
+import { ArrowLeft, Camera, ClipboardCheck, Loader2, RotateCcw, X } from "lucide-react"
 import { useEffect, useState, type ReactNode } from "react"
 import { Link, useLocation, useParams } from "wouter"
 
 import { BreathCapture, COPY, withHandCount, TapCounter, type CaptureOutcome } from "@/asha/capture"
+import { SayButton } from "@/asha/capture/Say"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -11,6 +12,8 @@ import { countForTriage, handCountNeeded, saveVisit, type Measurement } from "@/
 import { rules } from "@/lib/rules"
 import type { Sign } from "@/lib/triage-core"
 import { cn } from "@/lib/utils"
+
+const SEE_RESULT = { hi: "नतीजा देखें", en: "See the result" }
 
 // Screen 2: 60 s breath count + danger signs. The count comes from A's capture module
 // (frontend/src/asha/capture/): consent, aim, 60 s of camera motion, POST /measure, a plain
@@ -88,11 +91,11 @@ function Visit({ person }: { person: PersonView }) {
   return (
     <div className="space-y-4 px-4 pt-4">
       <div className="flex items-center gap-3">
-        <Link href="/" className={cn(buttonVariants({ variant: "ghost", size: "icon-lg" }), "rounded-full")} aria-label="Back">
+        <Link href="/" className={cn(buttonVariants({ variant: "ghost", size: "icon-lg" }), "size-11 rounded-full")} aria-label="Back to the list">
           <ArrowLeft className="size-5" />
         </Link>
         <div>
-          <p className="text-lg font-semibold">{person.name}</p>
+          <p className="font-display text-2xl leading-tight font-semibold">{person.name}</p>
           <p className="text-sm text-muted-foreground">
             {person.age} · {person.kind === "child" ? "Child" : "Elder"}{person.householdId && ` · House ${person.householdId}`}
           </p>
@@ -118,7 +121,7 @@ function Visit({ person }: { person: PersonView }) {
               setCameraOn(false)
             }}
           />
-          <Button variant="ghost" className="w-full" onClick={() => setCameraOn(false)}>
+          <Button variant="ghost" className="h-11 w-full text-base" onClick={() => setCameraOn(false)}>
             <X aria-hidden="true" />
             <span className="hindi">रोकें</span> · Stop
           </Button>
@@ -133,12 +136,9 @@ function Visit({ person }: { person: PersonView }) {
         />
       ) : (
         <>
-          <Button size="xl" className="w-full" onClick={() => setCameraOn(true)}>
-            <Camera aria-hidden="true" />
-            <span className="hindi">{COPY.start.hi}</span>
-          </Button>
-          <p className="-mt-2 text-center text-xs text-muted-foreground">
-            Camera count: {COPY.experimental.en.toLowerCase()} · or count by hand below
+          <SayButton line={COPY.start} icon={<Camera aria-hidden="true" />} className="w-full" onClick={() => setCameraOn(true)} />
+          <p className="-mt-1 text-center text-sm text-balance text-muted-foreground">
+            The camera helps count. It's a counting aid, not a diagnosis. Or count by hand below.
           </p>
 
           <Card className="gap-2 rounded-2xl px-4">
@@ -154,7 +154,7 @@ function Visit({ person }: { person: PersonView }) {
               value={handCount}
               onChange={(e) => setHandCount(e.target.value.replace(/\D/g, ""))}
               placeholder="—"
-              className="h-14 w-32 rounded-xl border bg-background px-4 text-3xl font-bold tabular-nums"
+              className="h-14 w-32 rounded-xl border border-input bg-background px-4 font-display text-3xl font-semibold tabular-nums"
             />
             {handCount !== "" && !validCount && <p className="text-sm text-triage-red">Enter a count from 1 to 150.</p>}
           </Card>
@@ -181,11 +181,8 @@ function Visit({ person }: { person: PersonView }) {
         onToggle={toggle}
       />
 
-      <Button size="xl" className="w-full" disabled={!canSave} onClick={() => save()}>
-        <span className="hindi">नतीजा देखें</span>
-        <ChevronRight aria-hidden="true" />
-      </Button>
-      {!canSave && <p className="-mt-2 text-center text-xs text-muted-foreground">Count the breaths or tick a sign first.</p>}
+      <SayButton line={SEE_RESULT} icon={<ClipboardCheck aria-hidden="true" />} className="w-full" disabled={!canSave} onClick={() => save()} />
+      {!canSave && <p className="-mt-1 text-center text-sm text-muted-foreground">Count the breaths or tick a sign first.</p>}
     </div>
   )
 }
@@ -215,7 +212,7 @@ function SignList({
             </span>
           </label>
         ))}
-        <p className="pt-2 text-xs text-muted-foreground">{note}</p>
+        <p className="pt-2 text-sm text-muted-foreground">{note}</p>
       </CardContent>
     </Card>
   )
@@ -257,12 +254,12 @@ function CountCard({ outcome, onAgain }: { outcome: CaptureOutcome; onAgain: () 
     <Card className="gap-2 rounded-2xl px-4">
       <div className="flex items-end justify-between gap-3">
         <div>
-          <p className="text-4xl font-bold tabular-nums">{countForTriage(outcome)}</p>
+          <p className="font-display text-5xl leading-none font-semibold tabular-nums">{countForTriage(outcome)}</p>
           <p className="text-sm text-muted-foreground">
             <span className="hindi">{COPY.perMin.hi}</span> · {how}
           </p>
         </div>
-        <Button variant="outline" onClick={onAgain}>
+        <Button variant="outline" className="h-11 px-3" onClick={onAgain}>
           <RotateCcw aria-hidden="true" />
           <span className="hindi">{COPY.tryAgain.hi}</span>
         </Button>

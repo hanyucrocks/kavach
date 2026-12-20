@@ -83,6 +83,17 @@ export function makeTriage(rules: TriageRules) {
     if (id === "fast_for_age") return `उम्र के हिसाब से तेज़ साँस (${fastBpm} या अधिक)`
     return reason
   }
+
+  /** The same reason in English. */
+  function reasonEn(reason: string, ageGroup: string): string {
+    const [kind, id] = reason.split(":")
+    if (kind === "sign") return allSigns.get(id)?.en ?? id
+    const fastBpm = rules.ageGroups[ageGroup]?.fastBpm
+    if (id === "infant_fast_breathing") return `Fast breathing in a baby under 2 months (${fastBpm} or more)`
+    if (id === "very_fast_breathing") return `Very fast breathing (over ${vf()})`
+    if (id === "fast_for_age") return `Fast breathing for this age (${fastBpm} or more)`
+    return reason
+  }
   const vf = () => rules.veryFastRed.aboveBpm
 
   /** The fast-breathing threshold for an age group, or null if the group is unknown. */
@@ -90,5 +101,5 @@ export function makeTriage(rules: TriageRules) {
     return rules.ageGroups[ageGroup]?.fastBpm ?? null
   }
 
-  return { triage, signsFor, bandOf, fastBpm, reasonHi, version: rules.version }
+  return { triage, signsFor, bandOf, fastBpm, reasonHi, reasonEn, version: rules.version }
 }

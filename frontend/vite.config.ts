@@ -31,8 +31,8 @@ export default defineConfig(({ mode }) => {
           scope: '/',
           display: 'standalone',
           orientation: 'portrait',
-          background_color: '#f8f6f1',
-          theme_color: '#1c2b4a',
+          background_color: '#26140f',
+          theme_color: '#26140f',
           icons: [{ src: 'icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' }],
         },
         workbox: {
@@ -41,12 +41,11 @@ export default defineConfig(({ mode }) => {
           // Hindi + English only: skip font subsets a low-end phone would download for nothing.
           // The landing page isn't part of the phone app either: leave it out of the precache.
           globIgnores: [
-            '**/*-{cyrillic,cyrillic-ext,greek,greek-ext,vietnamese}-*.woff2',
+            '**/*-{latin-ext,vietnamese}-*.woff2',
             'landing/**',
             'assets/landing-*',
-            'assets/three*',
-            'assets/anek-*',
-            'assets/mukta-*',
+            'assets/three*', 'assets/RoundedBoxGeometry-*', 'assets/BufferGeometryUtils-*',
+            'assets/anek-*-wdth-*',
           ],
           // ...and never answer /landing/ with the cached ASHA app: it always comes from the network.
           navigateFallbackDenylist: [/^\/landing(\/|$)/],
