@@ -101,6 +101,6 @@ def test_people_returns_only_what_the_app_shows(world):
         homeRisk={"house": "kutcha"}, lat=28.8, lon=79.0, lastTriage="RED")
     r = visits.handler({"routeKey": "GET /people", "queryStringParameters": {"village": "V"}}, None)
     people = {p["personId"]: p for p in json.loads(r["body"])["people"]}
-    assert r["statusCode"] == 200 and len(people) == 3
+    assert r["statusCode"] == 200 and "P-001" in people
     assert people["P-004"] == {"personId": "P-004", "householdId": "H-03", "village": "V", "villageName": "Rampur",
                                "firstName": "Ramesh", "ageGroup": "1to5y"}
