@@ -666,7 +666,7 @@ export const IMPACT = [
   { icon: Gauge, text: "Less time spent working out who to check" },
   { icon: BellRing, text: "Homes that stay unreached are visible, not forgotten" },
   { icon: CalendarCheck, text: "Referrals followed until care is confirmed" },
-  { icon: HeartHandshake, text: "Support needs recorded where partners can see them" },
+  { icon: HeartHandshake, text: "Support needs recorded, so they can be passed on" },
   { icon: LayoutDashboard, text: "A clearer picture for the block every morning" },
 ]
 
