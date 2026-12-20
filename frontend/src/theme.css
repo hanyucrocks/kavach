@@ -1,21 +1,17 @@
-/* Kavach's shared theme: fonts, colour tokens, base styles and utilities. Imported by index.css
+/* Kavach's shared theme: colour tokens, base styles and utilities. Imported by index.css
    (the ASHA app and block view) and by landing/landing.css (the landing page), each of which
-   brings its own `@import "tailwindcss"` so each scans only its own files. */
+   brings its own `@import "tailwindcss"` so each scans only its own files, and its own fonts. */
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
-
-/* Self-hosted so Hindi renders offline (PWA). Inter has no Devanagari, so
-   Hindi glyphs fall through to Noto Sans Devanagari. */
-@import "@fontsource-variable/inter";
-@import "@fontsource/noto-sans-devanagari/400.css";
-@import "@fontsource/noto-sans-devanagari/600.css";
-@import "@fontsource/noto-sans-devanagari/700.css";
 
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
-    --font-sans: 'Inter Variable', 'Noto Sans Devanagari', system-ui, sans-serif;
-    --font-heading: var(--font-sans);
+    /* Both by Ek Type, Mumbai (SIL Open Font License). Anek sets headlines and big numbers; Mukta sets
+       everything that is read, and draws Hindi and English as one family. */
+    --font-sans: "Mukta", "Noto Sans Devanagari", system-ui, sans-serif;
+    --font-display: "Anek Latin Variable", "Mukta", system-ui, sans-serif;
+    --font-heading: var(--font-display);
 
     --color-background: var(--background);
     --color-foreground: var(--foreground);
@@ -61,8 +57,23 @@
     --radius-4xl: calc(var(--radius) * 2.6);
 }
 
+@theme {
+    /* Mukta is drawn small on its body, so every step is a little larger than Tailwind's. Nothing is under 14 px. */
+    --text-xs: 0.875rem;
+    --text-xs--line-height: 1.45;
+    --text-sm: 1rem;
+    --text-sm--line-height: 1.5;
+    --text-base: 1.125rem;
+    --text-base--line-height: 1.55;
+    --text-lg: 1.25rem;
+    --text-lg--line-height: 1.5;
+    --text-xl: 1.375rem;
+    --text-xl--line-height: 1.45;
+}
+
 :root {
-    /* Winter night navy with a warm hearth accent */
+    /* Winter night navy with a warm hearth accent: the landing page's first screen. The ASHA app and
+       the block view set their own values for the same names in index.css. */
     --navy: oklch(0.29 0.065 258);
     --navy-deep: oklch(0.21 0.055 262);
     --ember: oklch(0.78 0.15 68);
@@ -117,12 +128,33 @@
 }
 
 @utility hindi {
-    font-family: 'Noto Sans Devanagari', 'Inter Variable', system-ui, sans-serif;
-    line-height: 1.55;
+    font-family: "Mukta", "Noto Sans Devanagari", system-ui, sans-serif;
+    line-height: 1.5;
 }
 
-@utility frost-header {
+/* Teak, with the glow of the lamp in the mark */
+@utility lamp-header {
     background:
-        radial-gradient(120% 140% at 85% -20%, oklch(0.45 0.08 250 / 0.55), transparent 60%),
-        linear-gradient(160deg, var(--navy) 0%, var(--navy-deep) 100%);
+        radial-gradient(9rem 7rem at 2.4rem 2.6rem, rgb(255 178 84 / 0.3), transparent),
+        linear-gradient(170deg, #4f2b1b 0%, var(--navy-deep) 100%);
+}
+/* The red border painted round the home on the landing page, small */
+@utility painted-band {
+    height: 1.125rem;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='112' height='72'%3E%3Crect width='112' height='72' fill='%239c3626'/%3E%3Cg fill='%23f3e3c4'%3E%3Crect width='112' height='6'/%3E%3Crect y='66' width='112' height='6'/%3E%3Cg transform='translate(28 36)'%3E%3Cellipse cx='11' rx='7.6' ry='4' transform='rotate(0)'/%3E%3Cellipse cx='11' rx='7.6' ry='4' transform='rotate(60)'/%3E%3Cellipse cx='11' rx='7.6' ry='4' transform='rotate(120)'/%3E%3Cellipse cx='11' rx='7.6' ry='4' transform='rotate(180)'/%3E%3Cellipse cx='11' rx='7.6' ry='4' transform='rotate(240)'/%3E%3Cellipse cx='11' rx='7.6' ry='4' transform='rotate(300)'/%3E%3C/g%3E%3Cpath d='M66 57 84 33 102 57ZM66 15 84 25 102 15Z'/%3E%3C/g%3E%3Ccircle cx='28' cy='36' r='5' fill='%23e8a02c'/%3E%3C/svg%3E") 50% 0 / auto 100% repeat-x;
+}
+/* The one piece of night in the app: the cold outside, seen through the home's window */
+@utility night-window {
+    border: 0.25rem solid #8a5a35;
+    background:
+        radial-gradient(60% 1rem at 30% 100%, #eef4ff 98%, transparent),
+        radial-gradient(70% 0.75rem at 85% 100%, #dbe6fb 98%, transparent),
+        radial-gradient(circle at 18% 24%, #fff 0 1px, transparent 1.6px),
+        radial-gradient(circle at 82% 16%, #fff 0 1.2px, transparent 1.8px),
+        radial-gradient(circle at 90% 52%, #fff 0 1px, transparent 1.6px),
+        radial-gradient(circle at 10% 60%, #fff 0 1px, transparent 1.6px),
+        linear-gradient(180deg, #0d183a, #24407c);
+    box-shadow:
+        0 0.2rem 0 #6b4226,
+        inset 0 0 0.5rem rgb(0 0 0 / 0.4);
 }

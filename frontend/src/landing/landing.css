@@ -6,7 +6,7 @@
 
 /* The landing page's own type, both by Ek Type, Mumbai (SIL Open Font License). Anek sets headlines
    and big numbers; Mukta sets everything that is read, and draws Hindi and English as one family.
-   The ASHA app keeps Inter and Noto: vite.config.ts leaves these files out of its offline download. */
+   The ASHA app uses the same two, with the smaller Anek file that has no width axis. */
 @import "@fontsource-variable/anek-latin/wdth.css";
 @import "@fontsource/mukta/400.css";
 @import "@fontsource/mukta/600.css";
@@ -16,24 +16,7 @@
 @source not "../asha";
 @source not "../cho";
 
-@theme inline {
-    --font-sans: "Mukta", "Noto Sans Devanagari", system-ui, sans-serif;
-    --font-display: "Anek Latin Variable", "Mukta", system-ui, sans-serif;
-}
-
 @theme {
-    /* Mukta is drawn small on its body, so every step is a little larger than Tailwind's. Nothing is under 14 px. */
-    --text-xs: 0.875rem;
-    --text-xs--line-height: 1.45;
-    --text-sm: 1rem;
-    --text-sm--line-height: 1.5;
-    --text-base: 1.125rem;
-    --text-base--line-height: 1.55;
-    --text-lg: 1.25rem;
-    --text-lg--line-height: 1.5;
-    --text-xl: 1.375rem;
-    --text-xl--line-height: 1.45;
-
     /* Night surfaces, deepest first */
     --color-ink-950: #060b18;
     --color-ink-900: #0a1224;

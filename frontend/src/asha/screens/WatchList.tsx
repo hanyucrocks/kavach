@@ -6,6 +6,7 @@ import { TriageBadge } from "@/components/TriageBadge"
 import { Badge } from "@/components/ui/badge"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
+import { Checkbox } from "@/components/ui/checkbox"
 import { saveUnreachable } from "@/lib/outbox"
 import { people, usePerson } from "@/lib/people"
 import { cn } from "@/lib/utils"
@@ -33,20 +34,20 @@ export function WatchList() {
   const warm = list.coldNight === false
 
   return (
-    <div className="-mt-4 space-y-4 px-4">
+    <div className="space-y-4 px-4 pt-4">
       {list.origin === "none" ? <NoListCard /> : <ForecastCard list={list} />}
       <Freshness list={list} />
       <Progress list={list} />
 
       {tier1.length > 0 && (
-        <Tier title="पहले ये घर" subtitle="Tier 1 · urgent health concern, always first">
+        <Tier title="पहले ये घर" subtitle="Urgent health concern, always first">
           {tier1.map((item, i) => (
             <Home key={item.personId} item={item} n={i + 1} />
           ))}
         </Tier>
       )}
       {tier2.length > 0 && (
-        <Tier title="फिर ये घर" subtitle="Tier 2 · ordered by risk per minute of walking">
+        <Tier title="फिर ये घर" subtitle="Most risk for the least walking, in this order">
           {tier2.map((item, i) => (
             <Home key={item.personId} item={item} n={tier1.length + i + 1} />
           ))}
@@ -77,7 +78,7 @@ export function WatchList() {
 /** The route is live and tonight's list isn't made yet (404 `no_list`). */
 function NoListCard() {
   return (
-    <Card className="gap-0 rounded-2xl border-0 bg-card py-0 shadow-md">
+    <Card className="gap-0 rounded-2xl border-0 py-0">
       <div className="flex items-center gap-4 p-4">
         <div className="flex size-16 shrink-0 items-center justify-center rounded-2xl bg-secondary text-navy">
           <CalendarClock className="size-7" aria-hidden="true" />
@@ -106,11 +107,11 @@ function ForecastCard({ list }: { list: WatchListView }) {
         .join(" · ")
 
   return (
-    <Card className="gap-0 rounded-2xl border-0 bg-card py-0 shadow-md">
+    <Card className="gap-0 rounded-2xl border-0 py-0">
       <div className="flex items-center gap-4 p-4">
-        <div className="flex size-18 shrink-0 flex-col items-center justify-center gap-0.5 rounded-2xl bg-linear-to-b from-navy to-navy-deep text-white">
-          <Snowflake className="size-5 text-frost" aria-hidden="true" />
-          <span className="text-2xl leading-none font-bold tabular-nums">{forecastMinC === null ? "?" : `${forecastMinC}°`}</span>
+        <div className="night-window flex h-24 w-20 shrink-0 flex-col items-center justify-center gap-1 rounded-lg pb-2 text-white">
+          <Snowflake className="size-5" aria-hidden="true" />
+          <span className="font-display text-3xl leading-none font-semibold tabular-nums">{forecastMinC === null ? "?" : `${forecastMinC}°`}</span>
         </div>
         <div className="min-w-0">
           {warm ? (
@@ -127,13 +128,13 @@ function ForecastCard({ list }: { list: WatchListView }) {
             </>
           ) : (
             <>
-              <p className="hindi text-lg font-bold">कल रात {forecastMinC}°C तक ठंड</p>
+              <p className="hindi text-xl leading-snug font-bold">कल रात {forecastMinC}°C तक ठंड</p>
               <p className="hindi text-sm text-muted-foreground">पहले इन {list.items.length} घरों में जाएँ</p>
             </>
           )}
           <p className="mt-1 text-sm leading-snug text-muted-foreground">
             {source}
-            {multiplier !== null && ` · risk ×${multiplier}`}
+            {multiplier !== null && multiplier > 1 && ` · cold night: risk counts ${multiplier} times`}
           </p>
           <p className="mt-0.5 text-sm leading-snug text-muted-foreground">A home can be colder than the forecast.</p>
         </div>
@@ -206,7 +207,7 @@ function Tier({ title, subtitle, children }: { title: string; subtitle: string; 
   return (
     <section className="space-y-2">
       <div className="px-1">
-        <h2 className="hindi text-lg font-bold">{title}</h2>
+        <h2 className="hindi text-xl font-bold">{title}</h2>
         <p className="text-sm text-muted-foreground">{subtitle}</p>
       </div>
       <ol className="space-y-3">{children}</ol>
@@ -239,15 +240,15 @@ function Home({ item, n }: { item: WatchItem; n: number }) {
         <div className="flex items-start gap-3 px-4">
           <span
             className={cn(
-              "flex size-9 shrink-0 items-center justify-center rounded-full text-base font-bold",
-              item.tier === 1 ? "bg-triage-red text-white" : "bg-navy text-primary-foreground",
+              "flex size-9 shrink-0 items-center justify-center rounded-full pt-0.5 font-display text-lg leading-none font-semibold",
+              item.tier === 1 ? "bg-triage-red text-white" : "bg-navy text-frost ring-1 ring-ember/60",
             )}
           >
             <span aria-hidden="true">{n}</span>
             <span className="sr-only">{`Number ${n}, tier ${item.tier}`}</span>
           </span>
           <div className="min-w-0 flex-1">
-            <p className="text-lg leading-snug font-semibold [overflow-wrap:anywhere]">{person.name}</p>
+            <p className="font-display text-xl leading-snug font-semibold [overflow-wrap:anywhere]">{person.name}</p>
             <p className="text-sm text-muted-foreground">
               {[person.householdId && `House ${person.householdId}`, person.age].filter(Boolean).join(" · ")}
             </p>
@@ -264,8 +265,8 @@ function Home({ item, n }: { item: WatchItem; n: number }) {
             ) : (
               item.score !== null && (
                 <>
-                  <p className="text-xl leading-none font-bold tabular-nums">{item.score.toFixed(1)}</p>
-                  <p className="mt-1 text-sm text-muted-foreground">score</p>
+                  <p className="font-display text-2xl leading-none font-semibold tabular-nums">{item.score.toFixed(1)}</p>
+                  <p className="mt-1 text-sm leading-none text-muted-foreground">risk score</p>
                 </>
               )
             )}
@@ -287,8 +288,7 @@ function Home({ item, n }: { item: WatchItem; n: number }) {
           {item.walkMin !== null && (
             <span className="flex items-center gap-1 text-sm text-muted-foreground">
               <Footprints className="size-4" aria-hidden="true" />
-              {item.walkMin} min
-              {item.tier === 2 && item.score !== null && item.walkMin > 0 && ` · ${(item.score / item.walkMin).toFixed(1)}/min`}
+              {item.walkMin > 0 ? `${item.walkMin} min walk` : "Under 1 min walk"}
             </span>
           )}
         </div>
@@ -297,7 +297,7 @@ function Home({ item, n }: { item: WatchItem; n: number }) {
           <div className="mx-4 space-y-3 rounded-xl bg-secondary/60 p-3">
             <p className="hindi text-base font-semibold">क्यों नहीं मिल पाए? · Why couldn't you see them?</p>
             <label className="flex min-h-12 items-center gap-3 rounded-lg bg-card px-3 text-sm">
-              <input type="checkbox" className="size-6 shrink-0 accent-navy" checked={caregiverAsked} onChange={(e) => setCaregiverAsked(e.target.checked)} />
+              <Checkbox className="size-6 border-muted-foreground" checked={caregiverAsked} onCheckedChange={(v) => setCaregiverAsked(v === true)} />
               <span>
                 <span className="hindi">परिवार या पड़ोसी से पूछा</span> · asked family or a neighbour
               </span>
@@ -388,7 +388,7 @@ function Status({ item }: { item: WatchItem }) {
   if (item.status === "UNREACHABLE") {
     return (
       <span className="flex flex-wrap items-center gap-1.5">
-        <span className="hindi flex items-center gap-1 rounded-full bg-triage-yellow-soft px-2.5 py-1 text-sm font-semibold text-[oklch(0.45_0.1_70)]">
+        <span className="hindi flex items-center gap-1 rounded-full bg-triage-yellow-soft px-2.5 py-1 text-sm font-semibold text-triage-yellow-ink">
           <DoorClosed className="size-4" aria-hidden="true" />
           नहीं मिले · Couldn't reach{item.attempts > 1 && ` ×${item.attempts}`}
         </span>

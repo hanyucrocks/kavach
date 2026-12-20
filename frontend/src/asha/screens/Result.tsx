@@ -1,5 +1,5 @@
 import {
-  CheckCircle2, Circle, CloudOff, Loader2, MessageCircleReply, RefreshCw, Siren, TriangleAlert, Volume2,
+  CheckCircle2, Circle, CloudOff, Loader2, MessageCircleReply, RefreshCw, Siren, TriangleAlert,
 } from "lucide-react"
 import type { ReactNode } from "react"
 import { Link, useParams } from "wouter"
@@ -55,21 +55,22 @@ function Seen({ entry }: { entry: OutboxEntry }) {
             <p className="text-3xl font-bold">
               <span className="hindi">{t.hindi}</span> <span className="text-xl font-semibold">· {t.english}</span>
             </p>
-            <p className="hindi text-xl">{t.action}</p>
+            <p className="hindi text-xl leading-snug">{t.action}</p>
+            <p className="text-base">{t.actionEn}</p>
           </div>
         </div>
         <div className="grid grid-cols-2 divide-x">
           <div className="p-4">
-            <p className="text-sm text-muted-foreground">Breaths / min</p>
-            <p className="text-3xl font-bold tabular-nums">{count ?? "—"}</p>
+            <p className="text-sm text-muted-foreground">Breaths a minute</p>
+            <p className="font-display text-4xl leading-tight font-semibold tabular-nums">{count ?? "—"}</p>
             <p className="text-sm text-muted-foreground">
               {methodLabel(m)}
-              {fastBpm !== null && ` · fast ≥ ${fastBpm}`}
+              {fastBpm !== null && ` · fast is ${fastBpm} or more`}
             </p>
           </div>
           <div className="p-4">
             <p className="text-sm text-muted-foreground">Patient</p>
-            <p className="truncate text-base font-semibold">{person.name}</p>
+            <p className="truncate font-display text-xl font-semibold">{person.name}</p>
             <p className="text-sm text-muted-foreground">{person.age}</p>
             <p className="text-sm whitespace-nowrap text-muted-foreground">{person.householdId && `House ${person.householdId}`}</p>
           </div>
@@ -77,9 +78,12 @@ function Seen({ entry }: { entry: OutboxEntry }) {
         {reasons.length > 0 && (
           <ul className="space-y-1 border-t px-4 py-3">
             {reasons.map((r) => (
-              <li key={r} className="hindi flex items-start gap-2 text-sm">
-                <TriangleAlert className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-                {rules.reasonHi(r, entry.ageGroup)}
+              <li key={r} className="flex items-start gap-2 text-sm">
+                <TriangleAlert className="mt-1 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                <span>
+                  <span className="hindi block">{rules.reasonHi(r, entry.ageGroup)}</span>
+                  <span className="block text-muted-foreground">{rules.reasonEn(r, entry.ageGroup)}</span>
+                </span>
               </li>
             ))}
           </ul>
@@ -98,15 +102,9 @@ function Seen({ entry }: { entry: OutboxEntry }) {
         >
           <Siren className="size-7" aria-hidden="true" />
           <span className="hindi">आपातकाल मोड खोलें</span>
+          <span className="text-base font-semibold">· Open emergency mode</span>
         </Link>
       )}
-
-      {/* Hindi audio comes with the Polly clips; until then the text is the advice. */}
-      <Button size="xl" variant="outline" className="w-full" disabled>
-        <Volume2 aria-hidden="true" />
-        <span className="hindi">हिंदी में सुनें</span>
-        <span className="text-xs opacity-70">(soon)</span>
-      </Button>
 
       {(server?.handCountNeeded ?? entry.local.handCountNeeded) ? (
         <HandCountNeeded personId={entry.personId} />
@@ -124,8 +122,9 @@ function Seen({ entry }: { entry: OutboxEntry }) {
         </p>
       )}
 
-      <p className="hindi text-center text-sm text-balance text-muted-foreground">
-        साँस गिनने में मदद, यह निदान नहीं है · Counting aid, not a diagnosis
+      <p className="text-center text-sm text-muted-foreground">
+        <span className="hindi block">साँस गिनने में मदद, यह निदान नहीं है</span>
+        Counting aid, not a diagnosis
       </p>
       <BackLink />
     </div>
@@ -147,7 +146,7 @@ function CaseCard({ entry }: { entry: OutboxEntry }) {
 
   return (
     <Card className="gap-3 rounded-2xl">
-      <p className="px-4 text-sm font-semibold">Case card → CHO</p>
+      <p className="px-4 font-display text-lg leading-tight font-semibold">Case card to the CHO</p>
       <ol className="space-y-2 px-4">
         {steps.map((s, i) => (
           <li key={i} className="flex items-center gap-2.5 text-sm">
@@ -163,7 +162,7 @@ function CaseCard({ entry }: { entry: OutboxEntry }) {
 
       {answered && ref?.choAction && (
         <div className="mx-4 rounded-xl bg-triage-green-soft p-4">
-          <p className="flex items-center gap-2 text-xs font-semibold text-triage-green">
+          <p className="flex items-center gap-2 text-sm font-semibold text-triage-green">
             <MessageCircleReply className="size-4" aria-hidden="true" />
             CHO {ref.choVia === "dashboard" ? "(dashboard)" : "(WhatsApp)"}
           </p>
@@ -172,14 +171,21 @@ function CaseCard({ entry }: { entry: OutboxEntry }) {
         </div>
       )}
       {!answered && ref?.status === "ESCALATED_SLA" && (
-        <p className="hindi mx-4 rounded-xl bg-triage-yellow-soft p-3 text-sm">
-          CHO ने समय पर जवाब नहीं दिया: ब्लॉक अधिकारी को सूचना भेजी गई है। मरीज़ की हालत बिगड़े तो आपातकाल बटन दबाएँ।
-        </p>
+        <div className="mx-4 rounded-xl bg-triage-yellow-soft p-3 text-sm">
+          <p className="hindi">
+            CHO ने समय पर जवाब नहीं दिया: ब्लॉक अधिकारी को सूचना भेजी गई है। मरीज़ की हालत बिगड़े तो आपातकाल बटन दबाएँ।
+          </p>
+          <p className="mt-1 text-muted-foreground">
+            The CHO didn't reply in time, so the block officer was told. If the patient gets worse, press the emergency button.
+          </p>
+        </div>
       )}
       {sent && referralId && !answered && ref?.status !== "ESCALATED_SLA" && (
         <p className="flex items-center gap-2 px-4 text-sm text-muted-foreground">
-          <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-          <span className="hindi">CHO के जवाब का इंतज़ार</span>
+          <Loader2 className="size-4 shrink-0 animate-spin motion-reduce:animate-none" aria-hidden="true" />
+          <span>
+            <span className="hindi">CHO के जवाब का इंतज़ार</span> · Waiting for the CHO's reply
+          </span>
         </p>
       )}
     </Card>
@@ -197,7 +203,7 @@ function HandCountNeeded({ personId }: { personId: string }) {
       <p className="text-sm text-muted-foreground">
         A camera count alone never sends a case. Count by hand for 60 s and save again; then the case goes to the CHO.
       </p>
-      <Link href={`/measure/${personId}`} className={cn(buttonVariants({ size: "lg" }), "w-full")}>
+      <Link href={`/measure/${personId}`} className={cn(buttonVariants({ size: "lg" }), "h-12 w-full text-base")}>
         <span className="hindi">हाथ से गिनें</span> · Count by hand
       </Link>
     </Card>
@@ -218,7 +224,7 @@ function HomeCare() {
 function SyncStatus({ entry }: { entry: OutboxEntry }) {
   if (entry.state === "sent") {
     return (
-      <p className="flex items-center justify-center gap-2 text-sm text-triage-green">
+      <p className="glass mx-auto flex w-fit items-center justify-center gap-2 rounded-full px-4 py-1.5 text-sm text-triage-green">
         <CheckCircle2 className="size-4" aria-hidden="true" />
         <span className="hindi">भेजा गया</span> · saved on the server
       </p>
@@ -229,14 +235,14 @@ function SyncStatus({ entry }: { entry: OutboxEntry }) {
       <div className="rounded-xl border border-triage-red/30 bg-triage-red-soft p-3 text-sm">
         <p className="font-semibold text-triage-red">The server refused this visit ({entry.error}).</p>
         <p className="text-muted-foreground">It is still saved on this phone. Tell your CHO if this keeps happening.</p>
-        <Button variant="outline" size="sm" className="mt-2" onClick={() => retry(entry.visitId)}>
+        <Button variant="outline" className="mt-2 h-11 px-3" onClick={() => retry(entry.visitId)}>
           <RefreshCw aria-hidden="true" /> Try again
         </Button>
       </div>
     )
   }
   return (
-    <div className="flex items-center justify-between gap-3 rounded-xl bg-muted p-3 text-sm">
+    <div className="flex items-center justify-between gap-3 rounded-xl glass p-3 text-sm">
       <span className="flex items-center gap-2">
         <CloudOff className="size-4 shrink-0" aria-hidden="true" />
         <span>
@@ -247,7 +253,7 @@ function SyncStatus({ entry }: { entry: OutboxEntry }) {
           </span>
         </span>
       </span>
-      <Button variant="outline" size="sm" onClick={() => retry(entry.visitId)}>
+      <Button variant="outline" className="h-11 px-3" onClick={() => retry(entry.visitId)}>
         <RefreshCw aria-hidden="true" /> Send
       </Button>
     </div>
