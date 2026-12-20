@@ -90,7 +90,7 @@ function Seen({ entry }: { entry: OutboxEntry }) {
         )}
         {m?.verification === "DISAGREED" && (
           <p className="border-t px-4 py-2 text-sm text-muted-foreground">
-            Camera {m.breathsPerMin} · hand count {m.manualBpm}: the higher count sets the triage.
+            Camera {m.breathsPerMin} · hand count {m.manualBpm}: {count} sets the triage.
           </p>
         )}
       </Card>

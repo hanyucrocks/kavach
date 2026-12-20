@@ -157,6 +157,12 @@ def test_danger_sign_reason_and_yellow_last_triage():
     assert reasons == ["Danger sign Thu, RED"] and sev == 1
 
 
+def test_slow_breathing_is_named_as_slow():
+    visits = {"P-001": [{**PLAN_VISITS["P-001"][0], "triageReasons": ["rule:very_slow_breathing"]}]}
+    lst = wl.build("V", PLAN_PEOPLE, visits, PLAN_REFERRALS, forecast=COLD_5C, budget_min=180, now=NOW)
+    assert lst["items"][0]["reasons"][0] == "Slow breathing Mon, RED"
+
+
 def test_old_fast_breathing_alone_is_not_tier1():
     v = [{"outcome": "SEEN", "ts": ago(10), "triage": "YELLOW", "dangerSigns": []}]
     reasons, sev = wl.health_now(person("P-8", "H-8", "1to5y", 26.85, 80.95), v, [], NOW)

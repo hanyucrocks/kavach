@@ -1,12 +1,12 @@
 {
-  "_about": "Kavach triage rules: one file read by visitsFn and mirrored by the app for offline triage. Source: docs/SPEC-TRIAGE-DRAFT.md (PLAN-CHANGES row 13). Rules from published guidelines (SAANS 2025, F-IMNCI 2023, Delhi DGHS cold-wave advisory, NICE CRB-65); not reviewed by a clinician. A counting aid, not a diagnosis.",
-  "version": "draft-2026-12-17",
+  "_about": "Kavach triage rules: one file read by visitsFn and mirrored by the app for offline triage. Source: docs/SPEC-TRIAGE-DRAFT.md (PLAN-CHANGES row 13). Rules from published guidelines (SAANS 2025, F-IMNCI 2023, Delhi DGHS cold-wave advisory, NICE CRB-65, RCP NEWS2, NHS England PEWS); not reviewed by a clinician. A counting aid, not a diagnosis.",
+  "version": "draft-2026-12-20",
   "ageGroups": {
-    "lt2m":    { "band": "infant", "fastBpm": 60, "source": "SAANS; F-IMNCI Chart 3.1" },
-    "2to12m":  { "band": "child",  "fastBpm": 50, "source": "SAANS; F-IMNCI Chart 3.1" },
-    "1to5y":   { "band": "child",  "fastBpm": 40, "source": "SAANS; F-IMNCI Chart 3.1" },
-    "60to74y": { "band": "elder",  "fastBpm": 30, "source": "NICE CG191 CRB-65" },
-    "75plus":  { "band": "elder",  "fastBpm": 30, "source": "NICE CG191 CRB-65" }
+    "lt2m":    { "band": "infant", "fastBpm": 60, "verySlowBpm": 30, "source": "SAANS; F-IMNCI Chart 3.1" },
+    "2to12m":  { "band": "child",  "fastBpm": 50, "slowBpm": 19, "verySlowBpm": 9, "source": "SAANS; F-IMNCI Chart 3.1" },
+    "1to5y":   { "band": "child",  "fastBpm": 40, "slowBpm": 19, "verySlowBpm": 9, "source": "SAANS; F-IMNCI Chart 3.1" },
+    "60to74y": { "band": "elder",  "fastBpm": 30, "verySlowBpm": 8, "source": "NICE CG191 CRB-65" },
+    "75plus":  { "band": "elder",  "fastBpm": 30, "verySlowBpm": 8, "source": "NICE CG191 CRB-65" }
   },
   "fastIsRed": {
     "bands": ["infant"],
@@ -16,6 +16,14 @@
     "bands": ["infant", "child"],
     "aboveBpm": 70,
     "source": "F-IMNCI Chart 3.2. RED, not EMERGENCY: a camera count alone never opens emergency mode"
+  },
+  "slow": {
+    "_about": "Each age group's verySlowBpm or fewer is RED; slowBpm or fewer is YELLOW. Like the fast rules, a count alone never gives EMERGENCY.",
+    "sources": {
+      "infant": "IMNCI newborn danger signs: 30 or fewer, refer urgently (OpenLearn HEAT, IMNCI module, Box 2.2)",
+      "child": "NHS England National PEWS charts, 0-11 months and 1-4 years: below 10 has the top score; 10 to 19 is also scored",
+      "elder": "RCP NEWS2 (2017), Chart 1: 8 or fewer scores 3, a single red score that needs an urgent clinical review"
+    }
   },
   "emergencySigns": {
     "bands": ["infant", "child", "elder"],

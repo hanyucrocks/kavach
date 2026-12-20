@@ -185,10 +185,10 @@ export function handCountNeeded(m: Measurement | null | undefined, signs: string
     && signs.length === 0 && (triage === "RED" || triage === "YELLOW")
 }
 
-/** The count triage uses: the higher of the camera and hand counts (the safer side). */
-export function countForTriage(m: Measurement | null | undefined): number | null {
-  if (!m) return null
-  return Math.max(m.breathsPerMin, m.manualBpm ?? 0)
+/** The triage of a measurement, and the count that set it: the worse of the camera and hand counts. */
+export function triageOf(ageGroup: string, m: Measurement | null | undefined, signs: string[]) {
+  const counts = [m?.breathsPerMin, m?.manualBpm].filter((c) => c !== undefined)
+  return rules.triageCounts(ageGroup, counts, signs)
 }
 
 /**
@@ -202,8 +202,7 @@ export function saveVisit(input: {
   measurement: Measurement | null
   followUp?: FollowUpAnswer | null
 }): { visitId: string; triage: TriageLevel } {
-  const count = countForTriage(input.measurement)
-  const local = rules.triage(input.ageGroup, count, input.dangerSigns)
+  const { count, ...local } = triageOf(input.ageGroup, input.measurement, input.dangerSigns)
   const visitId = newVisitId()
   const body: VisitBody = {
     visitId,

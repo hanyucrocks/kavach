@@ -28,12 +28,16 @@ def _cases():
         # Mostly this band's signs, sometimes another band's or an unknown one (never refused).
         pool = sorted(t.valid_signs(ag)) * 4 + sorted(ALL_SIGNS) + ["future_sign"]
         signs = list(dict.fromkeys(rng.sample(pool, rng.choice([0, 0, 0, 1, 1, 2, 3]))))
-        out.append((ag, rng.choice([None, rng.randint(1, 150)]), signs))
+        # No count, one count, or a camera count and a hand count.
+        out.append((ag, [rng.randint(1, 150) for _ in range(rng.choice([0, 1, 1, 2]))], signs))
     for ag, g in t.AGE_GROUPS.items():
-        for bpm in (None, g["fastBpm"] - 1, g["fastBpm"], 70, 71):
-            out.append((ag, bpm, []))
-    return [{"ageGroup": ag, "bpm": bpm, "signs": s, **dict(zip(("triage", "reasons"), t.triage(ag, bpm, s)))}
-            for ag, bpm, s in out]
+        edges = [g["fastBpm"], g["verySlowBpm"], *([g["slowBpm"]] if "slowBpm" in g else []), 70]
+        for bpm in edges:
+            out += [(ag, [bpm + d], []) for d in (-1, 0, 1)] + [(ag, [bpm, 25], []), (ag, [25, bpm], [])]
+        out.append((ag, [], []))
+    return [{"ageGroup": ag, "counts": counts, "signs": s,
+             **dict(zip(("count", "triage", "reasons"), t.triage_counts(ag, counts, s)))}
+            for ag, counts, s in out]
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node not installed")

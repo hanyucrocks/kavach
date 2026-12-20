@@ -131,11 +131,13 @@ def health_now(person: dict, visits: list[dict], referrals: list[dict], now: dat
     for v in recent:
         note(v.get("triage") if v.get("triage") in h["triages"] else "RED")  # a danger sign is at least RED
     if recent:
-        # A RED with no sign ticked came from the count (a young infant's fast breathing).
+        # A RED with no sign ticked came from the count (a young infant's fast breathing, or slow breathing).
         newest = recent[-1]
         danger = bool(newest.get("dangerSigns")) or newest.get("triage") == "EMERGENCY"
+        slow = any("slow" in r for r in newest.get("triageReasons") or [])
+        what = "Danger sign" if danger else "Slow breathing" if slow else "Fast breathing"
         tri = newest.get("triage") if newest.get("triage") in h["triages"] else "RED"
-        reasons.append(f"{'Danger sign' if danger else 'Fast breathing'} {weekday(parse_time(newest['ts']))}, {tri}")
+        reasons.append(f"{what} {weekday(parse_time(newest['ts']))}, {tri}")
 
     open_refs = [r for r in referrals
                  if r.get("kind", "CASE") == "CASE" and r.get("status") in h["openReferralStatuses"]]

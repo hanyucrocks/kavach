@@ -12,8 +12,8 @@ const cases = JSON.parse(readFileSync(process.argv[2], "utf8"))
 
 const mismatches = []
 for (const c of cases) {
-  const out = t.triage(c.ageGroup, c.bpm, c.signs)
-  if (out.triage !== c.triage || JSON.stringify(out.reasons) !== JSON.stringify(c.reasons)) mismatches.push({ c, out })
+  const out = t.triageCounts(c.ageGroup, c.counts, c.signs)
+  if (out.triage !== c.triage || out.count !== c.count || JSON.stringify(out.reasons) !== JSON.stringify(c.reasons)) mismatches.push({ c, out })
 }
 console.log(JSON.stringify({ total: cases.length, mismatches: mismatches.slice(0, 5), count: mismatches.length }))
 process.exit(mismatches.length ? 1 : 0)

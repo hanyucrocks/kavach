@@ -9,7 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Checkbox } from "@/components/ui/checkbox"
 import { NOT_REACHED_REASONS } from "@/lib/emergency"
 import { people, usePerson, type PersonView } from "@/lib/people"
-import { countForTriage, handCountNeeded, saveVisit, type Measurement } from "@/lib/outbox"
+import { handCountNeeded, saveVisit, triageOf, type Measurement } from "@/lib/outbox"
 import { rules } from "@/lib/rules"
 import type { FollowUpAnswer } from "@/lib/outbox"
 import { ADVICE, type OpenFollowUp, useFollowUp } from "@/lib/referrals"
@@ -137,6 +137,7 @@ function Visit({ person }: { person: PersonView }) {
       ) : outcome ? (
         <CountCard
           outcome={outcome}
+          count={countUsed(person.ageGroup, outcome)}
           onAgain={() => {
             setOutcome(null)
             setCameraOn(true)
@@ -174,7 +175,7 @@ function Visit({ person }: { person: PersonView }) {
           <p className="text-base font-semibold">
             <span className="hindi block">इस गिनती से केस आगे जाएगा: पहले 60 सेकंड हाथ से गिनें</span>
             <span className="block text-sm font-normal text-muted-foreground">
-              This count alone would send the case. Count by hand for 60 s first: the higher count is used, and the CHO sees both.
+              This count alone would send the case. Count by hand for 60 s first: the more serious of the two is used, and the CHO sees both.
             </span>
           </p>
           <TapCounter onDone={(n) => setOutcome((o) => (o ? withHandCount(o, n) : o))} />
@@ -310,7 +311,7 @@ function SignList({
  */
 function needsHandCount(ageGroup: string, m: Measurement | null, signs: string[]): boolean {
   try {
-    return handCountNeeded(m, signs, rules.triage(ageGroup, countForTriage(m), signs).triage)
+    return handCountNeeded(m, signs, triageOf(ageGroup, m, signs).triage)
   } catch {
     return false
   }
@@ -325,21 +326,30 @@ function showWhole(el: HTMLElement | null) {
   el?.scrollIntoView({ behavior: "smooth", block: "start" })
 }
 
+/** The count that sets the triage. An unknown age group can't be triaged: show the camera's count. */
+function countUsed(ageGroup: string, o: CaptureOutcome): number {
+  try {
+    return triageOf(ageGroup, o, []).count ?? o.breathsPerMin
+  } catch {
+    return o.breathsPerMin
+  }
+}
+
 /** The count, once there is one: the number, how it was made, and "count again". */
-function CountCard({ outcome, onAgain }: { outcome: CaptureOutcome; onAgain: () => void }) {
+function CountCard({ outcome, count, onAgain }: { outcome: CaptureOutcome; count: number; onAgain: () => void }) {
   const camera = outcome.method === "camera"
   const how = !camera
     ? "Hand count"
     : outcome.verification === "CONFIRMED"
       ? `Camera count, hand-checked (${outcome.manualBpm})`
       : outcome.verification === "DISAGREED"
-        ? `Camera ${outcome.breathsPerMin} · hand count ${outcome.manualBpm}: the higher is used`
+        ? `Camera ${outcome.breathsPerMin} · hand count ${outcome.manualBpm}: ${count} is used`
         : "Camera count"
   return (
     <Card className="gap-2 rounded-2xl px-4">
       <div className="flex items-end justify-between gap-3">
         <div>
-          <p className="font-display text-5xl leading-none font-semibold tabular-nums">{countForTriage(outcome)}</p>
+          <p className="font-display text-5xl leading-none font-semibold tabular-nums">{count}</p>
           <p className="text-sm text-muted-foreground">
             <span className="hindi">{COPY.perMin.hi}</span> · {how}
           </p>

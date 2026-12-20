@@ -41,7 +41,7 @@ import { BreathCapture, TapCounter, countForTriage, withHandCount, type CaptureO
   | `algoVersion` | Which counter produced the number |
 
 - **`measure`** is optional. It defaults to `POST {VITE_API_URL}/measure`; pass your own function to route the call through your API client.
-- **Verification (v2 section 6).** When the camera count alone would raise the triage (no danger sign ticked), show `<TapCounter onDone={(n) => setOutcome(withHandCount(outcome, n))} />`. Then triage on `countForTriage(outcome)`, which is the higher of the two counts. The case card shows both `breathsPerMin` and `manualBpm`.
+- **Verification (v2 section 6).** When the camera count alone would raise the triage (no danger sign ticked), show `<TapCounter onDone={(n) => setOutcome(withHandCount(outcome, n))} />`. Then triage on both counts with `triageOf()` in `src/lib/outbox.ts`: the count that gives the worse triage is used, so a slow hand count isn't hidden by a higher camera count. The case card shows both `breathsPerMin` and `manualBpm`.
 - **Copy for your own screens:** `REFUSAL_HELP` and `COPY`.
 
 ## Testing on a phone (A)
