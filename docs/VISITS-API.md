@@ -20,6 +20,11 @@ A's Measure screen builds this body. B's Result screen sends it, or queues it wh
   "measurement": { ...CaptureOutcome },  // A's type, frontend/src/asha/capture/outcome.ts, unchanged; null if no count
   "clientTriage": "RED",              // optional: the app's offline triage, only logged if it differs
 
+  // SEEN only, a follow-up visit: see "Follow-up visits" below
+  "referralId": "R-01JF6Q8ZK3M2",     // the earlier referral
+  "careReceived": true,               // required with referralId: did the care the CHO advised happen?
+  "notCompletedReason": "fog",        // required when careReceived is false: no_transport | fog | cost | refused | other
+
   // UNREACHABLE only
   "attemptNote": "nobody_home",       // nobody_home | refused | other
   "caregiverAsked": false
@@ -51,6 +56,7 @@ It keeps `estimates` and `algoVersion` as they come.
   "reasons": ["sign:chest_indrawing"],
   "countForTriage": 58,             // max(breathsPerMin, manualBpm), as countForTriage() in outcome.ts
   "referralId": "R-01JF6Q8ZK3M2",   // set on RED or YELLOW: ReferralFlow has started (once per visit)
+  "closedReferral": null,           // a follow-up visit: {"referralId", "status"} of the referral it closed
   "openEmergency": false,           // true on EMERGENCY: the app opens emergency mode and calls POST /emergency
   "handCountNeeded": false,         // true: see "Hand-count backstop" below
   "rulesVersion": "draft-2026-12-17",
@@ -78,6 +84,15 @@ An emergency sign is always EMERGENCY.
 
 The visit is still saved (`referralHeld: "hand_count_needed"`), but no referral starts. The response has `handCountNeeded: true` and `referralId: null`. The app should take the 60 s hand count before saving, as the capture README says. If it didn't, the Result screen asks for the count, and a new visit that includes it starts the referral.
 
+## Follow-up visits
+
+A visit with `referralId` and `careReceived` closes that referral (PLAN-CHANGES row 30). Nothing else does, except that emergencies close with "Reached hospital?".
+
+- `careReceived: true` sets `COMPLETED`. `false` sets `NOT_COMPLETED`, with `notCompletedReason`.
+- The referral also gets `careReceived`, `closedAt` and `closedByVisitId`, and the change goes into `statusHistory`.
+- It closes only if it belongs to the same person and the CHO has answered (`ADVISED` or `FOLLOW_UP_DUE`). Otherwise the visit is still saved, and `closedReferral` is `null`.
+- If the person is still ill, the same visit also opens a new referral, as any visit does.
+
 ## Errors
 
 The body is `{"ok": false, "reason", "detail"}`.
@@ -96,7 +111,6 @@ The body is `{"ok": false, "reason", "detail"}`.
 
 ## Not built yet
 
-These come with the v2 P1b items (PLAN-CHANGES rows 29 and 30). Don't rely on them yet:
+This comes with the v2 P1b items (PLAN-CHANGES row 29). Don't rely on it yet:
 
-- **A follow-up visit:** `referralId` and `careReceived` (with `notCompletedReason`), which close a referral as `COMPLETED` or `NOT_COMPLETED`.
 - **The readiness check:** `readiness {shelter, warmBedding, heating, outdoorExposure, caregiver}` and `supportNeeded[]`.

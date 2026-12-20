@@ -9,6 +9,7 @@ import { Card } from "@/components/ui/card"
 import { Checkbox } from "@/components/ui/checkbox"
 import { saveUnreachable } from "@/lib/outbox"
 import { people, usePerson } from "@/lib/people"
+import { refreshFollowUps, useFollowUps } from "@/lib/referrals"
 import { cn } from "@/lib/utils"
 import { type WatchItem, type WatchListView, useWatchList, watchList } from "@/lib/watchlist"
 
@@ -24,6 +25,7 @@ export function WatchList() {
     const again = () => {
       void watchList.refresh()
       void people.refresh()
+      void refreshFollowUps()
     }
     window.addEventListener("online", again)
     return () => window.removeEventListener("online", again)
@@ -59,6 +61,8 @@ export function WatchList() {
           <p className="text-sm text-muted-foreground">No homes on tonight's list.</p>
         </Card>
       )}
+
+      <OtherFollowUps listed={list.items} />
 
       <div className="space-y-1.5 pb-2 text-center text-sm leading-snug text-muted-foreground">
         {list.uncoveredCount > 0 && (
@@ -171,6 +175,7 @@ function Freshness({ list }: { list: WatchListView }) {
         onClick={() => {
           void watchList.refresh()
           void people.refresh()
+          void refreshFollowUps()
         }}
         disabled={loading}
         className="flex h-11 shrink-0 items-center gap-1.5 rounded-xl border border-border bg-card px-3 font-semibold text-navy transition-colors hover:bg-secondary active:bg-secondary disabled:opacity-50"
@@ -212,6 +217,49 @@ function Tier({ title, subtitle, children }: { title: string; subtitle: string; 
       </div>
       <ol className="space-y-3">{children}</ol>
     </section>
+  )
+}
+
+/**
+ * Follow-ups for people who aren't on tonight's list, so she can still open them and close the
+ * case: on a warm night there is no list at all.
+ */
+function OtherFollowUps({ listed }: { listed: WatchItem[] }) {
+  const ids = new Set(listed.map((i) => i.personId))
+  const due = [...new Set(useFollowUps().filter((f) => f.due).map((f) => f.personId))].filter((id) => !ids.has(id))
+  if (due.length === 0) return null
+  return (
+    <section className="space-y-2">
+      <div className="px-1">
+        <h2 className="hindi text-xl font-bold">फ़ॉलो-अप</h2>
+        <p className="text-sm text-muted-foreground">Due now: these people need a recheck</p>
+      </div>
+      <ul className="space-y-2">
+        {due.map((id) => (
+          <FollowUpLink key={id} personId={id} />
+        ))}
+      </ul>
+    </section>
+  )
+}
+
+function FollowUpLink({ personId }: { personId: string }) {
+  const person = usePerson(personId)
+  return (
+    <li>
+      <Card className="flex-row items-center justify-between gap-3 rounded-2xl px-4 py-3">
+        <div className="min-w-0">
+          <p className="font-display text-lg leading-snug font-semibold [overflow-wrap:anywhere]">{person.name}</p>
+          <p className="text-sm text-muted-foreground">
+            {[person.householdId && `House ${person.householdId}`, person.age].filter(Boolean).join(" · ")}
+          </p>
+        </div>
+        <Link href={`/measure/${personId}`} className={cn(buttonVariants({ size: "lg" }), "h-auto min-h-12 shrink-0 flex-col gap-0 rounded-xl px-4 py-1.5")}>
+          <span className="hindi text-base leading-tight font-semibold">जाँच करें</span>
+          <span className="text-sm leading-tight opacity-85">Recheck</span>
+        </Link>
+      </Card>
+    </li>
   )
 }
 

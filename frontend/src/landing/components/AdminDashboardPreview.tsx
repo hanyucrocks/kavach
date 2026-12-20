@@ -104,7 +104,7 @@ function views(scope: Scope): View[] {
       groups: [
         { title: "Waiting for an answer", rows: inState("EMERGENCY_OPEN", "ESCALATED_SLA", "PENDING_CHO") },
         { title: "Answered, still open", rows: inState("ADVISED", "FOLLOW_UP_DUE") },
-        { title: "Closed tonight", planned: true, rows: inState("NOT_COMPLETED", "COMPLETED") },
+        { title: "Closed tonight", rows: inState("NOT_COMPLETED", "COMPLETED") },
       ],
     },
     {

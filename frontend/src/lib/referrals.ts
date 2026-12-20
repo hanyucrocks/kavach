@@ -1,8 +1,10 @@
 // The ASHA's side of a referral: poll GET /referrals?asha= until the CHO's answer arrives.
 // WhatsApp also brings her the reply (kavach_cho_reply); this shows it in the app as well.
-import { useEffect, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 
+import { cachedResource } from "./cached"
 import { API_URL, ASHA_ID } from "./config"
+import { useOutbox } from "./outbox"
 
 export type ReferralStatus =
   | "PENDING_CHO" | "ADVISED" | "ESCALATED_SLA" | "FOLLOW_UP_DUE" | "COMPLETED" | "NOT_COMPLETED" | "EMERGENCY_OPEN"
@@ -28,6 +30,11 @@ export interface ReferralView {
   manualBpm?: number
   method?: "camera" | "tap"
   verification?: string
+  /** Set when a follow-up visit closed it; emergencies have hospitalAnsweredAt instead. */
+  closedAt?: string
+  careReceived?: boolean
+  notCompletedReason?: string
+  hospitalAnsweredAt?: string
   /** First name and household code for the block view (behind the dashboard). */
   /** Emergencies (kind EMERGENCY): the calls made and the signs ticked. */
   calls?: { line: string; at: string }[]
@@ -44,6 +51,47 @@ export const ADVICE: Record<ChoDecision, { hi: string; en: string }> = {
 
 const ANSWERED = new Set<ReferralStatus>(["ADVISED", "FOLLOW_UP_DUE", "COMPLETED", "NOT_COMPLETED"])
 const POLL_MS = 10_000
+
+/** A referral the CHO has answered and no follow-up visit has closed yet. */
+export interface OpenFollowUp {
+  referralId: string
+  personId: string
+  /** The recheck is due (48 h; demo 2 min), not only answered. */
+  due: boolean
+  choAction: ChoDecision
+  choActionAt?: string
+}
+
+// Kept on the phone, so the question also shows offline. Ids and the advice only, no names.
+const followUps = cachedResource<OpenFollowUp[]>(
+  "kavach.followups.v1",
+  () => `/referrals?asha=${encodeURIComponent(ASHA_ID)}`,
+  (body) => {
+    const list = (body as { referrals?: unknown })?.referrals
+    if (!Array.isArray(list)) return null
+    return (list as (ReferralView & { personId: string })[])
+      .filter((r) => (r.status === "ADVISED" || r.status === "FOLLOW_UP_DUE") && r.choAction && r.choAction in ADVICE)
+      .map((r) => ({ referralId: r.referralId, personId: r.personId, due: r.status === "FOLLOW_UP_DUE", choAction: r.choAction!, choActionAt: r.choActionAt }))
+  },
+)
+
+export const refreshFollowUps = () => followUps.refresh()
+
+/** The open follow-ups, newest first, without those a visit on this phone already answered. */
+export function useFollowUps(): OpenFollowUp[] {
+  const { data } = followUps.use()
+  const outbox = useOutbox()
+  useEffect(() => void followUps.refresh(), [])
+  return useMemo(() => {
+    const answered = new Set(Object.values(outbox).filter((e) => e.state !== "rejected").map((e) => e.body.referralId))
+    return (data ?? []).filter((r) => !answered.has(r.referralId))
+  }, [data, outbox])
+}
+
+/** This person's newest open follow-up. */
+export function useFollowUp(personId: string): OpenFollowUp | undefined {
+  return useFollowUps().find((r) => r.personId === personId)
+}
 
 /** Polls while the CHO hasn't answered; stops once there is an answer. Returns undefined until the first load. */
 export function useReferral(referralId: string | null | undefined): ReferralView | undefined {

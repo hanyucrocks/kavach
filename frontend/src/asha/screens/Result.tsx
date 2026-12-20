@@ -112,6 +112,7 @@ function Seen({ entry }: { entry: OutboxEntry }) {
         (triage === "RED" || triage === "YELLOW") && <CaseCard entry={entry} />
       )}
       {triage === "GREEN" && <HomeCare />}
+      {entry.body.referralId && <EarlierCase entry={entry} />}
 
       <SyncStatus entry={entry} />
 
@@ -206,6 +207,32 @@ function HandCountNeeded({ personId }: { personId: string }) {
       <Link href={`/measure/${personId}`} className={cn(buttonVariants({ size: "lg" }), "h-12 w-full text-base")}>
         <span className="hindi">हाथ से गिनें</span> · Count by hand
       </Link>
+    </Card>
+  )
+}
+
+/** A follow-up visit: whether it closed the earlier case. */
+function EarlierCase({ entry }: { entry: OutboxEntry }) {
+  const sent = entry.state === "sent"
+  const closed = entry.result?.closedReferral
+  const [hi, en] = !sent
+    ? ["नेटवर्क मिलते ही पिछला केस बंद होगा", "The earlier case closes when this visit is sent."]
+    : !closed
+      ? ["पिछला केस बंद नहीं हुआ", "The earlier case didn't close. It may be closed already."]
+      : closed.status === "COMPLETED"
+        ? ["पिछला केस बंद: देखभाल मिली", "Earlier case closed: the care happened."]
+        : ["पिछला केस बंद: देखभाल नहीं मिली", "Earlier case closed: the care didn't happen. The CHO can see why."]
+  return (
+    <Card className="flex-row items-start gap-3 rounded-2xl px-4">
+      {closed ? (
+        <CheckCircle2 className="mt-1 size-5 shrink-0 text-triage-green" aria-hidden="true" />
+      ) : (
+        <Circle className="mt-1 size-5 shrink-0 text-muted-foreground/50" aria-hidden="true" />
+      )}
+      <div>
+        <p className="hindi text-base font-semibold">{hi}</p>
+        <p className="text-sm text-muted-foreground">{en}</p>
+      </div>
     </Card>
   )
 }
