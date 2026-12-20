@@ -5,6 +5,10 @@ harness (validation/run.py) run exactly the same maths.
 
 Pipeline: detrend -> band-pass 12-90/min -> two independent estimates
 (FFT peak, peak counting) -> quality gate -> count or refusal.
+
+Breathing slower than 12/min can't be counted, and it must not be mistaken for a normal rate:
+the band-pass removes the breath itself and keeps its harmonics, so 8/min would read as 16.
+slower_peak() looks for that slower breath in the signal before the band-pass.
 """
 from __future__ import annotations
 
@@ -26,6 +30,8 @@ DOMINANCE_MIN = 0.3  # "clear dominant peak": share of in-band power near the FF
 PEAK_HALF_WIDTH_BPM = 3.0  # what counts as "near" the peak
 PROMINENCE_STD = 1.0  # peak counting: minimum prominence, in std of the filtered signal
 FILTER_ORDER = 2
+SLOWER_MAX = 1.0  # refuse when a breath at 1/2 or 1/3 of the counted rate is stronger than the count
+SLOWER_HALF_WIDTH_BPM = 1.5  # how far from exactly 1/2 or 1/3 to look
 
 # Fast-breathing thresholds (SPEC 3.1). Keys follow the ageGroup enum, which is
 # TBD at the freeze: only "2to12m" appears in the plan. The elder threshold is
@@ -89,6 +95,23 @@ def peak_rate(x: np.ndarray, fs: float) -> tuple[float | None, np.ndarray]:
     return float((len(peaks) - 1) * 60.0 / span_s), peaks
 
 
+def slower_peak(x: np.ndarray, fs: float, rate: float) -> float:
+    """How strong a breath below the band is, next to the counted one: the spectral peak at 1/2 or
+    1/3 of `rate`, over the peak at `rate`, before the band-pass. Slow breathing gives 1.5 or more;
+    0 when there is no separate peak there (a slow lean only slopes, it doesn't peak)."""
+    bpm, power = spectrum(sps.detrend(x), fs)
+    counted = power[np.abs(bpm - rate) <= SLOWER_HALF_WIDTH_BPM].max(initial=0.0)
+    strongest = 0.0
+    for slower in (rate / 2, rate / 3):
+        if slower >= BAND_BPM[0]:
+            continue  # inside the band: the FFT peak and the peak count already see it
+        near = np.flatnonzero(np.abs(bpm - slower) <= SLOWER_HALF_WIDTH_BPM)
+        i = near[np.argmax(power[near])]
+        if 0 < i < len(power) - 1 and power[i] >= power[i - 1] and power[i] >= power[i + 1]:
+            strongest = max(strongest, float(power[i]))
+    return strongest / float(counted) if counted > 0 else 0.0
+
+
 def _rms(x: np.ndarray) -> float:
     return float(np.sqrt(np.mean(np.square(x))))
 
@@ -118,6 +141,7 @@ def count(signal, background, fps: float, debug: bool = False) -> Reading:
     first_bpm, _ = fft_rate(xf[:half], fps)
     second_bpm, _ = fft_rate(xf[half:], fps)
     background_ratio = _rms(bf) / x_rms
+    slower = slower_peak(x, fps, fft_bpm)
 
     metrics = {
         "seconds": round(seconds, 1),
@@ -126,6 +150,7 @@ def count(signal, background, fps: float, debug: bool = False) -> Reading:
         "dominance": round(dominance, 3),
         "background": round(background_ratio, 3),
         "halves": round(abs(first_bpm - second_bpm), 1),
+        "slower": round(slower, 3),
     }
     trace = {"filtered": xf, "peaks": peaks, "spectrum": spectrum(xf, fps)} if debug else {}
 
@@ -137,6 +162,8 @@ def count(signal, background, fps: float, debug: bool = False) -> Reading:
         reason = "weak_signal"
     elif abs(first_bpm - second_bpm) > HALVES_BPM or abs(fft_bpm - peaks_bpm) > AGREE_BPM:
         reason = "person_moving"
+    elif slower > SLOWER_MAX:
+        reason = "weak_signal"  # too slow for the camera: the retry leads to a hand count
     if reason:
         return Reading(ok=False, reason=reason, metrics=metrics, trace=trace)
 
