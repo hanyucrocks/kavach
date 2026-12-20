@@ -8,6 +8,7 @@ import { Button, buttonVariants } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Checkbox } from "@/components/ui/checkbox"
 import { NOT_REACHED_REASONS } from "@/lib/emergency"
+import { NO_ANSWERS, type HomeAnswers } from "@/lib/homecheck"
 import { people, usePerson, type PersonView } from "@/lib/people"
 import { handCountNeeded, saveVisit, triageOf, type Measurement } from "@/lib/outbox"
 import { rules } from "@/lib/rules"
@@ -15,6 +16,8 @@ import type { FollowUpAnswer } from "@/lib/outbox"
 import { ADVICE, type OpenFollowUp, useFollowUp } from "@/lib/referrals"
 import type { Sign } from "@/lib/triage-core"
 import { cn } from "@/lib/utils"
+
+import { HomeCheck } from "./HomeCheck"
 
 const SEE_RESULT = { hi: "नतीजा देखें", en: "See the result" }
 
@@ -58,6 +61,7 @@ function Visit({ person }: { person: PersonView }) {
   const [outcome, setOutcome] = useState<CaptureOutcome | null>(null)
   const followUp = useFollowUp(person.personId)
   const [answer, setAnswer] = useState<FollowUpAnswer | null>(null)
+  const [home, setHome] = useState<HomeAnswers>(NO_ANSWERS)
   const { emergency, danger } = rules.signsFor(person.ageGroup)
 
   const bpm = Number.parseInt(handCount, 10)
@@ -90,6 +94,7 @@ function Visit({ person }: { person: PersonView }) {
       dangerSigns,
       measurement,
       followUp: answer,
+      home,
     })
     navigate(triage === "EMERGENCY" ? `/emergency/visit/${visitId}` : `/result/${visitId}`)
   }
@@ -189,6 +194,8 @@ function Visit({ person }: { person: PersonView }) {
         checked={signs}
         onToggle={toggle}
       />
+
+      <HomeCheck value={home} onChange={setHome} />
 
       <SayButton line={SEE_RESULT} icon={<ClipboardCheck aria-hidden="true" />} className="w-full" disabled={!canSave} onClick={() => save()} />
       {!canSave && <p className="-mt-1 text-center text-sm text-muted-foreground">Count the breaths or tick a sign first.</p>}

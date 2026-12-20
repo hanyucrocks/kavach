@@ -134,8 +134,8 @@ function views(scope: Scope): View[] {
     {
       id: "support",
       label: "Support needed",
-      status: "planned",
-      hint: "Blanket and heating needs, so partners can act on them.",
+      status: "built",
+      hint: "Blanket and heating needs, so they can be passed on.",
       count: String(support.length),
       groups: [
         {

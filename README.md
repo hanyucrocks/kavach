@@ -127,7 +127,8 @@ WhatsApp goes through Meta's WhatsApp Cloud API on its free test number.
 | Village, homes, patients and staff | Simulated | 30 made-up households in a demo village |
 | Calls to 108, 102 and 112 | Simulated | Demo mode never places one. Kavach has no link to the ambulance service's systems |
 | Closing a referral from the follow-up visit | Implemented | The visit screen asks whether the advised care happened, and the CHO dashboard lists closed cases |
-| Block-level totals, support needed, home readiness check | Planned | The CHO dashboard lists cases, with no block-wide summary |
+| Home readiness check and support needed | Implemented | The ASHA records it at the visit, and the CHO dashboard lists the homes by house code. Kavach doesn't deliver anything or tell a partner |
+| Block-level totals | Planned | No counts yet of homes seen and not reached, or of each ASHA's load |
 | Hindi audio | Planned | The [script](docs/AUDIO.md) is written. The app shows the advice as Hindi text |
 | Login and roles | Planned | See [Privacy and safety](#privacy-and-safety) |
 | eSanjeevani teleconsultation | Planned | "Send to doctor" is recorded, and the CHO arranges the doctor outside Kavach |

@@ -18,3 +18,6 @@ export const DEMO_DIAL = (import.meta.env.VITE_DEMO_DIAL ?? "").replace(/[^\d+]/
 
 /** The ASHA's village, for her register and watch list. The seed data's demo village by default. */
 export const ASHA_VILLAGE = import.meta.env.VITE_ASHA_VILLAGE || "DEMO-RAMPUR"
+
+/** The block the block view covers: the seed data's demo block by default. */
+export const BLOCK_ID = import.meta.env.VITE_BLOCK_ID || "DEMO-BLOCK"

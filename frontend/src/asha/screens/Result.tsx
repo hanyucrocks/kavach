@@ -1,5 +1,5 @@
 import {
-  CheckCircle2, Circle, CloudOff, Loader2, MessageCircleReply, RefreshCw, Siren, TriangleAlert,
+  CheckCircle2, Circle, CloudOff, HeartHandshake, Loader2, MessageCircleReply, RefreshCw, Siren, TriangleAlert,
 } from "lucide-react"
 import type { ReactNode } from "react"
 import { Link, useParams } from "wouter"
@@ -7,6 +7,7 @@ import { Link, useParams } from "wouter"
 import { TriageBadge } from "@/components/TriageBadge"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
+import { SUPPORT } from "@/lib/homecheck"
 import { usePerson } from "@/lib/people"
 import { retry, useVisit, type OutboxEntry } from "@/lib/outbox"
 import { ADVICE, isAnswered, useReferral } from "@/lib/referrals"
@@ -113,6 +114,7 @@ function Seen({ entry }: { entry: OutboxEntry }) {
       )}
       {triage === "GREEN" && <HomeCare />}
       {entry.body.referralId && <EarlierCase entry={entry} />}
+      {entry.body.supportNeeded && <SupportAsked entry={entry} />}
 
       <SyncStatus entry={entry} />
 
@@ -207,6 +209,22 @@ function HandCountNeeded({ personId }: { personId: string }) {
       <Link href={`/measure/${personId}`} className={cn(buttonVariants({ size: "lg" }), "h-12 w-full text-base")}>
         <span className="hindi">हाथ से गिनें</span> · Count by hand
       </Link>
+    </Card>
+  )
+}
+
+/** What she recorded that the home needs. */
+function SupportAsked({ entry }: { entry: OutboxEntry }) {
+  const needs = (entry.body.supportNeeded ?? []).map((n) => SUPPORT[n.kind])
+  return (
+    <Card className="flex-row items-start gap-3 rounded-2xl px-4">
+      <HeartHandshake className="mt-1 size-5 shrink-0 text-ember" aria-hidden="true" />
+      <div>
+        <p className="hindi text-base font-semibold">इस घर को चाहिए: {needs.map((n) => n.hi).join(", ")}</p>
+        <p className="text-sm text-muted-foreground">
+          This home needs: {needs.map((n) => n.en.toLowerCase()).join(", ")}. {entry.state === "sent" ? "The CHO can see it." : "The CHO sees it once this visit is sent."}
+        </p>
+      </div>
     </Card>
   )
 }

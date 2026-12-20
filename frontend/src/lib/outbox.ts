@@ -10,6 +10,7 @@ import { useSyncExternalStore } from "react"
 
 import type { RefusalReason } from "./api-types"
 import { API_URL, ASHA_ID } from "./config"
+import type { HomeAnswers, Readiness, SupportKind } from "./homecheck"
 import { rules } from "./rules"
 import type { TriageLevel } from "./triage-core"
 
@@ -49,6 +50,9 @@ export interface VisitBody {
   referralId?: string
   careReceived?: boolean
   notCompletedReason?: NotCompletedReason
+  /** The winter-readiness check: only what she answered. */
+  readiness?: Readiness
+  supportNeeded?: { kind: SupportKind }[]
 }
 
 export type NotCompletedReason = "no_transport" | "fog" | "cost" | "refused" | "other"
@@ -201,6 +205,7 @@ export function saveVisit(input: {
   dangerSigns: string[]
   measurement: Measurement | null
   followUp?: FollowUpAnswer | null
+  home?: HomeAnswers
 }): { visitId: string; triage: TriageLevel } {
   const { count, ...local } = triageOf(input.ageGroup, input.measurement, input.dangerSigns)
   const visitId = newVisitId()
@@ -214,6 +219,8 @@ export function saveVisit(input: {
     measurement: input.measurement,
     clientTriage: local.triage,
     ...input.followUp,
+    ...(input.home && Object.keys(input.home.readiness).length > 0 && { readiness: input.home.readiness }),
+    ...(input.home && input.home.needs.length > 0 && { supportNeeded: input.home.needs.map((kind) => ({ kind })) }),
   }
   enqueue({
     visitId, personId: input.personId, ageGroup: input.ageGroup, body,
