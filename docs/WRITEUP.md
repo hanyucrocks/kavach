@@ -2,7 +2,7 @@
 
 For the judges: paste everything below the line into the form. **Before pasting:**
 
-- [ ] The WhatsApp tap worked in Sunday's run. If not, use the fallback sentence in [VIDEO.md](VIDEO.md).
+- [x] The WhatsApp tap worked in Sunday's run. If not, use the fallback sentence in [VIDEO.md](VIDEO.md).
 - [ ] The follow-up visit has closed a case on the deployed app. If it hasn't, end step 3 at "Two days later she is reminded to go back.", and add "closing a case from the follow-up visit" to the planned list.
 - [ ] The video link is filled in, and all the links open signed out.
 
@@ -36,11 +36,11 @@ In our first test, all 8 counted readings were within 1 breath a minute of a met
 
 **What's simulated or planned**
 
-The village, its people and the staff are made up. The cold night in the video is a simulated forecast, though the scheduled run uses the live one. Demo mode shortens the waits and never calls an ambulance. Login and Hindi audio are planned, not built. The test number sends WhatsApp messages only to the team's phones.
+The village, its people and the staff are made up. The cold night in the video is a simulated forecast. The scheduled run reads the live one, but on a warm night demo mode uses a simulated 5 °C night, labelled in the app, so there is always a list to try. Demo mode shortens the waits and never calls an ambulance. Login and Hindi audio are planned, not built. The test number sends WhatsApp messages only to the team's phones.
 
 **AI tools:** Claude Code (Anthropic), for code, tests and docs; and the ui-ux-pro-max design skill.
 
-**Credits:** weather data by Open-Meteo.com (CC BY 4.0); WhatsApp Cloud API by Meta. The medical rules come from SAANS 2025, F-IMNCI 2023, NICE CG191 and the Delhi DGHS cold-wave advisory, and no clinician has reviewed them. Open-source libraries and fonts are credited in the README.
+**Credits:** weather data by Open-Meteo.com (CC BY 4.0); WhatsApp Cloud API by Meta. The medical rules come from SAANS 2025, F-IMNCI 2023, NICE CG191, the Delhi DGHS cold-wave advisory and, for slow breathing, IMNCI, NHS England PEWS and RCP NEWS2. No clinician has reviewed them. Open-source libraries and fonts are credited in the README.
 
 **Links**
 
