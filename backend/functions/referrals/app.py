@@ -44,7 +44,7 @@ PATHWAY = {"BRING": "CENTRE_VISIT", "HOME": "HOME_CARE", "ESC": "DOCTOR_TELECONS
 TRIAGE_ORDER = {"EMERGENCY": 0, "RED": 1, "YELLOW": 2, "GREEN": 3}
 # Who may answer: only the CHO while the flow waits; the CHO or block officer once escalated.
 MAY_ANSWER = {PENDING: {"CHO"}, ESCALATED: {"CHO", "BLOCK"}}
-HIDDEN = {"taskToken"}
+HIDDEN = {"taskToken", "waMessageIds"}  # a WhatsApp message id has the recipient's phone number inside
 REFERRAL_ID = re.compile(r"^R-[A-Za-z0-9-]{1,80}$")
 ASHA_LIST_MAX = 50
 
