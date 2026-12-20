@@ -122,6 +122,11 @@ def _is_num(v) -> bool:
 
 # ---------------------------------------------------------------- GET /people
 
+# What the app's screens show. The API has no login yet (D1), so anyone can read this route: health
+# conditions, who lives alone, home risks and the home's location stay on the server.
+PERSON_FIELDS = ("personId", "householdId", "village", "villageName", "firstName", "ageGroup")
+
+
 def get_people(event) -> dict:
     village = (event.get("queryStringParameters") or {}).get("village")
     if not village:
@@ -136,7 +141,8 @@ def get_people(event) -> dict:
         kwargs["ExclusiveStartKey"] = page["LastEvaluatedKey"]
     items.sort(key=lambda p: (p.get("householdId", ""), p["personId"]))
     _log(route="GET /people", count=len(items))
-    return _resp(200, {"ok": True, "village": village, "people": items})
+    people = [{f: p[f] for f in PERSON_FIELDS if f in p} for p in items]
+    return _resp(200, {"ok": True, "village": village, "people": people})
 
 
 # ---------------------------------------------------------------- POST /visits

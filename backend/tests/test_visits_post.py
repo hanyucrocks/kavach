@@ -90,3 +90,17 @@ def test_late_synced_older_visit_does_not_overwrite_last_visit(world):
     assert tables["PEOPLE_TABLE"].rows["P-001"]["lastVisitAt"] == "2026-12-18T02:00:00+00:00"
     post(visitId="V-test0002", personId="P-001", ts="2026-12-18T08:00:00+05:30")  # 02:30 UTC: newer
     assert tables["PEOPLE_TABLE"].rows["P-001"]["lastVisitAt"] == "2026-12-18T02:30:00+00:00"
+
+
+def test_people_returns_only_what_the_app_shows(world):
+    """The API has no login, so anyone can read this: no health conditions, no home location, and
+    not who lives alone. The watch list reads those on the server."""
+    tables, _ = world
+    tables["PEOPLE_TABLE"].rows["P-004"].update(
+        firstName="Ramesh", villageName="Rampur", conditions=["asthma"], livesAlone=True,
+        homeRisk={"house": "kutcha"}, lat=28.8, lon=79.0, lastTriage="RED")
+    r = visits.handler({"routeKey": "GET /people", "queryStringParameters": {"village": "V"}}, None)
+    people = {p["personId"]: p for p in json.loads(r["body"])["people"]}
+    assert r["statusCode"] == 200 and "P-001" in people
+    assert people["P-004"] == {"personId": "P-004", "householdId": "H-03", "village": "V", "villageName": "Rampur",
+                               "firstName": "Ramesh", "ageGroup": "1to5y"}

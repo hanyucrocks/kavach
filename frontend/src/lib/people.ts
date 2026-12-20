@@ -9,11 +9,8 @@ export interface PersonRecord {
   householdId: string
   firstName: string
   ageGroup: string
-  conditions?: string[]
-  livesAlone?: boolean
   village?: string
   villageName?: string
-  lastVisitAt?: string
 }
 
 /** What the screens show for a person. */
