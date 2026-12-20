@@ -439,6 +439,41 @@ def real_forecast(min_c):
                                    "simulated": False, "place": place}
 
 
+def test_nightly_fails_after_making_the_other_lists(world, monkeypatch):
+    """One village's error used to be logged and the run still reported ok, so nobody tried again."""
+    monkeypatch.setattr(app, "fetch_forecast", real_forecast(6.0))
+    real = app.generate
+
+    def generate(village, **kw):
+        if village == "V":
+            raise RuntimeError("a patient's name must not reach the error")
+        return real(village, **kw)
+
+    monkeypatch.setattr(app, "generate", generate)
+    with pytest.raises(app.NightlyFailed) as e:
+        app.handler({}, None)
+    assert str(e.value) == "1 of 2 villages failed: V"
+    assert get("W")[0] == 200  # the other village still has its list
+
+    monkeypatch.setattr(app, "generate", real)  # Lambda's retry
+    assert [x["sent"] for x in app.handler({}, None)["lists"]] == [True, False]  # W has no ASHA
+
+
+def test_nightly_fails_when_the_whatsapp_list_is_not_sent(world, monkeypatch):
+    _, sends = world
+    monkeypatch.setattr(app, "fetch_forecast", real_forecast(6.0))
+    good = app._lambda
+    monkeypatch.setattr(app, "_lambda", FakeLambda({os.environ["WA_SEND_FN"]: lambda e, c: {"ok": False, "reason": "wa_error"}}))
+    with pytest.raises(app.NightlyFailed):
+        app.handler({}, None)
+    assert get()[0] == 200  # the list is in the app either way
+
+    monkeypatch.setattr(app, "_lambda", good)
+    app.handler({}, None)
+    app.handler({}, None)
+    assert len(sends) == 1  # the retry sends it, once
+
+
 def test_nightly_demo_shows_a_labelled_simulated_night_when_it_is_warm(world, monkeypatch):
     _, sends = world
     monkeypatch.setattr(app, "fetch_forecast", real_forecast(13.0))

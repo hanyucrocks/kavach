@@ -26,6 +26,17 @@ Parameters:
       The hosted app (Amplify). The only website, besides localhost for development,
       whose pages may call the API from a browser.
 
+  AlarmEmail:
+    Type: String
+    Default: ""
+    NoEcho: true
+    Description: >
+      Optional. Who gets an email when the 6 PM run fails. Pass it when deploying, never in the
+      repo. Empty: the alarm still shows in CloudWatch, but emails nobody.
+
+Conditions:
+  HasAlarmEmail: !Not [!Equals [!Ref AlarmEmail, ""]]
+
 Globals:
   Function:
     Runtime: python3.13
@@ -164,6 +175,32 @@ Resources:
             Description: Cold-night check for every village at 6 PM IST
             ScheduleExpression: cron(0 18 * * ? *)
             ScheduleExpressionTimezone: Asia/Kolkata
+
+  # The 6 PM run fails when a village is left without its list or its WhatsApp message. Lambda tries
+  # it twice more within minutes; this alarm says it happened at all. It also counts a crash of
+  # GET /watchlist, which is the same function.
+  NightlyListFailed:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: A village's cold-night list or its WhatsApp message failed. See watchlistFn's logs.
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions:
+        - { Name: FunctionName, Value: !Ref WatchlistFn }
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: !If [HasAlarmEmail, [!Ref AlarmTopic], !Ref "AWS::NoValue"]
+
+  AlarmTopic:
+    Type: AWS::SNS::Topic
+    Condition: HasAlarmEmail
+    Properties:
+      Subscription:
+        - { Protocol: email, Endpoint: !Ref AlarmEmail }
 
   EmergencyFn:
     Type: AWS::Serverless::Function

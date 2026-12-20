@@ -277,14 +277,26 @@ def _send(lst: dict, people: list[dict], asha: dict) -> tuple[bool, str]:
     return False, f"failed:{why}"
 
 
+class NightlyFailed(RuntimeError):
+    """The 6 PM run left a village without its list or its WhatsApp message."""
+
+
 def nightly() -> dict:
+    """Every village's list. If one fails, the others are still made, and then the run itself fails:
+    Lambda tries a failed scheduled run twice more within minutes, and the NightlyListFailed alarm
+    goes off. Running again is safe: a list already sent isn't sent twice (waSentAt)."""
     villages = sorted({p["village"] for p in _scan("PEOPLE_TABLE") if p.get("village")})
-    done = []
+    done, failed = [], []
     for v in villages:
         try:
             done.append(generate(v, simulate_if_warm=True))
+            if done[-1]["send"].startswith("failed:"):
+                failed.append(v)
         except Exception as e:  # noqa: BLE001 - one village's failure doesn't stop the others
             _log(action="nightly", village=v, error=type(e).__name__)
+            failed.append(v)
+    if failed:  # village ids only: the message goes to the logs
+        raise NightlyFailed(f"{len(failed)} of {len(villages)} villages failed: {', '.join(failed)}")
     return {"ok": True, "villages": len(villages), "lists": done}
 
 
