@@ -22,14 +22,14 @@ The people are made up and no ambulance is ever called. The WhatsApp messages ar
 
 ## Why it matters
 
-- **A seasonal killer.** Pneumonia causes 16.31% of deaths in Indian children under five ([NCDC, SAANS 2025][saans]). Every November to February, the government's SAANS campaign sends ASHAs on home visits, and India has more than 10.40 lakh ASHAs ([factsheet][ashas]). Cold-wave advisories name the elderly and young children among the most vulnerable ([NCDC][coldwave]).
+- **A seasonal killer.** Pneumonia causes 16.31% of deaths in Indian children under five ([NCDC, SAANS 2025][saans]). Every November to February, the government's SAANS campaign sends ASHAs on home visits, and India has more than 10.40 lakh ASHAs ([factsheet][ashas]). The national cold-wave advisory lists elderly people and children among the vulnerable ([NCDC][coldwave]).
 - **Counting breaths by eye is unreliable.** In a systematic review, health workers' counts were within ±3 breaths/min of the reference only 47% of the time (median) ([review][hw]). Automated counters haven't fixed it: in a trial of four devices, none agreed well with the reference ([trial][devices]).
 - **The first mile is where cases get lost.** The cold-night list, the visit and the referral are three separate steps, and silence between them is easily read as "all fine". Kavach links them and treats silence as a status of its own.
 
 ## What it does
 
 1. **6 PM: the cold-night watch list.** On a night forecast at 10 °C or colder, `watchlistFn` ranks the ASHA's homes. Urgent cases come first (recent fast breathing, a danger sign, an open referral). Then come the most vulnerable homes she can walk to in the time she has. Each home shows its reasons, and she gets the list on WhatsApp.
-2. **The visit.** The phone camera counts breaths for 60 seconds while she ticks a danger-sign checklist. The triage is worked out on the phone, so it works offline, and again in the cloud. **Any danger sign means at least RED**, whatever the count. When the camera count alone would send a case onward, she first counts by hand for 60 seconds. The higher count is used, and the CHO sees both.
+2. **The visit.** The phone camera counts breaths for 60 seconds while she ticks a danger-sign checklist. The triage is worked out on the phone, so it works offline, and again in the cloud. **Any danger sign means at least RED**, whatever the count. When the camera count alone would send a case onward, she first counts by hand for 60 seconds. The count that gives the more serious result is used, and the CHO sees both.
 3. **The referral.** A RED or YELLOW case starts a Step Functions workflow. The CHO gets the case on WhatsApp with reply buttons, and one tap sends the advice back to the ASHA in Hindi. If nobody answers in time, the case goes to the block officer. After 48 hours the ASHA gets a follow-up reminder. Her recheck visit closes the referral: the care happened, or it didn't and why (no transport, fog, cost, refused). If the patient is still ill, the same visit opens a new case.
 4. **Emergency.** One button opens the ambulance numbers and first aid, even offline. The first call tap alerts the CHO and the block officer once. The app then asks "Reached hospital?", and the case closes as `COMPLETED`, or as `NOT_COMPLETED` with a reason. If nobody has answered after two hours, the CHO and the block officer are reminded.
 5. **Nothing goes quiet.** Every listed home ends `VERIFIED`, or stays visible as `UNVERIFIED` or `UNREACHABLE`. A home that hasn't been reached is never marked safe. The CHO dashboard lists the people she couldn't reach and the people who didn't fit her walk.
@@ -60,7 +60,11 @@ The people are made up and no ambulance is ever called. The WhatsApp messages ar
   - Set 1 ran on counter version `camera-v1`. The app now runs `camera-v2`, which tracks movement better against plain backgrounds. The counting itself hasn't changed, but `camera-v2` hasn't had its own validation set yet.
   - The check for slow breathing came later. It has been tested on synthetic signals only, and it changes none of set 1's results.
 
-**Fast-breathing thresholds.** Children: the WHO cut-offs, as used in SAANS and F-IMNCI (60, 50 and 40/min for under 2 months, 2–12 months and 1–5 years). Elders: 30/min, from NICE CG191's CRB-65. With no doctor mentor available, each rule cites a published guideline instead ([SPEC §3](docs/SPEC.md#3-triage-rules-and-thresholds)).
+**Fast-breathing thresholds.** Children: the WHO cut-offs, as used in SAANS and F-IMNCI (60, 50 and 40/min for under 2 months, 2–12 months and 1–5 years). Elders: 30/min, from NICE CG191's CRB-65.
+
+**Slow breathing counts too.** RED: 30 or fewer under 2 months (IMNCI newborn danger signs), 9 or fewer from 2 months to 5 years (NHS England PEWS charts), and 8 or fewer from 60 (RCP NEWS2). YELLOW: 10 to 19 from 2 months to 5 years. Splitting the children's range into RED and YELLOW was our own choice.
+
+With no doctor mentor available, each rule cites a published guideline instead ([SPEC §3](docs/SPEC.md#3-triage-rules-and-thresholds)).
 
 ## Built on AWS
 
@@ -121,7 +125,7 @@ WhatsApp goes through Meta's WhatsApp Cloud API on its free test number.
 | Part | State | Detail |
 |---|---|---|
 | Camera breath count | Implemented | Runs on the phone and `measureFn`. Tested on one adult, not on patients |
-| Weather forecast | Implemented | Live from Open-Meteo. For the demo we can set a cold night by hand, and the app then says "Simulated forecast" |
+| Weather forecast | Implemented | Live from Open-Meteo. For the demo we can set a cold night by hand. On a warm night, demo mode makes the 6 PM list for a simulated 5 °C night and sends no WhatsApp. Either way the app says "Simulated forecast" |
 | WhatsApp messages and reply buttons | Implemented | Through Meta's WhatsApp Cloud API on its free test number, which reaches only the team's registered phones |
 | Referral and emergency workflows | Implemented | Step Functions. Demo mode shortens the waits: 1 minute for the CHO's reply (real use: 2 or 12 hours), 2 minutes for the follow-up (48 hours) and for the hospital check (2 hours) |
 | Village, homes, patients and staff | Simulated | 30 made-up households in a demo village |
@@ -144,7 +148,7 @@ WhatsApp goes through Meta's WhatsApp Cloud API on its free test number.
 - **What if nobody answers a case?** The block officer is alerted. If the officer doesn't answer either, the case stays on the dashboard under "No reply in time" and isn't escalated further.
 - **Why WhatsApp?** The CHO can answer with one tap, with no new app to install. The test number reaches only registered phones; real use needs a verified business number and approved templates.
 
-## Status (Sun 20 Dec, 13:15)
+## Status (Sun 20 Dec, 14:30)
 
 - ✅ The 6 PM run works by itself. On Sat 19 Dec it read the real forecast (9.3 °C), made the list and sent it to the ASHA's phone on WhatsApp at 18:00.
 - ✅ The camera count works on a real iPhone (validation set 1).
@@ -154,8 +158,9 @@ WhatsApp goes through Meta's WhatsApp Cloud API on its free test number.
   - the follow-up reminder went out 2 minutes after that;
   - a case nobody answered went to the block officer after 1 minute;
   - an emergency alerted the CHO and the block officer in 2 seconds, and closed as "Reached hospital".
-- ✅ 262 automated tests pass: 164 for the backend, 98 for the breath count.
-- ⏳ Merged today, not yet deployed: closing a referral from the follow-up visit, the dashboard's list of missed people, the slow-breathing check, and the shorter register.
+- ✅ 303 automated tests pass: 205 for the backend, 98 for the breath count.
+- ✅ Live since 13:37 on Sun 20 Dec: closing a referral from the follow-up visit, the dashboard's list of missed people, the slow-breathing check, and the shorter register. The home readiness check followed at 14:06. The full loop above ran before these updates.
+- ⏳ Still to try on the live app: closing a referral from the follow-up visit, and saving a home readiness check.
 - ⏳ Still to confirm on a real phone: sending saved visits after being offline.
 - ⏳ Still to do: a validation set on `camera-v2`.
 
@@ -232,6 +237,7 @@ cd frontend && npm run build && npm run lint                      # before mergi
 - **Medical rules:**
   - WHO fast-breathing cut-offs, as used in F-IMNCI 2023;
   - NICE CG191 (CRB-65);
+  - for slow breathing: IMNCI newborn danger signs, NHS England PEWS charts and RCP NEWS2;
   - SAANS 2025 ([NCDC][saans]);
   - the Delhi DGHS and [NCDC][coldwave] cold-wave advisories.
 - **Open-source libraries:**
@@ -248,6 +254,6 @@ cd frontend && npm run build && npm run lint                      # before mergi
 
 [saans]: https://ncdc.mohfw.gov.in/uploads/pdf/SAANS%202025%20Guidance%20Note.pdf
 [ashas]: https://www.newkerala.com/news/a/over-1040-lakh-ashas-1058-lakh-anganwadi-workers-427.htm
-[coldwave]: https://ncdc.mohfw.gov.in/wp-content/uploads/2024/04/88873217491672207210.pdf
+[coldwave]: https://web.archive.org/web/20240803103856/https://ncdc.mohfw.gov.in/wp-content/uploads/2024/04/88873217491672207210.pdf
 [hw]: https://core.ac.uk/download/519715371.pdf
 [devices]: https://pmc.ncbi.nlm.nih.gov/articles/PMC6677646

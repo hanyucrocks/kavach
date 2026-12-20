@@ -655,7 +655,7 @@ export const NOT_LIST = [
   { title: "A diagnosis", text: "Its rules come from published guidelines. No clinician has reviewed them yet." },
   { title: "A telemedicine service", text: "When a doctor is needed, the CHO arranges it. Kavach keeps the record." },
   { title: "A replacement for 108", text: "In an emergency, it gets the ambulance called first." },
-  { title: "A delivery service", text: "It will record which homes need blankets. Partners will deliver them." },
+  { title: "A delivery service", text: "It records which homes need blankets. Someone else delivers them." },
 ]
 
 /* ------------------------------------------------------------------ impact and roadmap */
