@@ -11,6 +11,26 @@ Built in four days for Winter Hacks 2026 (AWS).
 
 Kavach is a **counting aid, not a diagnosis**. In demo mode it never dials 108, 102 or 112: on the hosted app the emergency buttons only record the tap, and a DEMO banner stays on screen.
 
+## Screenshots
+
+The ASHA app on Sun 20 Dec 2026. The homes and people are made up; the person in the camera shot is an adult team member.
+
+| <img src="docs/img/app/1-watch-list.jpg" width="200" alt="The cold-night watch list. Savitri, 75 or older, is third and marked urgent, with her reasons: danger sign, follow-up due, unsafe heating, temporary shelter and no warm bedding."> | <img src="docs/img/app/2-camera.jpg" width="200" alt="The camera count. A box marks the tummy, a wave shows its movement, and the label says the camera is on and the video is not saved."> | <img src="docs/img/app/3-danger-sign.jpg" width="200" alt="The visit screen with a hand count of 20 and the danger sign Confusion ticked."> | <img src="docs/img/app/4-red-result.jpg" width="200" alt="The result is RED for Kaushalya, with a count of 20: go to the health centre now."> |
+|:---:|:---:|:---:|:---:|
+| **1. Tonight's list**<br>Who to check first, and why | **2. The camera counts**<br>60 seconds, video not saved | **3. Danger signs**<br>A normal count, but confused | **4. The result**<br>Any danger sign means RED |
+
+| <img src="docs/img/app/5-home-check.jpg" width="200" alt="The home check. A fire in a closed room is chosen, and a warning says its gas can kill."> | <img src="docs/img/app/6-follow-up.jpg" width="200" alt="The follow-up visit asks if the advised care happened. The answer is no, because of fog."> | <img src="docs/img/app/7-emergency.jpg" width="200" alt="The emergency screen, with 108, 102 and 112 first, then first aid for the cold. It says DEMO: no call is placed."> | <img src="docs/img/app/8-offline.jpg" width="200" alt="A GREEN result made with no signal. The header says one visit is waiting to send."> |
+|:---:|:---:|:---:|:---:|
+| **5. Is the home ready?**<br>A closed-room fire gets a warning | **6. Follow-up**<br>Did the care happen? If not, why? | **7. Emergency**<br>Numbers first, then first aid | **8. No signal**<br>Still triages, sends later |
+
+**The CHO dashboard:** open emergencies, cases with no reply in time, and who is still waiting.
+
+<img src="docs/img/app/9-dashboard.jpg" width="820" alt="The CHO dashboard, with counts of open emergencies, cases waiting for the CHO, cases with no reply in time and open RED cases, then the lists.">
+
+**The [tour page](https://main.d147n7se5ruzje.amplifyapp.com/landing/):** the demo village in 3D, with live numbers from the app.
+
+<img src="docs/img/app/10-tour.jpg" width="820" alt="The tour page. The words Knock first, in ice, stand over a snowy village at night, with live numbers below.">
+
 ## Judge it in 90 seconds
 
 1. **Open the [ASHA app](https://main.d147n7se5ruzje.amplifyapp.com)** on a phone or a laptop. You'll see the cold-night list: who to check first, and why.
