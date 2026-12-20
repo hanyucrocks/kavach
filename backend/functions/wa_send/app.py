@@ -45,6 +45,7 @@ STATUS_PENDING = "PENDING_CHO"
 STATUS_ADVISED = "ADVISED"
 STATUS_ESCALATED = "ESCALATED_SLA"
 STATUS_FOLLOW_UP = "FOLLOW_UP_DUE"
+CLOSED = {"COMPLETED", "NOT_COMPLETED"}
 SYSTEM = "system"
 HISTORY_SET = "statusHistory = list_append(if_not_exists(statusHistory, :empty), :h)"
 
@@ -379,6 +380,8 @@ def followup(event: dict) -> dict:
     referral = _referral(event["referralId"])
     person = _person(referral["personId"])
     asha = _staff(referral.get("ashaId"))
+    if referral.get("status") in CLOSED:  # an early follow-up visit closed it: nothing to remind her of
+        return {"ok": True, "skipped": "closed"}
     # ADVISED -> FOLLOW_UP_DUE. An escalated case nobody answered stays ESCALATED_SLA on the block view.
     _move(referral["referralId"], STATUS_ADVISED, STATUS_FOLLOW_UP)
     msg_id = send_whatsapp(asha.get("waPhone"), template="kavach_followup", params=[_who(person)])

@@ -7,8 +7,10 @@ import { SayButton } from "@/asha/capture/Say"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Checkbox } from "@/components/ui/checkbox"
+import { NOT_REACHED_REASONS } from "@/lib/emergency"
+import { countForTriage, type FollowUpAnswer, handCountNeeded, saveVisit, type Measurement } from "@/lib/outbox"
 import { people, usePerson, type PersonView } from "@/lib/people"
-import { countForTriage, handCountNeeded, saveVisit, type Measurement } from "@/lib/outbox"
+import { ADVICE, type OpenFollowUp, useFollowUp } from "@/lib/referrals"
 import { rules } from "@/lib/rules"
 import type { Sign } from "@/lib/triage-core"
 import { cn } from "@/lib/utils"
@@ -53,6 +55,8 @@ function Visit({ person }: { person: PersonView }) {
   const [handCount, setHandCount] = useState("")
   const [cameraOn, setCameraOn] = useState(false)
   const [outcome, setOutcome] = useState<CaptureOutcome | null>(null)
+  const followUp = useFollowUp(person.personId)
+  const [answer, setAnswer] = useState<FollowUpAnswer | null>(null)
   const { emergency, danger } = rules.signsFor(person.ageGroup)
 
   const bpm = Number.parseInt(handCount, 10)
@@ -84,6 +88,7 @@ function Visit({ person }: { person: PersonView }) {
       ageGroup: person.ageGroup,
       dangerSigns,
       measurement,
+      followUp: answer,
     })
     navigate(triage === "EMERGENCY" ? `/emergency/visit/${visitId}` : `/result/${visitId}`)
   }
@@ -110,6 +115,8 @@ function Visit({ person }: { person: PersonView }) {
         onToggle={toggleEmergency}
         tone="emergency"
       />
+
+      {followUp && <FollowUpCard followUp={followUp} answer={answer} onAnswer={setAnswer} />}
 
       {cameraOn ? (
         <div className="space-y-2">
@@ -184,6 +191,83 @@ function Visit({ person }: { person: PersonView }) {
       <SayButton line={SEE_RESULT} icon={<ClipboardCheck aria-hidden="true" />} className="w-full" disabled={!canSave} onClick={() => save()} />
       {!canSave && <p className="-mt-1 text-center text-sm text-muted-foreground">Count the breaths or tick a sign first.</p>}
     </div>
+  )
+}
+
+/**
+ * The CHO answered this person's last case: did the care happen? The answer is saved with this visit
+ * and closes that case (v2 §8). She can leave it blank; the case then stays open.
+ */
+function FollowUpCard({
+  followUp, answer, onAnswer,
+}: {
+  followUp: OpenFollowUp
+  answer: FollowUpAnswer | null
+  onAnswer: (a: FollowUpAnswer | null) => void
+}) {
+  const [missed, setMissed] = useState(false)
+  const { referralId } = followUp
+  const choice = (on: boolean) => cn("h-auto min-h-14 flex-col gap-0 rounded-xl py-2 whitespace-normal", on && "ring-2 ring-ember")
+  return (
+    <Card className="gap-3 rounded-2xl px-4">
+      <div>
+        <p className="hindi text-lg font-semibold">CHO की सलाह: {ADVICE[followUp.choAction].hi}</p>
+        <p className="text-sm text-muted-foreground">The CHO's advice last time: {ADVICE[followUp.choAction].en}</p>
+      </div>
+      <p className="text-base font-semibold">
+        <span className="hindi">क्या यह देखभाल मिली?</span> <span className="text-muted-foreground">· Did this care happen?</span>
+      </p>
+      <div className="grid grid-cols-2 gap-2">
+        <Button
+          variant="outline"
+          className={choice(answer?.careReceived === true)}
+          aria-pressed={answer?.careReceived === true}
+          onClick={() => {
+            setMissed(false)
+            onAnswer({ referralId, careReceived: true })
+          }}
+        >
+          <span className="hindi text-base leading-tight">हाँ, मिली</span>
+          <span className="text-sm text-muted-foreground">Yes</span>
+        </Button>
+        <Button
+          variant="outline"
+          className={choice(missed)}
+          aria-pressed={missed}
+          onClick={() => {
+            setMissed(true)
+            onAnswer(null) // until she picks the reason
+          }}
+        >
+          <span className="hindi text-base leading-tight">नहीं मिली</span>
+          <span className="text-sm text-muted-foreground">No</span>
+        </Button>
+      </div>
+      {missed && (
+        <>
+          <p className="text-sm font-semibold">
+            <span className="hindi">क्यों नहीं?</span> · Why not?
+          </p>
+          <div className="grid grid-cols-2 gap-2">
+            {NOT_REACHED_REASONS.map((r) => (
+              <Button
+                key={r.id}
+                variant="outline"
+                className={choice(answer?.notCompletedReason === r.id)}
+                aria-pressed={answer?.notCompletedReason === r.id}
+                onClick={() => onAnswer({ referralId, careReceived: false, notCompletedReason: r.id })}
+              >
+                <span className="hindi text-base leading-tight">{r.hi}</span>
+                <span className="text-sm text-muted-foreground">{r.en}</span>
+              </Button>
+            ))}
+          </div>
+        </>
+      )}
+      <p className="text-sm text-muted-foreground">
+        {missed && !answer ? "Pick a reason, or that case stays open." : "Your answer closes that case when you save this visit. Count the breaths again too."}
+      </p>
+    </Card>
   )
 }
 

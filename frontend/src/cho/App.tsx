@@ -12,6 +12,7 @@ import {
   mayAnswer, minutesSince, sendReply, STAFF_NAME, useBlockLists, VIEWER_ID, type Viewer,
 } from "@/lib/block"
 import { demoQueue } from "@/lib/demo"
+import { NOT_REACHED_REASONS } from "@/lib/emergency"
 import { ADVICE, type ChoDecision, type ReferralStatus, type ReferralView } from "@/lib/referrals"
 import { cn } from "@/lib/utils"
 
@@ -25,7 +26,14 @@ const SECTIONS: { status: ReferralStatus; title: string; hint: string }[] = [
   { status: "PENDING_CHO", title: "Waiting for the CHO", hint: "Sorted by triage, then the longest wait." },
   { status: "ADVISED", title: "Advised", hint: "The ASHA has the reply. Follow-up after 48 h (demo: 2 min)." },
   { status: "FOLLOW_UP_DUE", title: "Follow-up due", hint: "The ASHA was reminded to recheck." },
+  { status: "NOT_COMPLETED", title: "Closed: care not received", hint: "Someone may need to call the family. The latest 5." },
+  { status: "COMPLETED", title: "Closed: care received", hint: "As the ASHA reported. The latest 5." },
 ]
+
+/** Closed cases pile up, so those two lists show only the latest. */
+const CLOSED_SHOWN = 5
+const isClosed = (status: ReferralStatus) => status === "COMPLETED" || status === "NOT_COMPLETED"
+const closedAt = (r: ReferralView) => r.closedAt ?? r.hospitalAnsweredAt
 
 const AGE_EN: Record<string, string> = {
   lt2m: "< 2 months", "2to12m": "2–12 months", "1to5y": "1–5 years", "60to74y": "60–74", "75plus": "75+",
@@ -123,7 +131,8 @@ function Section({
   // The server lists by createdAt; open lists show RED first, then the longest wait.
   const sorted = status === "PENDING_CHO" || status === "ESCALATED_SLA" || status === "EMERGENCY_OPEN"
     ? [...rows].sort((a, b) => triageRank(a.triage) - triageRank(b.triage) || a.createdAt.localeCompare(b.createdAt))
-    : [...rows].sort((a, b) => (b.choActionAt ?? b.createdAt).localeCompare(a.choActionAt ?? a.createdAt))
+    : [...rows].sort((a, b) => (closedAt(b) ?? b.choActionAt ?? b.createdAt).localeCompare(closedAt(a) ?? a.choActionAt ?? a.createdAt))
+  const shown = isClosed(status) ? sorted.slice(0, CLOSED_SHOWN) : sorted
   const answerable = status === "PENDING_CHO" || status === "ESCALATED_SLA"
 
   if (sorted.length === 0 && !answerable) return null
@@ -141,7 +150,7 @@ function Section({
       ) : (
         <>
           <ul className="divide-y xl:hidden">
-            {sorted.map((r) => (
+            {shown.map((r) => (
               <PhoneCase key={r.referralId} r={r} viewer={viewer} now={now} readOnly={readOnly} onAnswered={onAnswered} />
             ))}
           </ul>
@@ -153,15 +162,15 @@ function Section({
                   <TableHead>Patient</TableHead>
                   <TableHead>Age group</TableHead>
                   <TableHead className="text-right">Breaths/min</TableHead>
-                  <TableHead className="text-right">{answerable || status === "EMERGENCY_OPEN" ? "Waiting" : "Answered"}</TableHead>
+                  <TableHead className="text-right">{answerable || status === "EMERGENCY_OPEN" ? "Waiting" : isClosed(status) ? "Closed" : "Answered"}</TableHead>
                   <TableHead>ASHA</TableHead>
                   <TableHead className="pr-5 text-right">
-                    {answerable ? "Reply" : status === "EMERGENCY_OPEN" ? "Calls" : "Decision"}
+                    {answerable ? "Reply" : status === "EMERGENCY_OPEN" ? "Calls" : isClosed(status) ? "Outcome" : "Decision"}
                   </TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {sorted.map((r) => (
+                {shown.map((r) => (
                   <Row key={r.referralId} r={r} viewer={viewer} now={now} readOnly={readOnly} onAnswered={onAnswered} />
                 ))}
               </TableBody>
@@ -184,7 +193,7 @@ interface CaseProps {
 /** How long the case has waited, or when it was answered. */
 function Wait({ r, now }: { r: ReferralView; now: number }) {
   if (r.status !== "PENDING_CHO" && r.status !== "ESCALATED_SLA" && r.status !== "EMERGENCY_OPEN") {
-    return <span className="whitespace-nowrap">{forHowLong(minutesSince(r.choActionAt, now))} ago</span>
+    return <span className="whitespace-nowrap">{forHowLong(minutesSince(closedAt(r) ?? r.choActionAt, now))} ago</span>
   }
   const overdue = r.status === "PENDING_CHO" && r.slaDueAt !== undefined && Date.parse(r.slaDueAt) < now
   return (
@@ -244,6 +253,17 @@ function Action({ r, viewer, readOnly, onAnswered }: Omit<CaseProps, "now">) {
           </li>
         ))}
       </ul>
+    )
+  }
+  if (isClosed(r.status)) {
+    const why = NOT_REACHED_REASONS.find((x) => x.id === r.notCompletedReason)
+    return (
+      <div className="xl:text-right">
+        <p className="text-sm font-medium">
+          {r.status === "COMPLETED" ? (r.triage === "EMERGENCY" ? "Reached hospital" : "Care received") : (why?.en ?? "No reason given")}
+        </p>
+        {r.choAction && <p className="text-xs text-muted-foreground">The CHO said: {ADVICE[r.choAction].en}</p>}
+      </div>
     )
   }
   if (!r.choAction) return null

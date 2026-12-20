@@ -263,6 +263,15 @@ def test_followup_moves_to_follow_up_due(world):
     assert world.sent[-1]["to"] == ASHA_PHONE and world.sent[-1]["template"]["name"] == "kavach_followup"
 
 
+def test_no_followup_reminder_once_the_case_is_closed(world):
+    notify(world)
+    tap("w1", "R-abc123:HOME")
+    world.ref()["status"] = "COMPLETED"
+    sent = len(world.sent)
+    assert wa_send.handler({"action": "followup", "referralId": "R-abc123"}, None) == {"ok": True, "skipped": "closed"}
+    assert world.ref()["status"] == "COMPLETED" and len(world.sent) == sent
+
+
 # ------------------------------------------------------------------ referralsFn HTTP routes
 
 def http(route, query=None, body=None, rid=None):

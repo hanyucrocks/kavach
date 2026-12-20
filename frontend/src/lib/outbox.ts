@@ -45,6 +45,19 @@ export interface VisitBody {
   clientTriage?: TriageLevel
   attemptNote?: "nobody_home" | "refused" | "other"
   caregiverAsked?: boolean
+  /** A follow-up visit: the earlier referral, and whether the advised care happened. */
+  referralId?: string
+  careReceived?: boolean
+  notCompletedReason?: NotCompletedReason
+}
+
+export type NotCompletedReason = "no_transport" | "fog" | "cost" | "refused" | "other"
+
+/** The ASHA's answer about an earlier referral, saved with the visit. It closes that referral. */
+export interface FollowUpAnswer {
+  referralId: string
+  careReceived: boolean
+  notCompletedReason?: NotCompletedReason
 }
 
 /** POST /visits response. */
@@ -56,6 +69,8 @@ export interface VisitResult {
   reasons: string[]
   countForTriage: number | null
   referralId: string | null
+  /** The earlier referral this follow-up visit closed. */
+  closedReferral?: { referralId: string; status: "COMPLETED" | "NOT_COMPLETED" } | null
   openEmergency: boolean
   /** The camera count alone raised the triage: saved, but no referral until a hand count confirms it. */
   handCountNeeded?: boolean
@@ -185,6 +200,7 @@ export function saveVisit(input: {
   ageGroup: string
   dangerSigns: string[]
   measurement: Measurement | null
+  followUp?: FollowUpAnswer | null
 }): { visitId: string; triage: TriageLevel } {
   const count = countForTriage(input.measurement)
   const local = rules.triage(input.ageGroup, count, input.dangerSigns)
@@ -198,6 +214,7 @@ export function saveVisit(input: {
     dangerSigns: [...new Set(input.dangerSigns)],
     measurement: input.measurement,
     clientTriage: local.triage,
+    ...input.followUp,
   }
   enqueue({
     visitId, personId: input.personId, ageGroup: input.ageGroup, body,

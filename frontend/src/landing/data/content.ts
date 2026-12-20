@@ -255,12 +255,12 @@ export const MODULES: Module[] = [
     title: "Follow-up and block view",
     short: "Every case ends with an answer.",
     summary:
-      "Two days later the ASHA is reminded to recheck, and the block view shows what is still open. Closing a referral with whether care was received, and a reason if it wasn't, is planned.",
+      "Two days later the ASHA is reminded to recheck, and the block view shows what is still open. Her recheck closes the case, with whether care was received and a reason if it wasn't.",
     items: [
       { text: "48-hour follow-up reminder to recheck the person", status: "built" },
       { text: "Two-hour “reached hospital?” check after an emergency", status: "built" },
       { text: "Block view lists: open referrals, escalations and emergencies first", status: "built" },
-      { text: "Referral closes as COMPLETED or NOT_COMPLETED, with a reason (no transport, fog, cost, refused)", status: "planned" },
+      { text: "Referral closes as COMPLETED or NOT_COMPLETED, with a reason (no transport, fog, cost, refused)", status: "built" },
       { text: "Block counts: verified, unreached, support needed", status: "planned" },
       { text: "Map of the block and ASHA workload view", status: "planned" },
     ],

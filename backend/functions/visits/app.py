@@ -5,7 +5,8 @@ D2 spec: commit (docs/PLAN-UPDATE.md §10, PLAN-CHANGES row 13).
 
 POST /visits saves one visit, recomputes triage on the server from the person's stored
 ageGroup and the shared rules file, and on RED or YELLOW creates a Referral and starts
-ReferralFlow. Every write is idempotent on the client-made visitId, so the phone's
+ReferralFlow. A follow-up visit (referralId and careReceived) closes the earlier referral.
+Every write is idempotent on the client-made visitId, so the phone's
 send-when-online queue can retry safely.
 
 Privacy: never log request bodies, names or phone numbers. Logs carry route, outcome,
@@ -34,6 +35,9 @@ METHODS = {"camera", "tap"}
 QUALITIES = {"PASS", "REFUSED", "NOT_USED"}
 VERIFICATIONS = {"UNVERIFIED", "CONFIRMED", "DISAGREED", "MANUAL"}
 REFUSALS = {"phone_moving", "person_moving", "weak_signal"}
+REFERRAL_ID = re.compile(r"^R-[A-Za-z0-9-]{1,80}$")
+NOT_COMPLETED_REASONS = {"no_transport", "fog", "cost", "refused", "other"}  # as emergencyFn's
+CLOSABLE = ("ADVISED", "FOLLOW_UP_DUE")  # answered by the CHO, in the order a referral passes them
 MAX_BPM = 150
 
 # ReferralFlow timers (SPEC §5 and the state machine's Comment): demo 60 s SLA, 120 s follow-up wait.
@@ -174,6 +178,22 @@ def validate_measurement(m) -> dict | None:
     return out
 
 
+def validate_follow_up(data: dict) -> dict:
+    """A follow-up visit names the referral and says whether the advised care happened, or why not."""
+    if data.get("referralId") is None:
+        return {}
+    if not isinstance(data["referralId"], str) or not REFERRAL_ID.match(data["referralId"]):
+        raise BadRequest("referralId looks wrong")
+    if not isinstance(data.get("careReceived"), bool):
+        raise BadRequest("a follow-up visit needs careReceived, true or false")
+    out = {"referralId": data["referralId"], "careReceived": data["careReceived"]}
+    if not data["careReceived"]:
+        if data.get("notCompletedReason") not in NOT_COMPLETED_REASONS:
+            raise BadRequest("notCompletedReason must be one of " + ", ".join(sorted(NOT_COMPLETED_REASONS)))
+        out["notCompletedReason"] = data["notCompletedReason"]
+    return out
+
+
 def validate_visit(data: dict) -> dict:
     visit_id = data.get("visitId")
     if not isinstance(visit_id, str) or not VISIT_ID.match(visit_id):
@@ -201,6 +221,7 @@ def validate_visit(data: dict) -> dict:
     if not isinstance(signs, list) or not all(isinstance(s, str) for s in signs):
         raise BadRequest("dangerSigns must be a list of sign ids")
     visit["dangerSigns"] = list(dict.fromkeys(signs))
+    visit.update(validate_follow_up(data))
     m = validate_measurement(data.get("measurement"))
     if m:
         visit.update(m)
@@ -263,6 +284,41 @@ def _ensure_referral(visit: dict, person: dict) -> str:
     return referral_id
 
 
+def _close_referral(visit: dict) -> dict | None:
+    """Closes the referral a follow-up visit answers: COMPLETED, or NOT_COMPLETED with the reason.
+    Only this does (PLAN-CHANGES row 30), and only once the CHO has answered. If it can't close, the
+    visit is still saved and this returns None. Safe to repeat for the same visit."""
+    if "careReceived" not in visit:
+        return None
+    referral_id = visit["referralId"]
+    status = "COMPLETED" if visit["careReceived"] else "NOT_COMPLETED"
+    closed = {"referralId": referral_id, "status": status}
+    sets = ("SET #s = :s, careReceived = :c, closedAt = :n, closedByVisitId = :v, "
+            "statusHistory = list_append(if_not_exists(statusHistory, :empty), :h)")
+    values = {":s": status, ":c": visit["careReceived"], ":n": visit["receivedAt"], ":v": visit["visitId"],
+              ":p": visit["personId"], ":empty": [],
+              ":h": [{"status": status, "at": visit["receivedAt"], "actorId": visit["ashaId"]}]}
+    if not visit["careReceived"]:
+        sets += ", notCompletedReason = :why"
+        values[":why"] = visit["notCompletedReason"]
+    table = _table("REFERRALS_TABLE")
+    for now_at in CLOSABLE:
+        try:
+            table.update_item(
+                Key={"referralId": referral_id}, UpdateExpression=sets,
+                ConditionExpression="#s = :from AND personId = :p",
+                ExpressionAttributeNames={"#s": "status"}, ExpressionAttributeValues={**values, ":from": now_at})
+            return closed
+        except ClientError as e:
+            if e.response["Error"]["Code"] != "ConditionalCheckFailedException":
+                raise
+    ref = table.get_item(Key={"referralId": referral_id}).get("Item") or {}
+    if ref.get("closedByVisitId") == visit["visitId"]:  # a queue retry of the visit that closed it
+        return closed
+    _log(route="POST /visits", warning="referral_not_closed", status=ref.get("status"))
+    return None
+
+
 def _update_person(visit: dict) -> None:
     """Latest SEEN visit wins; an older visit synced late doesn't overwrite a newer one."""
     try:
@@ -277,7 +333,7 @@ def _update_person(visit: dict) -> None:
             raise
 
 
-def _result(visit: dict, referral_id: str | None, duplicate: bool) -> dict:
+def _result(visit: dict, referral_id: str | None, closed: dict | None, duplicate: bool) -> dict:
     tri = visit.get("triage")
     return {
         "ok": True,
@@ -287,6 +343,8 @@ def _result(visit: dict, referral_id: str | None, duplicate: bool) -> dict:
         "reasons": visit.get("triageReasons", []),
         "countForTriage": visit.get("countForTriage"),
         "referralId": referral_id,
+        # The earlier referral this follow-up visit closed.
+        "closedReferral": closed,
         # EMERGENCY goes through POST /emergency: the app opens emergency mode straight away.
         "openEmergency": tri == "EMERGENCY",
         # The app asks for a 60 s hand count and saves a new visit with it.
@@ -340,12 +398,13 @@ def post_visit(event) -> dict:
 
     starts_referral = visit.get("triage") in ("RED", "YELLOW") and not visit.get("referralHeld")
     referral_id = _ensure_referral(visit, person) if starts_referral else None
+    closed = _close_referral(visit)
     if visit["outcome"] == "SEEN":
         _update_person(visit)
 
     _log(route="POST /visits", outcome=visit["outcome"], triage=visit.get("triage"),
-         referral=bool(referral_id), duplicate=duplicate)
-    return _resp(200 if duplicate else 201, _result(visit, referral_id, duplicate))
+         referral=bool(referral_id), closed=(closed or {}).get("status"), duplicate=duplicate)
+    return _resp(200 if duplicate else 201, _result(visit, referral_id, closed, duplicate))
 
 
 # ---------------------------------------------------------------- entry
