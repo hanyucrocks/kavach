@@ -9,7 +9,7 @@ import { Card } from "@/components/ui/card"
 import { Checkbox } from "@/components/ui/checkbox"
 import { saveUnreachable } from "@/lib/outbox"
 import { people, usePerson } from "@/lib/people"
-import { useFollowUps } from "@/lib/referrals"
+import { refreshFollowUps, useFollowUps } from "@/lib/referrals"
 import { cn } from "@/lib/utils"
 import { type WatchItem, type WatchListView, useWatchList, watchList } from "@/lib/watchlist"
 
@@ -25,6 +25,7 @@ export function WatchList() {
     const again = () => {
       void watchList.refresh()
       void people.refresh()
+      void refreshFollowUps()
     }
     window.addEventListener("online", again)
     return () => window.removeEventListener("online", again)
@@ -174,6 +175,7 @@ function Freshness({ list }: { list: WatchListView }) {
         onClick={() => {
           void watchList.refresh()
           void people.refresh()
+          void refreshFollowUps()
         }}
         disabled={loading}
         className="flex h-11 shrink-0 items-center gap-1.5 rounded-xl border border-border bg-card px-3 font-semibold text-navy transition-colors hover:bg-secondary active:bg-secondary disabled:opacity-50"

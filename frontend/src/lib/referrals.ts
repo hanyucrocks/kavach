@@ -75,6 +75,8 @@ const followUps = cachedResource<OpenFollowUp[]>(
   },
 )
 
+export const refreshFollowUps = () => followUps.refresh()
+
 /** The open follow-ups, newest first, without those a visit on this phone already answered. */
 export function useFollowUps(): OpenFollowUp[] {
   const { data } = followUps.use()
