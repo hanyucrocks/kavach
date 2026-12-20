@@ -3,6 +3,7 @@ clip and phone reading, and report the error against the metronome truth (plan v
 
   uv run run.py            # table + summary; writes results.csv
   uv run run.py --plot     # also plots/<clip>.png: filtered signal with counted peaks, and the spectrum
+  uv run run.py --chart    # also accuracy.png: every counted reading against the metronome (README, video)
 """
 from __future__ import annotations
 
@@ -24,6 +25,9 @@ from extract import read_manifest, truth_from_name  # noqa: E402
 # Health workers' counts within +-N/min of the reference, median share (plan, ref [3]).
 HUMAN = {2: 39, 3: 47, 5: 67}
 TARGET_CLIPS = 30  # plan v2 section 14: "40 clips planned; stop at 30+"
+# Refused attempts of set 1 that were never saved, so signals/ doesn't hold them (session-log.md, "Set 1 summary").
+UNSAVED_REFUSALS = 3
+SET_LABEL = "Set 1, Fri 18 Dec, counter version camera-v1."
 PHONE = re.compile(r"^p\d{6}")  # readings saved by the capture dev page: p<HHMMSS>_<rate>.json
 COLUMNS = ["clip", "truth", "hand", "expect", "result", "bpm", "err", "fft", "peaks", "conf", "dominance", "background", "halves", "seconds"]
 
@@ -159,9 +163,66 @@ def _plot(path: Path, row: dict, r: breath.Reading, fps: float) -> None:
     plt.close(fig)
 
 
+def _chart(path: Path, rows: list[dict]) -> None:
+    """One 1920 x 1080 slide: the counted readings on the +-3/min band, with the refusals beside them."""
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    ink, ink2, grid, axis, blue, band = "#191919", "#666666", "#e7e7e7", "#c2c2c2", "#257de0", "#dfebfa"
+    steady = [r for r in rows if r["expect"] == "pass" and r["truth"] is not None]
+    counted = [r for r in steady if r["err"] is not None]
+    shaken = [r for r in rows if r["expect"] == "refuse"]
+    if not counted:
+        sys.exit("No counted readings to chart")
+    within = sum(abs(r["err"]) <= 3 for r in counted)
+    refused = len(steady) - len(counted) + UNSAVED_REFUSALS
+    shaken_refused = sum(r["result"] != "count" for r in shaken)
+
+    plt.rcParams.update({"font.family": ["Helvetica Neue", "Arial", "DejaVu Sans"], "text.color": ink})
+    fig = plt.figure(figsize=(16, 9), facecolor="white")
+    fig.text(0.05, 0.915, "Camera count against the metronome", fontsize=32, weight="bold", va="center")
+    fig.text(0.05, 0.855, f"Every counted reading landed within {max(abs(r['err']) for r in counted):g} breath a minute", fontsize=20, color=ink2, va="center")
+
+    ax = fig.add_axes((0.085, 0.215, 0.47, 0.575))
+    lo, hi = 8, 50
+    ax.fill_between([lo, hi], [lo - 3, hi - 3], [lo + 3, hi + 3], color=band, lw=0)
+    ax.plot([lo, hi], [lo, hi], color=axis, lw=1.5)
+    ax.plot([r["truth"] for r in counted], [r["bpm"] for r in counted], "o", ms=15, color=blue, mec="white", mew=2, clip_on=False)
+    ax.annotate("±3 a minute", (21.5, 25.2), color=ink2, fontsize=16, ha="right")
+    ax.set(xlim=(lo, hi), ylim=(lo, hi), xticks=range(10, 51, 10), yticks=range(10, 51, 10))
+    ax.set_xlabel("Metronome, breaths a minute", fontsize=17, color=ink2, labelpad=10)
+    ax.set_ylabel("Camera count, breaths a minute", fontsize=17, color=ink2, labelpad=10)
+    ax.tick_params(labelsize=16, labelcolor=ink2, length=0, pad=8)
+    ax.grid(True, color=grid, lw=1)
+    ax.set_axisbelow(True)
+    for side in ("top", "right"):
+        ax.spines[side].set_visible(False)
+    for side in ("left", "bottom"):
+        ax.spines[side].set_color(axis)
+
+    stats = [
+        (f"{within} of {len(counted)}", "counted readings within ±3 a minute"),
+        (f"{HUMAN[3]}%", "health workers counting by eye, within ±3\n(median of other studies, on real patients)"),
+        (f"{refused} of {len(steady) + UNSAVED_REFUSALS}", "steady attempts refused: it asked for a retake\ninstead of guessing"),
+        (f"{shaken_refused} of {len(shaken)}", "deliberately shaken reading refused"),
+    ]
+    for i, (big, small) in enumerate(stats):
+        y = 0.76 - i * 0.172
+        fig.text(0.625, y, big, fontsize=36, weight="bold", va="center")
+        fig.text(0.625, y - 0.038, small, fontsize=16, color=ink2, va="top", linespacing=1.3)
+
+    fig.text(0.05, 0.05, f"{SET_LABEL} One adult team member, lying down, breathing to a metronome; phone hand-held.\n"
+             "Not tested on children. Not a clinical validation.", fontsize=14, color=ink2, va="center", linespacing=1.4)
+    fig.savefig(path, dpi=120)
+    plt.close(fig)
+
+
 def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--plot", action="store_true", help="write plots/<clip>.png")
+    ap.add_argument("--chart", action="store_true", help="write accuracy.png")
     ap.add_argument("--dir", type=Path, default=HERE)
     a = ap.parse_args(argv)
     rows = evaluate(a.dir, a.plot)
@@ -172,6 +233,9 @@ def main(argv: list[str] | None = None) -> None:
         w.writerows(rows)
     if a.plot:
         print(f"Plots: {a.dir / 'plots'}")
+    if a.chart:
+        _chart(a.dir / "accuracy.png", rows)
+        print(f"Chart: {a.dir / 'accuracy.png'}")
 
 
 if __name__ == "__main__":
