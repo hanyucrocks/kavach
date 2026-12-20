@@ -83,10 +83,10 @@ Fill in during the run. Recordings stay on the phones until the video edit; blur
 
 | # | Time (IST) | Pass / fail | Notes | Recording |
 |---|---|---|---|---|
-| 1 | | | | |
-| 2 | | | | |
-| 3 | | | | |
-| 4 | | | | |
+| 1 | Fri 23:42 | Pass | Re-seeded with all 3 WhatsApp numbers: S-ASHA-01, S-CHO-01 and S-BLOCK-01 each have one (checked in the Staff table, numbers not printed). 37 people; P-001 `lastTriage: "RED"`. The earlier seed had no numbers, so a first step 2 at 23:34 made the list but answered `failed:no_phone` and sent nothing | |
+| 2 | Fri 23:42 | Pass | `ok: true`, cold night, simulated 5 °C, ×1.3; 10 homes, `tier1: 1`, 27 not covered; `send: sent` (Meta accepted it at 23:42:50). App: "Simulated forecast", tier 1 first (Baby of Sunita, H-07: danger sign Fri, RED; referral open), reasons on every home, all "Not seen yet". `curl` shows the four sub-scores in `dimensions` | |
+| 3 | Fri 23:43 | Pass | `send: already_sent`; `waSentAt` unchanged (23:42:50 IST); no second message | |
+| 4 | Fri 23:43 | Pass | One watch-list message on the ASHA phone (A's iPhone), confirmed by A. Still to confirm from A's recording: 5 °C, homes in the app's order, first names and household codes only | |
 | 5 | | | | |
 | 5b | | | | |
 | 6 | | | | |
