@@ -741,7 +741,7 @@ const field: Niche = {
         p.fillStyle = "#f8f6f1"
         p.fillRect(0, 0, W, H)
         top(p, W)
-        write(p, "कल रात 5°C तक ठंड", 22, 98, 33, "#1c2b4a", HINDI, "left")
+        write(p, "आज रात 5°C तक ठंड", 22, 98, 33, "#1c2b4a", HINDI, "left")
         for (const [i, code] of ["H-07", "H-12", "H-15"].entries()) {
           const y = 132 + i * 112
           pill(p, 18, y, W - 36, 100, 16, "#ffffff")
