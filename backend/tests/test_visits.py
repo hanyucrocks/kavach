@@ -29,9 +29,36 @@ import triage as t  # noqa: E402
     ("60to74y", 30, "YELLOW"),  # CRB-65
     ("75plus", 80, "YELLOW"),   # the over-70 rule is for children only
     ("1to5y", None, "GREEN"),   # no count, no sign
+    ("lt2m", 30, "RED"),        # slow: IMNCI newborn danger sign, 30 or fewer
+    ("lt2m", 31, "GREEN"),
+    ("2to12m", 9, "RED"),       # NHS PEWS: the top score below 10
+    ("2to12m", 10, "YELLOW"),
+    ("2to12m", 19, "YELLOW"),   # and a scored band below 20
+    ("2to12m", 20, "GREEN"),
+    ("1to5y", 9, "RED"),
+    ("1to5y", 19, "YELLOW"),
+    ("1to5y", 20, "GREEN"),
+    ("60to74y", 8, "RED"),      # NEWS2 red score: 8 or fewer
+    ("60to74y", 9, "GREEN"),
+    ("75plus", 8, "RED"),
 ])
 def test_count_rules(age, bpm, expected):
     assert t.triage(age, bpm, [])[0] == expected
+
+
+def test_slow_breathing_reasons():
+    assert t.triage("75plus", 8, []) == ("RED", ["rule:very_slow_breathing"])
+    assert t.triage("1to5y", 15, []) == ("YELLOW", ["rule:slow_for_age"])
+    assert t.triage("75plus", 8, ["confusion"]) == ("RED", ["sign:confusion", "rule:very_slow_breathing"])
+
+
+def test_the_worse_of_two_counts_sets_the_triage():
+    """The higher count alone would hide a slow one: camera 16, hand 8 used to be GREEN."""
+    assert t.triage_counts("75plus", [16, 8], []) == (8, "RED", ["rule:very_slow_breathing"])
+    assert t.triage_counts("75plus", [34, 20], []) == (34, "YELLOW", ["rule:fast_for_age"])
+    assert t.triage_counts("75plus", [18, 16], []) == (18, "GREEN", [])  # a tie keeps the higher count
+    assert t.triage_counts("75plus", [16, 8], ["confusion"])[0] == 8  # the count that adds a reason
+    assert t.triage_counts("75plus", [], []) == (None, "GREEN", [])
 
 
 def test_danger_sign_overrides_normal_count():

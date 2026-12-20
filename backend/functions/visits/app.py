@@ -305,9 +305,9 @@ def post_visit(event) -> dict:
         raise BadRequest("person not found", status=404, reason="person_not_found")
 
     if visit["outcome"] == "SEEN":
-        count = max(visit.get("breathsPerMin", 0), visit.get("manualBpm", 0)) or None
+        counts = [visit[f] for f in ("breathsPerMin", "manualBpm") if f in visit]
         try:
-            tri, reasons = rules.triage(person["ageGroup"], count, visit["dangerSigns"])
+            count, tri, reasons = rules.triage_counts(person["ageGroup"], counts, visit["dangerSigns"])
         except rules.TriageError:
             # The person's stored ageGroup is unknown: server data, so a real bug.
             _log(route="POST /visits", error="unknown_age_group")

@@ -49,11 +49,11 @@ It keeps `estimates` and `algoVersion` as they come.
   "outcome": "SEEN",
   "triage": "RED",                  // EMERGENCY | RED | YELLOW | GREEN; null for UNREACHABLE
   "reasons": ["sign:chest_indrawing"],
-  "countForTriage": 58,             // max(breathsPerMin, manualBpm), as countForTriage() in outcome.ts
+  "countForTriage": 58,             // the count that gives the worse triage; if they agree, the higher (triage_counts)
   "referralId": "R-01JF6Q8ZK3M2",   // set on RED or YELLOW: ReferralFlow has started (once per visit)
   "openEmergency": false,           // true on EMERGENCY: the app opens emergency mode and calls POST /emergency
   "handCountNeeded": false,         // true: see "Hand-count backstop" below
-  "rulesVersion": "draft-2026-12-17",
+  "rulesVersion": "draft-2026-12-20",
   "duplicate": false
 }
 ```

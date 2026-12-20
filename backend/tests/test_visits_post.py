@@ -30,6 +30,7 @@ def world(monkeypatch):
             {"personId": "P-001", "householdId": "H-07", "village": "V", "ageGroup": "lt2m",
              "lastVisitAt": "2026-12-18T02:00:00+00:00"},
             {"personId": "P-004", "householdId": "H-03", "village": "V", "ageGroup": "1to5y"},
+            {"personId": "P-075", "householdId": "H-12", "village": "V", "ageGroup": "75plus"},
             {"personId": "P-BAD", "householdId": "H-99", "village": "V", "ageGroup": "adult"}]),
         "VISITS_TABLE": FakeTable("visitId"),
         "REFERRALS_TABLE": FakeTable("referralId"),
@@ -75,6 +76,13 @@ def test_other_evidence_starts_the_referral(world, over):
     code, out = post(**over)
     assert code == 201 and out["handCountNeeded"] is False and out["referralId"]
     assert len(sfn.started) == 1
+
+
+def test_a_slow_hand_count_is_not_hidden_by_a_higher_camera_count(world):
+    tables, sfn = world
+    code, out = post(personId="P-075", measurement={**CAMERA, "breathsPerMin": 16, "manualBpm": 8, "verification": "DISAGREED"})
+    assert code == 201 and (out["triage"], out["countForTriage"]) == ("RED", 8)
+    assert out["reasons"] == ["rule:very_slow_breathing"] and out["referralId"] and len(sfn.started) == 1
 
 
 def test_unknown_age_group_is_retryable_not_refused(world):

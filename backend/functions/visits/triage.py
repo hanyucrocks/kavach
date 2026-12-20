@@ -3,8 +3,8 @@
 Order, first match wins (SPEC-TRIAGE-DRAFT §3.2):
   EMERGENCY  any emergency sign
   RED        any danger sign for the age band; or an infant with fast breathing;
-             or a child/infant above 70/min
-  YELLOW     fast breathing for age, no danger sign
+             or a child/infant above 70/min; or very slow breathing for age
+  YELLOW     fast breathing for age, or slow breathing in a child, no danger sign
   GREEN      otherwise
 Danger signs always override the count. A count alone never gives EMERGENCY.
 
@@ -44,9 +44,20 @@ def unexpected_signs(age_group: str, signs: list[str]) -> list[str]:
     return [s for s in dict.fromkeys(signs) if s not in valid]
 
 
+SEVERITY = ("GREEN", "YELLOW", "RED", "EMERGENCY")
+
+
+def triage_counts(age_group: str, counts: list[float], signs: list[str]) -> tuple[float | None, str, list[str]]:
+    """Returns (count, triage, reasons) for a visit with a camera count, a hand count, both or
+    neither. The count that gives the worse triage is used, so a slow hand count isn't hidden by a
+    higher camera count; if they agree, the one with more reasons, then the higher."""
+    results = [(c, *triage(age_group, c, signs)) for c in sorted(counts, reverse=True) or [None]]
+    return max(results, key=lambda r: (SEVERITY.index(r[1]), len(r[2])))  # the first of equals
+
+
 def triage(age_group: str, bpm: float | None, signs: list[str]) -> tuple[str, list[str]]:
-    """Returns (triage, reasons). `bpm` is the count for triage (higher of camera and hand
-    counts), or None when no count was taken. Reasons are sign ids and rule names, no PII.
+    """Returns (triage, reasons). `bpm` is one count, or None when no count was taken
+    (two counts: triage_counts). Reasons are sign ids and rule names, no PII.
     Raises TriageError only for an unknown age group."""
     band = band_of(age_group)
     signs = list(dict.fromkeys(signs))  # de-duplicate, keep order
@@ -57,16 +68,21 @@ def triage(age_group: str, bpm: float | None, signs: list[str]) -> tuple[str, li
 
     # Every other sign is a danger sign: this band's, another band's, or one we don't know.
     danger = [s for s in signs if s not in EMERGENCY_IDS]
-    fast = bpm is not None and bpm >= AGE_GROUPS[age_group]["fastBpm"]
+    group = AGE_GROUPS[age_group]
+    fast = bpm is not None and bpm >= group["fastBpm"]
     reasons = [f"sign:{s}" for s in danger]
     if fast and band in RULES["fastIsRed"]["bands"]:
         reasons.append("rule:infant_fast_breathing")
     vf = RULES["veryFastRed"]
     if bpm is not None and band in vf["bands"] and bpm > vf["aboveBpm"]:
         reasons.append("rule:very_fast_breathing")
+    if bpm is not None and bpm <= group["verySlowBpm"]:
+        reasons.append("rule:very_slow_breathing")
     if reasons:
         return "RED", reasons
 
     if fast:
         return "YELLOW", ["rule:fast_for_age"]
+    if bpm is not None and bpm <= group.get("slowBpm", 0):
+        return "YELLOW", ["rule:slow_for_age"]
     return "GREEN", []
