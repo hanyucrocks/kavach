@@ -129,6 +129,16 @@ Kavach is a counting aid for the WHO fast-breathing method plus a checklist, not
 | Child 1–5 years | 40 or more | WHO cut-off |
 | Elder (60+) | **TBD**, set with a doctor mentor before Day 2 | Do not invent; show who signed it off |
 
+**Slow breathing** also counts, with the cutoffs in `triage_rules.json`:
+
+| Who | RED | YELLOW | Source |
+|---|---|---|---|
+| Child under 2 months | 30 or fewer | | IMNCI newborn danger signs |
+| Child 2 months to 5 years | 9 or fewer | 10 to 19 | NHS England PEWS charts |
+| Elder (60+) | 8 or fewer | | RCP NEWS2 |
+
+With a camera count and a hand count, the one that gives the worse triage is used; if they agree, the higher.
+
 ### 3.2 Triage levels
 
 | Triage | Rule | What the ASHA hears | What happens next |
