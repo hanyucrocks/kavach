@@ -9,6 +9,8 @@ Events:
                                    Visits when read (row 22).
   {} or {"action": "nightly"}      EventBridge Scheduler at 6 PM IST: a list for every village,
                                    then kavach_watchlist to the village's ASHA through waSendFn.
+                                   Demo mode only: on a warm night the list is made for a
+                                   "Simulated forecast" instead, and no WhatsApp is sent.
   {"action": "generate", "village": "DEMO-RAMPUR", ...}
                                    One village, invoked directly. Demo mode only: "simulateMinC": 5
                                    (labelled "Simulated forecast"), "availableMin": 30 (E2E scenario
@@ -40,6 +42,7 @@ OPEN_METEO = "https://api.open-meteo.com/v1/forecast"
 DAILY = ("temperature_2m_min", "temperature_2m_max", "apparent_temperature_min", "wind_speed_10m_max")
 DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 LATEST_DAYS_BACK = 2  # with no date, look back this far for the latest list
+DEMO_WARM_NIGHT_MIN_C = 5  # the pretend minimum that keeps the hosted demo's list from being empty
 
 _ddb = boto3.resource("dynamodb")
 _lambda = boto3.client("lambda")
@@ -175,7 +178,8 @@ def _referrals(village: str) -> list[dict]:
 
 
 def generate(village: str, *, simulate_min_c=None, available_min=None, forecast_unavailable: bool = False,
-             send: bool = True, resend: bool = False, now: datetime | None = None) -> dict:
+             send: bool = True, resend: bool = False, simulate_if_warm: bool = False,
+             now: datetime | None = None) -> dict:
     now = now or _now()
     people = _scan("PEOPLE_TABLE", FilterExpression=Attr("village").eq(village))
     if not people:
@@ -200,6 +204,11 @@ def generate(village: str, *, simulate_min_c=None, available_min=None, forecast_
         forecast = simulated_forecast(simulate_min_c, tomorrow, place)
     else:
         forecast = fetch_forecast(start, tomorrow, place)
+    # minC None is "forecast unavailable", not a warm night: it keeps its own tier-1-only list.
+    pretend = (simulate_if_warm and DEMO_MODE and forecast["minC"] is not None
+               and not wl.is_cold(forecast["minC"]))
+    if pretend:
+        forecast = simulated_forecast(DEMO_WARM_NIGHT_MIN_C, tomorrow, place)
 
     budget = asha.get("availableMin", wl.RULES["route"]["budgetMin"])
     if available_min is not None and DEMO_MODE:
@@ -211,7 +220,10 @@ def generate(village: str, *, simulate_min_c=None, available_min=None, forecast_
         lst["waSentAt"] = existing["waSentAt"]  # E2E step 3: a re-run sends no second message
     _table("WATCHLISTS_TABLE").put_item(Item=_to_ddb(lst))
 
-    sent, outcome = (_send(lst, people, asha) if send else (False, "not_asked"))
+    if pretend:  # the message states a temperature: never tell anyone a warm night is cold
+        sent, outcome = False, "warm_night"
+    else:
+        sent, outcome = (_send(lst, people, asha) if send else (False, "not_asked"))
     tier1 = sum(1 for i in lst["items"] if i["tier"] == 1)
     _log(action="generate", village=village, cold=lst["coldNight"], forecast=lst["forecastAvailable"],
          simulated=bool(forecast.get("simulated")), items=len(lst["items"]), tier1=tier1,
@@ -270,7 +282,7 @@ def nightly() -> dict:
     done = []
     for v in villages:
         try:
-            done.append(generate(v))
+            done.append(generate(v, simulate_if_warm=True))
         except Exception as e:  # noqa: BLE001 - one village's failure doesn't stop the others
             _log(action="nightly", village=v, error=type(e).__name__)
     return {"ok": True, "villages": len(villages), "lists": done}

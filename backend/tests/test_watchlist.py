@@ -428,6 +428,58 @@ def test_nightly_makes_a_list_for_every_village(world, monkeypatch):
     assert {x["villageDate"] for x in out["lists"]} == {"V#2026-12-18", "W#2026-12-18"}
 
 
+def real_forecast(min_c):
+    return lambda at, day, place: {"minC": min_c, "source": "Open-Meteo" if min_c is not None else None,
+                                   "simulated": False, "place": place}
+
+
+def test_nightly_demo_shows_a_labelled_simulated_night_when_it_is_warm(world, monkeypatch):
+    _, sends = world
+    monkeypatch.setattr(app, "fetch_forecast", real_forecast(13.0))
+    out = app.handler({}, None)  # the schedule's event
+    v = next(x for x in out["lists"] if x["villageDate"] == "V#2026-12-18")
+    assert v["items"] == 4 and v["sent"] is False and v["send"] == "warm_night"
+    w = get()[1]["watchlist"]
+    assert w["forecast"]["source"] == "Simulated forecast" and w["forecast"]["simulated"] is True
+    assert w["forecastMinC"] == 5 and w["coldNight"] is True and len(w["items"]) == 4
+    assert sends == [] and "waSentAt" not in w  # nobody is told on WhatsApp that a warm night is cold
+
+
+def test_nightly_warm_night_outside_demo_mode_makes_no_list(world, monkeypatch):
+    _, sends = world
+    monkeypatch.setattr(app, "DEMO_MODE", False)
+    monkeypatch.setattr(app, "fetch_forecast", real_forecast(13.0))
+    app.handler({}, None)
+    w = get()[1]["watchlist"]
+    assert w["items"] == [] and w["coldNight"] is False and w["forecastMinC"] == 13 and sends == []
+    assert w["forecast"]["source"] == "Open-Meteo" and w["forecast"]["simulated"] is False
+
+
+@pytest.mark.parametrize("min_c, simulated", [(10.0, False), (10.1, True)])
+def test_nightly_demo_keeps_the_real_forecast_on_a_cold_night(world, monkeypatch, min_c, simulated):
+    _, sends = world
+    monkeypatch.setattr(app, "fetch_forecast", real_forecast(min_c))
+    app.handler({}, None)
+    w = get()[1]["watchlist"]
+    assert w["forecast"]["simulated"] is simulated and w["forecastMinC"] == (5 if simulated else min_c)
+    assert bool(sends) is not simulated
+
+
+def test_nightly_demo_never_simulates_a_missing_forecast(world, monkeypatch):
+    _, sends = world
+    monkeypatch.setattr(app, "fetch_forecast", real_forecast(None))
+    app.handler({}, None)
+    w = get()[1]["watchlist"]
+    assert w["forecastAvailable"] is False and w["forecastMinC"] is None and sends == []
+    assert [i["tier"] for i in w["items"]] == [1]
+
+
+def test_generate_by_hand_on_a_warm_night_stays_warm(world, monkeypatch):
+    monkeypatch.setattr(app, "fetch_forecast", real_forecast(13.0))
+    out = app.handler({"action": "generate", "village": "V"}, None)
+    assert out["items"] == 0 and out["coldNight"] is False
+
+
 def test_logs_carry_no_names_or_phones(world, capsys):
     app.handler({"action": "generate", "village": "V", "simulateMinC": 5}, None)
     get()
