@@ -158,9 +158,9 @@ WhatsApp goes through Meta's WhatsApp Cloud API on its free test number.
 - **What if nobody answers a case?** The block officer is alerted. If the officer doesn't answer either, the case stays on the dashboard under "No reply in time" and isn't escalated further.
 - **Why WhatsApp?** The CHO can answer with one tap, with no new app to install. The test number reaches only registered phones; real use needs a verified business number and approved templates.
 
-## Status (Sun 20 Dec, 14:30)
+## Status (Sun 20 Dec, 23:00)
 
-- ✅ The 6 PM run works by itself. On Sat 19 Dec it read the real forecast (9.3 °C), made the list and sent it to the ASHA's phone on WhatsApp at 18:00.
+- ✅ The 6 PM run works by itself. On Sat 19 and Sun 20 Dec it read the real forecast (9.3 °C, then 9.7 °C), made the list and sent it to the ASHA's phone on WhatsApp at 18:00.
 - ✅ The camera count works on a real iPhone (validation set 1).
 - ✅ The ASHA app and the CHO dashboard are live on the hosted site.
 - ✅ The full loop has run on the deployed stack, with real WhatsApp messages (Sun 20 Dec, demo timers):
@@ -169,8 +169,8 @@ WhatsApp goes through Meta's WhatsApp Cloud API on its free test number.
   - a case nobody answered went to the block officer after 1 minute;
   - an emergency alerted the CHO and the block officer in 2 seconds, and closed as "Reached hospital".
 - ✅ 303 automated tests pass: 205 for the backend, 98 for the breath count.
-- ✅ Live since 13:37 on Sun 20 Dec: closing a referral from the follow-up visit, the dashboard's list of missed people, the slow-breathing check, and the shorter register. The home readiness check followed at 14:06. The full loop above ran before these updates.
-- ⏳ Still to try on the live app: closing a referral from the follow-up visit, and saving a home readiness check.
+- ✅ Live since 13:37 on Sun 20 Dec: closing a referral from the follow-up visit, the dashboard's list of missed people, the slow-breathing check, and the shorter register. The home readiness check followed at 14:06. The full loop above ran before these updates; a RED case, the CHO's tap on WhatsApp and the reminder ran again after them, on Sunday evening.
+- ✅ Tried on the live app on Sunday evening: a home readiness check was saved (21:22), and a follow-up visit closed a referral as "care didn't happen: fog" (21:57).
 - ⏳ Still to confirm on a real phone: sending saved visits after being offline.
 - ⏳ Still to do: a validation set on `camera-v2`.
 
