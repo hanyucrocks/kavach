@@ -68,6 +68,16 @@ With no doctor mentor available, each rule cites a published guideline instead (
 
 ## Built on AWS
 
+**The whole system.** Meena is the demo's ASHA. The health officer is the CHO, and the block view is the CHO dashboard.
+
+![The whole system in three parts. On the phone, one React app shows tonight's list, measures movement, works offline and has an emergency screen. On AWS, seven Python functions start at 6 PM, count breaths two ways, rank homes, run triage, and wait, remind and escalate. It reaches the ASHA, the health officer and the block officer on WhatsApp, and the health centre through the block view.](docs/img/architecture-system.png)
+
+**What each AWS service does.** The backend is one SAM template. Amplify Hosting serves the app.
+
+![The AWS services and how they connect. The phone loads the app from Amplify and calls API Gateway, which has 12 routes. Seven Lambda functions do the work. EventBridge Scheduler starts watchlistFn at 6 PM, which reads the Open-Meteo forecast. Two Step Functions workflows do the waiting. DynamoDB holds six tables, Parameter Store holds the WhatsApp secrets, and a CloudWatch alarm fires if a night's list fails. WhatsApp messages go out through waSendFn, and taps come back through API Gateway.](docs/img/architecture-aws.png)
+
+**The path of each call:**
+
 ```mermaid
 flowchart LR
   subgraph phone["ASHA's phone: PWA on Amplify Hosting"]
@@ -248,6 +258,7 @@ cd frontend && npm run build && npm run lint                      # before mergi
   - Anek Latin and Mukta (SIL OFL 1.1);
   - NumPy and SciPy (BSD-3-Clause);
   - boto3 (Apache-2.0).
+- **Icons in the architecture diagrams:** AWS Architecture Icons by Amazon Web Services, and the React, Python and people icons, all taken from the [diagrams](https://github.com/mingrammer/diagrams) package (MIT). The React and Python logos belong to their owners.
 - **Ice letters on the tour page:** outlines of Climate Crisis, by The Climate Crisis Project Authors (SIL OFL 1.1).
 - **Fonts in the plan PDFs:** DejaVu (Bitstream Vera licence).
 - **Tools behind the validation study:** OpenCV (Apache-2.0) and Matplotlib (Matplotlib License, PSF-based).
