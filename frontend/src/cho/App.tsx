@@ -50,6 +50,9 @@ const BUTTONS: { decision: ChoDecision; hi: string; en: string; variant: "defaul
 export function App() {
   const { lists: live, loadedAt, error, offline, reload } = useBlockLists()
   const lists = offline ? SAMPLE : live
+  const loaded = offline || loadedAt !== undefined
+  // Until the lists have loaded once, a 0 would say there are no open cases, and we don't know that.
+  const shown = (value: number | string) => (loaded ? String(value) : "—")
   const [viewer, setViewer] = useState<Viewer>("CHO")
   const now = useNow(30_000)
 
@@ -91,11 +94,11 @@ export function App() {
         <Freshness offline={offline} error={error} loadedAt={loadedAt} now={now} onReload={reload} />
 
         <div className="grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-4 xl:grid-cols-[repeat(4,1fr)_1.35fr]">
-          <Stat icon={<Siren className="size-5 text-triage-emergency-ink" />} label="Open emergencies" value={String(emergencies.length)} />
-          <Stat icon={<Inbox className="size-5" />} label="Waiting for the CHO" value={String(waiting.length)} />
-          <Stat icon={<AlarmClock className="size-5" />} label="No reply in time" value={String(escalated.length)} />
-          <Stat icon={<OctagonAlert className="size-5 text-triage-red" />} label="Open RED cases" value={String(red)} />
-          <Stat icon={<Clock className="size-5" />} label="Longest open wait" value={oldest ? forHowLong(oldest) : "None"} />
+          <Stat icon={<Siren className="size-5 text-triage-emergency-ink" />} label="Open emergencies" value={shown(emergencies.length)} />
+          <Stat icon={<Inbox className="size-5" />} label="Waiting for the CHO" value={shown(waiting.length)} />
+          <Stat icon={<AlarmClock className="size-5" />} label="No reply in time" value={shown(escalated.length)} />
+          <Stat icon={<OctagonAlert className="size-5 text-triage-red" />} label="Open RED cases" value={shown(red)} />
+          <Stat icon={<Clock className="size-5" />} label="Longest open wait" value={shown(oldest ? forHowLong(oldest) : "None")} />
         </div>
 
         {SECTIONS.map((s) => (
@@ -103,6 +106,7 @@ export function App() {
             key={s.status}
             {...s}
             rows={lists[s.status] ?? []}
+            loaded={loaded}
             viewer={viewer}
             now={now}
             readOnly={offline}
@@ -121,12 +125,13 @@ export function App() {
 }
 
 function Section({
-  status, title, hint, rows, viewer, now, readOnly, onAnswered,
+  status, title, hint, rows, loaded, viewer, now, readOnly, onAnswered,
 }: {
   status: ReferralStatus
   title: string
   hint: string
   rows: ReferralView[]
+  loaded: boolean
   viewer: Viewer
   now: number
   readOnly: boolean
@@ -145,12 +150,12 @@ function Section({
     <Card className={cn("gap-0 rounded-2xl py-0", status === "ESCALATED_SLA" && sorted.length > 0 && "border-triage-yellow")}>
       <div className="flex flex-wrap items-baseline justify-between gap-2 border-b px-5 py-4">
         <h2 className="font-display text-xl leading-tight font-semibold">
-          {title} <span className="text-muted-foreground tabular-nums">({sorted.length})</span>
+          {title} {loaded && <span className="text-muted-foreground tabular-nums">({sorted.length})</span>}
         </h2>
         <span className="text-sm text-muted-foreground">{hint}</span>
       </div>
       {sorted.length === 0 ? (
-        <p className="px-5 py-6 text-sm text-muted-foreground">Nothing here.</p>
+        <p className="px-5 py-6 text-sm text-muted-foreground">{loaded ? "Nothing here." : "Not loaded yet."}</p>
       ) : (
         <>
           <ul className="divide-y xl:hidden">
@@ -389,7 +394,7 @@ function Freshness({
     <div className="flex items-center justify-between gap-3 text-sm text-muted-foreground">
       <span>
         {error
-          ? <span className="font-semibold text-triage-emergency-ink">Couldn't refresh ({error}). Showing the last lists.</span>
+          ? <span className="font-semibold text-triage-emergency-ink">{loadedAt ? `Couldn't refresh (${error}). Showing the last lists.` : `Couldn't load the cases (${error}). Trying again every 15 s.`}</span>
           : loadedAt
             ? `Updated ${Math.max(0, Math.round((now - loadedAt) / 1000))} s ago · refreshes every 15 s`
             : "Loading…"}

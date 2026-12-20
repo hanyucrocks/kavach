@@ -8,6 +8,32 @@ import type { ChoDecision, ReferralStatus, ReferralView } from "./referrals"
 export const LIST_STATUSES: ReferralStatus[] = ["EMERGENCY_OPEN", "PENDING_CHO", "ESCALATED_SLA", "ADVISED", "FOLLOW_UP_DUE", "NOT_COMPLETED", "COMPLETED"]
 const POLL_MS = 15_000
 
+// Our AWS account runs only a few functions at once and turns the rest away with a 503. So the lists
+// are asked for two at a time, and one that is turned away is asked for again.
+const AT_ONCE = 2
+const RETRY_MS = [400, 1200]
+
+async function loadList(status: ReferralStatus): Promise<ReferralView[]> {
+  for (let tries = 0; ; tries++) {
+    const res = await fetch(`${API_URL}/referrals?status=${status}`)
+    if (res.ok) return ((await res.json()).referrals ?? []) as ReferralView[]
+    const turnedAway = res.status === 503 || res.status === 429
+    if (!turnedAway || tries >= RETRY_MS.length) throw new Error(`http_${res.status}`)
+    await new Promise((r) => setTimeout(r, RETRY_MS[tries]))
+  }
+}
+
+/** Every list, or an error: the screen never mixes new lists with missing ones. */
+async function loadLists(): Promise<Record<string, ReferralView[]>> {
+  const left = [...LIST_STATUSES]
+  const lists: Record<string, ReferralView[]> = {}
+  const worker = async () => {
+    for (let st = left.shift(); st; st = left.shift()) lists[st] = await loadList(st)
+  }
+  await Promise.all(Array.from({ length: AT_ONCE }, worker))
+  return lists
+}
+
 export type Viewer = "CHO" | "BLOCK"
 
 /** There is no login yet (decision D1): the seed data's staff stand in for the person at the screen. */
@@ -46,16 +72,9 @@ export function useBlockLists(): BlockLists {
     let stop = false
     const load = async () => {
       try {
-        const entries = await Promise.all(
-          LIST_STATUSES.map(async (st) => {
-            const res = await fetch(`${API_URL}/referrals?status=${st}`)
-            if (!res.ok) throw new Error(`http_${res.status}`)
-            const data = await res.json()
-            return [st, (data.referrals ?? []) as ReferralView[]] as const
-          }),
-        )
+        const loaded = await loadLists()
         if (stop) return
-        setLists(Object.fromEntries(entries))
+        setLists(loaded)
         setLoadedAt(Date.now())
         setError(undefined)
       } catch (e) {
