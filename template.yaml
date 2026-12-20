@@ -114,21 +114,16 @@ Resources:
       Environment:
         Variables:
           WA_SEND_FN: !Ref WaSendFn
-          AUDIO_BUCKET: !Ref AudioBucket
       Policies:
         - DynamoDBCrudPolicy: { TableName: !Ref ReferralsTable }
         - DynamoDBReadPolicy: { TableName: !Ref PeopleTable }
         - DynamoDBReadPolicy: { TableName: !Ref VisitsTable }
         - DynamoDBReadPolicy: { TableName: !Ref StaffTable }
         - LambdaInvokePolicy: { FunctionName: !Ref WaSendFn }
-        - S3CrudPolicy: { BucketName: !Ref AudioBucket }
         - Statement:
             - Effect: Allow
               Action: [states:SendTaskSuccess, states:SendTaskFailure]
               Resource: "*"   # task-token actions take no resource ARN
-            - Effect: Allow
-              Action: polly:SynthesizeSpeech
-              Resource: "*"
       Events:
         GetReferrals:
           Type: HttpApi
@@ -342,17 +337,6 @@ Resources:
         AttributeName: expiresAt   # epoch seconds, now + 7 days
         Enabled: true
 
-  # ------------------------------------------------------------- Storage
-
-  AudioBucket:
-    Type: AWS::S3::Bucket
-    Properties:
-      PublicAccessBlockConfiguration:
-        BlockPublicAcls: true
-        BlockPublicPolicy: true
-        IgnorePublicAcls: true
-        RestrictPublicBuckets: true
-
 Outputs:
   ApiUrl:
     Description: Base URL for the apps (VITE_API_URL) and the Meta webhook (+ /whatsapp/webhook)
@@ -361,6 +345,3 @@ Outputs:
     Value: !Ref ReferralFlow
   EmergencyFlowArn:
     Value: !Ref EmergencyFlow
-  AudioBucketName:
-    Description: Polly Hindi clips
-    Value: !Ref AudioBucket
