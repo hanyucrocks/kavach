@@ -62,7 +62,7 @@ export function WatchList() {
 
       <div className="space-y-1.5 pb-2 text-center text-sm leading-snug text-muted-foreground">
         {list.uncoveredCount > 0 && (
-          <p className="text-sm">+ {list.uncoveredCount} more homes don't fit tonight's walk: shown to the CHO</p>
+          <p className="text-sm">+ {list.uncoveredCount} more {list.uncoveredCount === 1 ? "person doesn't" : "people don't"} fit tonight's walk: shown to the CHO</p>
         )}
         {list.items.length > 0 && (
           <p>Walking times are straight-line estimates. Seen means seen, not safe: the triage says how they are.</p>
@@ -129,7 +129,7 @@ function ForecastCard({ list }: { list: WatchListView }) {
           ) : (
             <>
               <p className="hindi text-xl leading-snug font-bold">आज रात {forecastMinC}°C तक ठंड</p>
-              <p className="hindi text-sm text-muted-foreground">पहले इन {list.items.length} घरों में जाएँ</p>
+              <p className="hindi text-sm text-muted-foreground">पहले इन {list.items.length} लोगों से मिलें</p>
             </>
           )}
           <p className="mt-1 text-sm leading-snug text-muted-foreground">
@@ -196,7 +196,7 @@ function Progress({ list }: { list: WatchListView }) {
           {list.seen} seen{list.unreachable > 0 && ` · ${list.unreachable} couldn't reach`} · {total - list.seen - list.unreachable} to go
         </span>
       </div>
-      <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-secondary" role="progressbar" aria-label="Homes seen" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
+      <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-secondary" role="progressbar" aria-label="People seen" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
         <div className="h-full rounded-full bg-triage-green transition-[width] duration-500 motion-reduce:transition-none" style={{ width: `${pct}%` }} />
       </div>
     </div>

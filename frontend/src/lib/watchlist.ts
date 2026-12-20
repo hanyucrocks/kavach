@@ -22,6 +22,8 @@ export interface WatchItem {
   walkMin: number | null
   status: HomeStatus
   attempts: number
+  /** Tier 1, and still not seen after 2 tries or by noon the next day. */
+  unreachedHighRisk?: boolean
   /** The seen visit's triage: from the server, or this phone's newer visit. */
   triage?: TriageLevel | null
   /** The newest visit since the list was made. */
@@ -31,6 +33,8 @@ export interface WatchItem {
   /** That visit is still waiting to be sent. */
   queued?: boolean
 }
+
+export type UncoveredItem = Pick<WatchItem, "personId" | "score" | "reasons">
 
 export interface WatchListData {
   forecastMinC: number | null
@@ -43,6 +47,8 @@ export interface WatchListData {
   coldNight?: boolean | null
   items: WatchItem[]
   uncoveredCount: number
+  /** The people who didn't fit her walk, highest score first. Copies saved by an older build lack it. */
+  uncovered?: UncoveredItem[]
 }
 
 export interface WatchListView extends WatchListData {
@@ -70,6 +76,7 @@ function parseItem(raw: unknown): WatchItem | null {
     walkMin: num(o.walkMin),
     status,
     attempts: num(o.attempts) ?? 0,
+    unreachedHighRisk: o.unreachedHighRisk === true,
     ...(status === "VERIFIED" && {
       triage: TRIAGES.includes(o.triage as string) ? (o.triage as TriageLevel) : null,
       visitId: str(o.visitId),
@@ -83,6 +90,7 @@ export function parseWatchList(body: unknown): WatchListData | null {
   const w = (b?.watchlist ?? b?.watchList ?? b) as Record<string, unknown>
   if (!w || !Array.isArray(w.items)) return null
   const f = (w.forecast ?? {}) as Record<string, unknown>
+  const uncovered = (Array.isArray(w.uncovered) ? w.uncovered : []).map(parseItem).filter((i): i is WatchItem => i !== null)
   return {
     forecastMinC: num(w.forecastMinC) ?? num(f.minC),
     multiplier: num(w.multiplier),
@@ -91,7 +99,8 @@ export function parseWatchList(body: unknown): WatchListData | null {
     since: str(w.since) ?? null,
     coldNight: typeof w.coldNight === "boolean" ? w.coldNight : null,
     items: w.items.map(parseItem).filter((i): i is WatchItem => i !== null),
-    uncoveredCount: Array.isArray(w.uncovered) ? w.uncovered.length : 0,
+    uncoveredCount: uncovered.length,
+    uncovered: uncovered.map(({ personId, score, reasons }) => ({ personId, score, reasons })),
   }
 }
 
@@ -120,6 +129,14 @@ export const SAMPLE: WatchListData = {
     { personId: "P-003", tier: 2, score: 11.4, reasons: ["Heart disease", "Kutcha house", "Check: not seen 9 days"], walkMin: 5, status: "UNVERIFIED", attempts: 0 },
     { personId: "P-004", tier: 2, score: 2.6, reasons: ["Age 1–5"], walkMin: 6, status: "UNVERIFIED", attempts: 0 },
   ],
+}
+
+/**
+ * The people the CHO should know weren't seen: tried twice without reaching them (what the ASHA's
+ * screen promises), or urgent and still not seen by noon.
+ */
+export function missed(items: WatchItem[]): WatchItem[] {
+  return items.filter((i) => i.status !== "VERIFIED" && (i.unreachedHighRisk || i.attempts >= 2))
 }
 
 /** The route answered 404 `no_list`: nothing to show but that. */
