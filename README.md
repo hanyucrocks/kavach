@@ -9,6 +9,17 @@ Built in four days for Winter Hacks 2026 (AWS).
 
 Kavach is a **counting aid, not a diagnosis**. In demo mode it never dials 108, 102 or 112: on the hosted app the emergency buttons only record the tap, and a DEMO banner stays on screen.
 
+## Judge it in 90 seconds
+
+1. **Open the [ASHA app](https://main.d147n7se5ruzje.amplifyapp.com)** on a phone or a laptop. You'll see the cold-night list: who to check first, and why.
+2. **Tap "Start visit"** on an elder (aged 60 or over). Type a hand count of 20, tick "उलझन · Confusion", and tap "See the result". The count is normal, but the result is RED: a danger sign always outranks the count.
+3. **Open the [CHO dashboard](https://main.d147n7se5ruzje.amplifyapp.com/cho/).** Your case is there. Tap "आज लाएँ · Bring today" within a minute, as the CHO would on WhatsApp. If you wait longer, the case moves to "No reply in time".
+4. **Go back to the result screen.** The CHO's advice has arrived, in Hindi and English.
+
+To try the camera count, tap the camera button on a visit. Film an adult lying down, from the side, for 60 seconds.
+
+The people are made up and no ambulance is ever called. The WhatsApp messages are real, but they go only to the team's phones.
+
 ## Why it matters
 
 - **A seasonal killer.** Pneumonia causes 16.31% of deaths in Indian children under five ([NCDC, SAANS 2025][saans]). Every November to February, the government's SAANS campaign sends ASHAs on home visits, and India has more than 10.40 lakh ASHAs ([factsheet][ashas]). Cold-wave advisories name the elderly and young children among the most vulnerable ([NCDC][coldwave]).
@@ -19,15 +30,15 @@ Kavach is a **counting aid, not a diagnosis**. In demo mode it never dials 108, 
 
 1. **6 PM: the cold-night watch list.** On a night forecast at 10 °C or colder, `watchlistFn` ranks the ASHA's homes. Urgent cases come first (recent fast breathing, a danger sign, an open referral). Then come the most vulnerable homes she can walk to in the time she has. Each home shows its reasons, and she gets the list on WhatsApp.
 2. **The visit.** The phone camera counts breaths for 60 seconds while she ticks a danger-sign checklist. The triage is worked out on the phone, so it works offline, and again in the cloud. **Any danger sign means at least RED**, whatever the count. When the camera count alone would send a case onward, she first counts by hand for 60 seconds. The higher count is used, and the CHO sees both.
-3. **The referral.** A RED or YELLOW case starts a Step Functions workflow. The CHO gets the case on WhatsApp with reply buttons, and one tap sends the advice back to the ASHA in Hindi. If nobody answers in time, the case goes to the block officer. After 48 hours the ASHA gets a follow-up reminder. Closing the referral from that follow-up visit is planned, not built.
+3. **The referral.** A RED or YELLOW case starts a Step Functions workflow. The CHO gets the case on WhatsApp with reply buttons, and one tap sends the advice back to the ASHA in Hindi. If nobody answers in time, the case goes to the block officer. After 48 hours the ASHA gets a follow-up reminder. Her recheck visit closes the referral: the care happened, or it didn't and why (no transport, fog, cost, refused). If the patient is still ill, the same visit opens a new case.
 4. **Emergency.** One button opens the ambulance numbers and first aid, even offline. The first call tap alerts the CHO and the block officer once. The app then asks "Reached hospital?", and the case closes as `COMPLETED`, or as `NOT_COMPLETED` with a reason. If nobody has answered after two hours, the CHO and the block officer are reminded.
-5. **Nothing goes quiet.** Every listed home ends `VERIFIED`, or stays visible as `UNVERIFIED` or `UNREACHABLE`. A home that hasn't been reached is never marked safe.
+5. **Nothing goes quiet.** Every listed home ends `VERIFIED`, or stays visible as `UNVERIFIED` or `UNREACHABLE`. A home that hasn't been reached is never marked safe. The CHO dashboard lists the people she couldn't reach and the people who didn't fit her walk.
 
 ## The camera breath count
 
 **On the phone.** The ASHA taps the edge of the tummy. For each frame, the app averages each row of a tummy box, and of a still background box, into a brightness profile. It then finds how far each profile moved, using normalised cross-correlation. The tummy's movement minus the background's movement cancels out hand shake. Only that series of numbers is sent: **no video leaves the phone.**
 
-**In the cloud** (`measureFn`). The signal is band-passed to 12–90 breaths/min and counted two independent ways, by the FFT peak and by counting peaks. A quality gate then has to pass: the two estimates agree within 3/min, the two halves of the minute agree, the background was still, and there is one clear peak. If any check fails, the app gets no number, only a plain instruction such as "Rest your elbow and hold it still". After two refusals, the ASHA counts by hand.
+**In the cloud** (`measureFn`). The signal is band-passed to 12–90 breaths/min and counted two independent ways, by the FFT peak and by counting peaks. A quality gate then has to pass: the two estimates agree within 3/min, the two halves of the minute agree, the background was still, and there is one clear peak. It also refuses breathing slower than 12 a minute, which would otherwise be counted at double the rate. If any check fails, the app gets no number, only a plain instruction such as "Rest your elbow and hold it still". After two refusals, the ASHA counts by hand.
 
 **Validation set 1** (Fri 18 Dec; [protocol](validation/README.md), [session log](validation/session-log.md)):
 
@@ -47,6 +58,7 @@ Kavach is a **counting aid, not a diagnosis**. In demo mode it never dials 108, 
   - No child is filmed, and this is not a clinical validation.
   - The health-worker figures come from real patients in other studies, so they are context, not a head-to-head comparison.
   - Set 1 ran on counter version `camera-v1`. The app now runs `camera-v2`, which tracks movement better against plain backgrounds. The counting itself hasn't changed, but `camera-v2` hasn't had its own validation set yet.
+  - The check for slow breathing came later. It has been tested on synthetic signals only, and it changes none of set 1's results.
 
 **Fast-breathing thresholds.** Children: the WHO cut-offs, as used in SAANS and F-IMNCI (60, 50 and 40/min for under 2 months, 2–12 months and 1–5 years). Elders: 30/min, from NICE CG191's CRB-65. With no doctor mentor available, each rule cites a published guideline instead ([SPEC §3](docs/SPEC.md#3-triage-rules-and-thresholds)).
 
@@ -100,7 +112,7 @@ WhatsApp goes through Meta's WhatsApp Cloud API on its free test number.
 - **WhatsApp messages are minimal.** They carry only a first name, a household code, the triage and the breath count.
 - **No personal data in logs.** Request bodies and phone numbers are never logged.
 - **Secrets stay out of the repo.** They live only in Parameter Store.
-- **No login yet.** Anyone with the link can open the demo, so it holds only made-up people. Login, with separate ASHA, CHO and block officer roles, has to come before any real household data.
+- **No login yet.** Anyone with the link can open the demo and read its data, so it holds only made-up people. The register returns names, house codes and age groups, and keeps health conditions and home locations on the server. The watch list still shows its reasons, such as "COPD", because the ASHA needs them. Login, with separate ASHA, CHO and block officer roles, has to come before any real household data.
 - **Demo mode never dials an emergency number.** There are no links to 108, 102 or 112, and the DEMO banner shows on every screen.
 - **No child is filmed.** The video's patients are adult team members, captioned as a recreated scene.
 
@@ -114,20 +126,36 @@ WhatsApp goes through Meta's WhatsApp Cloud API on its free test number.
 | Referral and emergency workflows | Implemented | Step Functions. Demo mode shortens the waits: 1 minute for the CHO's reply (real use: 2 or 12 hours), 2 minutes for the follow-up (48 hours) and for the hospital check (2 hours) |
 | Village, homes, patients and staff | Simulated | 30 made-up households in a demo village |
 | Calls to 108, 102 and 112 | Simulated | Demo mode never places one. Kavach has no link to the ambulance service's systems |
-| Closing a referral from the follow-up visit | Planned | The reminder is sent, but the follow-up visit doesn't close the case yet |
+| Closing a referral from the follow-up visit | Implemented | The visit screen asks whether the advised care happened, and the CHO dashboard lists closed cases |
 | Block-level totals, support needed, home readiness check | Planned | The CHO dashboard lists cases, with no block-wide summary |
 | Hindi audio | Planned | The [script](docs/AUDIO.md) is written. The app shows the advice as Hindi text |
 | Login and roles | Planned | See [Privacy and safety](#privacy-and-safety) |
 | eSanjeevani teleconsultation | Planned | "Send to doctor" is recorded, and the CHO arranges the doctor outside Kavach |
 | IMD cold-wave warnings | Planned | Only the forecast minimum decides a cold night today |
 
-## Status (Sat 19 Dec, 18:05)
+## Hard questions
+
+- **Has it been tested on patients?** No. Set 1 is one adult team member breathing to a metronome, and no ASHA has used the app yet. A study on real children, against a clinician's count, has to come before any real use.
+- **It refused 7 of 15 attempts. Isn't that a lot?** Yes. We chose no number over a wrong one, and after two refusals she counts by hand. Getting that rate down is the next job for the camera.
+- **Is there an AI model in it?** No. The count is signal processing, and the triage is a short list of published rules. Both give the same answer every time, and anyone can check them.
+- **Who approved the triage rules?** No clinician has. Each rule cites a published guideline, and Kavach is a counting aid, not a diagnosis.
+- **What if there's no signal?** The triage runs on the phone, and the visit is saved and sent when the signal returns. The camera count and the WhatsApp messages need a connection, so offline she counts by hand.
+- **What if nobody answers a case?** The block officer is alerted. If the officer doesn't answer either, the case stays on the dashboard under "No reply in time" and isn't escalated further.
+- **Why WhatsApp?** The CHO can answer with one tap, with no new app to install. The test number reaches only registered phones; real use needs a verified business number and approved templates.
+
+## Status (Sun 20 Dec, 13:15)
 
 - ✅ The 6 PM run works by itself. On Sat 19 Dec it read the real forecast (9.3 °C), made the list and sent it to the ASHA's phone on WhatsApp at 18:00.
 - ✅ The camera count works on a real iPhone (validation set 1).
 - ✅ The ASHA app and the CHO dashboard are live on the hosted site.
-- ✅ 186 automated tests pass: 147 for the backend, 39 for the breath count.
-- ⏳ Still to confirm on real phones: the CHO's WhatsApp tap reaching the ASHA as a reply, the alert to the block officer, the follow-up reminder, the emergency alert, and sending saved visits after being offline.
+- ✅ The full loop has run on the deployed stack, with real WhatsApp messages (Sun 20 Dec, demo timers):
+  - the CHO answered a RED case on WhatsApp 28 seconds after it was saved, and the advice went to the ASHA a second later;
+  - the follow-up reminder went out 2 minutes after that;
+  - a case nobody answered went to the block officer after 1 minute;
+  - an emergency alerted the CHO and the block officer in 2 seconds, and closed as "Reached hospital".
+- ✅ 262 automated tests pass: 164 for the backend, 98 for the breath count.
+- ⏳ Merged today, not yet deployed: closing a referral from the follow-up visit, the dashboard's list of missed people, the slow-breathing check, and the shorter register.
+- ⏳ Still to confirm on a real phone: sending saved visits after being offline.
 - ⏳ Still to do: a validation set on `camera-v2`.
 
 ## Run it

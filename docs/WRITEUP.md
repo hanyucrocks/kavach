@@ -3,6 +3,7 @@
 For the judges: paste everything below the line into the form. **Before pasting:**
 
 - [ ] The WhatsApp tap worked in Sunday's run. If not, use the fallback sentence in [VIDEO.md](VIDEO.md).
+- [ ] The follow-up visit has closed a case on the deployed app. If it hasn't, end step 3 at "Two days later she is reminded to go back.", and add "closing a case from the follow-up visit" to the planned list.
 - [ ] The video link is filled in, and all the links open signed out.
 
 ---
@@ -17,12 +18,12 @@ On a cold night, the people most at risk are small children and elders at home. 
 
 1. **A watch list at 6 PM.** On a cold night, Kavach ranks the homes in her village by risk and sends her the list on WhatsApp. The app gives the reasons for each home.
 2. **A breath count by camera.** Her phone watches the tummy for 60 seconds. If the reading is shaky, Kavach refuses it and says what to fix. After two refusals she counts by hand. Any danger sign means at least RED, whatever the count.
-3. **A referral that can't go quiet.** The health officer (CHO) gets the case on WhatsApp and answers with one tap, and the ASHA gets the advice in Hindi. If nobody answers in time, the block officer is alerted. A home nobody reached is never marked safe.
+3. **A referral that can't go quiet.** The health officer (CHO) gets the case on WhatsApp and answers with one tap, and the ASHA gets the advice in Hindi. If nobody answers in time, the block officer is alerted. Two days later she is reminded to go back, and that visit closes the case: the care happened, or it didn't and why. A home nobody reached is never marked safe.
 4. **An emergency screen** with the ambulance numbers first, which works offline.
 
 The hard part was getting a count we could trust from a hand-held phone. The phone measures how far the tummy moves, subtracts the movement of the background, and sends only those numbers. The cloud counts them two ways, and gives no number unless the two agree.
 
-In our first test, all 8 counted readings were within 1 breath a minute of a metronome, and 7 of 15 attempts were refused. That was one adult team member breathing to a metronome, not patients. Kavach is a counting aid, not a diagnosis.
+In our first test, all 8 counted readings were within 1 breath a minute of a metronome, and 7 of 15 attempts were refused. That was one adult team member breathing to a metronome, not patients, and on the first version of the camera tracker. Kavach is a counting aid, not a diagnosis.
 
 **Where AWS fits**
 
@@ -35,7 +36,7 @@ In our first test, all 8 counted readings were within 1 breath a minute of a met
 
 **What's simulated or planned**
 
-The village, its people and the staff are made up. The cold night in the video is a simulated forecast, though the scheduled run uses the live one. Demo mode shortens the waits and never calls an ambulance. Login, Hindi audio and closing a case from the follow-up visit are planned, not built.
+The village, its people and the staff are made up. The cold night in the video is a simulated forecast, though the scheduled run uses the live one. Demo mode shortens the waits and never calls an ambulance. Login and Hindi audio are planned, not built. The test number sends WhatsApp messages only to the team's phones.
 
 **AI tools:** Claude Code (Anthropic), for code, tests and docs; and the ui-ux-pro-max design skill.
 
