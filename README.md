@@ -238,7 +238,7 @@ cd frontend && npm run build && npm run lint                      # before mergi
   - lucide (ISC);
   - wouter (Unlicense);
   - class-variance-authority (Apache-2.0);
-  - Inter, Noto Sans Devanagari, Anek Latin and Mukta (SIL OFL 1.1);
+  - Anek Latin and Mukta (SIL OFL 1.1);
   - NumPy and SciPy (BSD-3-Clause);
   - boto3 (Apache-2.0).
 - **Ice letters on the tour page:** outlines of Climate Crisis, by The Climate Crisis Project Authors (SIL OFL 1.1).
