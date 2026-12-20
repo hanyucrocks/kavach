@@ -1,13 +1,32 @@
+<div align="center">
+
 # Kavach
 
 **A winter shield for children and elders, run from the ASHA worker's phone.**
-Built in four days for Winter Hacks 2026 (AWS).
+
+Built in four days for Winter Hacks 2026 (WeMakeDevs × AWS)
+
+[![AWS Lambda: 7 functions](https://img.shields.io/badge/AWS_Lambda-7_functions-FF9900?style=flat-square&logo=awslambda&logoColor=white)](#built-on-aws)
+[![AWS Step Functions: 2 workflows](https://img.shields.io/badge/Step_Functions-2_workflows-E7157B?style=flat-square&logo=amazonwebservices&logoColor=white)](#built-on-aws)
+[![Amazon EventBridge Scheduler: 6 PM every evening](https://img.shields.io/badge/EventBridge_Scheduler-6_PM_every_evening-E7157B?style=flat-square&logo=amazonwebservices&logoColor=white)](#built-on-aws)
+[![Amazon DynamoDB: 6 tables](https://img.shields.io/badge/DynamoDB-6_tables-4053D6?style=flat-square&logo=amazondynamodb&logoColor=white)](#built-on-aws)
+[![Amazon API Gateway: 12 routes](https://img.shields.io/badge/API_Gateway-12_routes-8C4FFF?style=flat-square&logo=amazonapigateway&logoColor=white)](#built-on-aws)
+[![AWS Amplify Hosting: live](https://img.shields.io/badge/Amplify_Hosting-live-DD344C?style=flat-square&logo=awsamplify&logoColor=white)](#built-on-aws)
+[![AWS SAM: one template](https://img.shields.io/badge/AWS_SAM-one_template-232F3E?style=flat-square&logo=amazonwebservices&logoColor=white)](#built-on-aws)
+[![React 19 PWA](https://img.shields.io/badge/React_19-PWA%2C_works_offline-087EA4?style=flat-square&logo=react&logoColor=white)](#run-it)
+[![Python 3.13 on arm64](https://img.shields.io/badge/Python_3.13-arm64-3776AB?style=flat-square&logo=python&logoColor=white)](#run-it)
+
+**[Watch the demo (2:52)](https://youtu.be/uyXqnCikTss)** · **[Take the tour](https://main.d147n7se5ruzje.amplifyapp.com/landing/)** · **[Open the ASHA app](https://main.d147n7se5ruzje.amplifyapp.com)** · **[Open the CHO dashboard](https://main.d147n7se5ruzje.amplifyapp.com/cho/)**
+
+<a href="https://main.d147n7se5ruzje.amplifyapp.com/landing/"><img src="docs/img/app/10-tour.jpg" width="900" alt="The tour page. The words Knock first, in ice, stand over a snowy village at night, with live numbers from the app below."></a>
+
+[Screenshots](#screenshots) · [Judge it in 90 seconds](#judge-it-in-90-seconds) · [Why it matters](#why-it-matters) · [Camera count](#the-camera-breath-count) · [Built on AWS](#built-on-aws) · [What's real](#whats-real-simulated-and-planned) · [Hard questions](#hard-questions) · [Run it](#run-it)
+
+</div>
 
 > Tonight drops to 5 °C. At 6 PM the ASHA gets a WhatsApp list of the homes to check first, and why. Next morning her phone camera counts each patient's breaths in 60 seconds, a danger-sign checklist sets the triage, and the case reaches the CHO on WhatsApp. One tap sends the advice back to her in Hindi, and 48 hours later Kavach reminds her to check on the patient again. A home nobody answered is never marked safe.
 
-**Watch:** [the demo video](https://youtu.be/uyXqnCikTss) (2:52)
-
-**Try it:** [Tour](https://main.d147n7se5ruzje.amplifyapp.com/landing/) · [ASHA app](https://main.d147n7se5ruzje.amplifyapp.com) · [CHO dashboard](https://main.d147n7se5ruzje.amplifyapp.com/cho/). The hosted app is in demo mode: the village, homes and people are made up, and there is no login yet.
+The hosted app is in demo mode: the village, homes and people are made up, and there is no login yet.
 
 Kavach is a **counting aid, not a diagnosis**. In demo mode it never dials 108, 102 or 112: on the hosted app the emergency buttons only record the tap, and a DEMO banner stays on screen.
 
@@ -26,10 +45,6 @@ The ASHA app on Sun 20 Dec 2026. The homes and people are made up; the person in
 **The CHO dashboard:** open emergencies, cases with no reply in time, and who is still waiting.
 
 <img src="docs/img/app/9-dashboard.jpg" width="820" alt="The CHO dashboard, with counts of open emergencies, cases waiting for the CHO, cases with no reply in time and open RED cases, then the lists.">
-
-**The [tour page](https://main.d147n7se5ruzje.amplifyapp.com/landing/):** the demo village in 3D, with live numbers from the app.
-
-<img src="docs/img/app/10-tour.jpg" width="820" alt="The tour page. The words Knock first, in ice, stand over a snowy village at night, with live numbers below.">
 
 ## Judge it in 90 seconds
 
