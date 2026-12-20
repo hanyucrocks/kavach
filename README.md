@@ -37,6 +37,8 @@ Kavach is a **counting aid, not a diagnosis**. In demo mode it never dials 108, 
 | ±3 breaths/min | 100% | 47% |
 | ±5 breaths/min | 100% | 67% |
 
+![Set 1: eight camera counts plotted against the metronome, all within 1 breath a minute. 7 of 15 steady attempts were refused, and so was the one shaken reading.](validation/accuracy.png)
+
 - **Error:** 0.5 breaths/min on average, 1 at worst, across 8 counted readings from 12 to 45 breaths/min.
 - **The gate:** it refused 4 of 12 saved readings (33%). Counting attempts that weren't saved, it refused 7 of 15 (47%). It refused 1 of 1 deliberately shaken reading.
 - **Plan check:** the Fri 12:00 go/no-go (within ±3/min) passed.
