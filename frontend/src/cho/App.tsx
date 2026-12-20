@@ -15,6 +15,8 @@ import { demoQueue } from "@/lib/demo"
 import { ADVICE, type ChoDecision, type ReferralStatus, type ReferralView } from "@/lib/referrals"
 import { cn } from "@/lib/utils"
 
+import { MissedPeople } from "./MissedPeople"
+
 // Block view (v2 §1 feature 8, PLAN-CHANGES row 31): the referral lists for the CHO and the
 // block officer. The CHO answers on WhatsApp; the buttons here are the backup and use the same
 // path (referralsFn apply_decision). No login yet (D1): "Viewing as" picks the demo staff member.
@@ -99,6 +101,8 @@ export function App() {
             onAnswered={reload}
           />
         ))}
+
+        <MissedPeople />
 
         <p className="text-center text-xs text-muted-foreground">
           Counting aid, not a diagnosis. Rules from published guidelines, not reviewed by a clinician. Demo data only.
