@@ -17,7 +17,7 @@ On a cold night, the people most at risk are small children and elders at home. 
 **What we built**
 
 1. **A watch list at 6 PM.** On a cold night, Kavach ranks the homes in her village by risk and sends her the list on WhatsApp. The app gives the reasons for each home.
-2. **A breath count by camera.** Her phone watches the tummy for 60 seconds. If the reading is shaky, Kavach refuses it and says what to fix. After two refusals she counts by hand. Any danger sign means at least RED, whatever the count.
+2. **A breath count by camera.** Her phone watches the tummy for 60 seconds. If the reading is shaky, Kavach refuses it and says what to fix. After two refusals she counts by hand. Any danger sign means at least RED, whatever the count. At the visit she can also record what a cold home needs, such as blankets or safer heating, and the dashboard lists those homes.
 3. **A referral that can't go quiet.** The health officer (CHO) gets the case on WhatsApp and answers with one tap, and the ASHA gets the advice in Hindi. If nobody answers in time, the block officer is alerted. Two days later she is reminded to go back, and that visit closes the case: the care happened, or it didn't and why. A home nobody reached is never marked safe.
 4. **An emergency screen** with the ambulance numbers first, which works offline.
 
