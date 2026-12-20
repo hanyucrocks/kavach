@@ -4,7 +4,7 @@ For the judges: paste everything below the line into the form. **Before pasting:
 
 - [x] The WhatsApp tap worked on the deployed app (Sun 20 Dec, 11:47).
 - [x] A follow-up visit closed a case on the deployed app (Sun 20 Dec, 21:57: care didn't happen, fog).
-- [ ] The video link is filled in, and it opens signed out. The other links did on Sun 20 Dec, 23:05.
+- [x] The video link is filled in, and it opens signed out (Sun 20 Dec, 23:40). So do the other links.
 
 ---
 
@@ -61,7 +61,7 @@ Weather data by Open-Meteo.com (CC BY 4.0). WhatsApp Cloud API by Meta. The medi
 
 Links
 
-- Video: [add the YouTube link]
+- Video: https://youtu.be/uyXqnCikTss
 - App: https://main.d147n7se5ruzje.amplifyapp.com (the README has a 90-second walkthrough)
 - CHO dashboard: https://main.d147n7se5ruzje.amplifyapp.com/cho/
 - Tour: https://main.d147n7se5ruzje.amplifyapp.com/landing/
