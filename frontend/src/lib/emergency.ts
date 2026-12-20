@@ -93,8 +93,12 @@ export function openEmergency(personId: string | null, signs: string[]): string 
   return id
 }
 
-/** Best effort: the phone's pin for the alert. Without it, the household's location is used. */
+/**
+ * Best effort: the phone's pin for the alert. Without it, the household's location is used.
+ * Never in demo mode: the API has no login yet, so a visitor's real position would be public.
+ */
 function locate(id: string) {
+  if (DEMO) return
   navigator.geolocation?.getCurrentPosition(
     (pos) => patch(id, { location: { lat: pos.coords.latitude, lon: pos.coords.longitude } }),
     () => {},

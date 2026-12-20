@@ -128,7 +128,7 @@ function ForecastCard({ list }: { list: WatchListView }) {
             </>
           ) : (
             <>
-              <p className="hindi text-xl leading-snug font-bold">कल रात {forecastMinC}°C तक ठंड</p>
+              <p className="hindi text-xl leading-snug font-bold">आज रात {forecastMinC}°C तक ठंड</p>
               <p className="hindi text-sm text-muted-foreground">पहले इन {list.items.length} घरों में जाएँ</p>
             </>
           )}
