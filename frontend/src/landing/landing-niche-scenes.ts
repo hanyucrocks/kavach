@@ -1182,20 +1182,19 @@ const triage: Niche = {
   },
 }
 
-/* ------------------------------------------------------------------ 8. blankets and safer heating (planned) */
+/* ------------------------------------------------------------------ 8. blankets and safer heating */
 
 const support: Niche = {
-  paint: "#a3714d",
-  built: false,
+  paint: "#7d3049",
+  built: true,
   lampSide: 1,
   need: 2.5,
   loop: 11,
   still: 5.6,
   build(k, g) {
-    // Nothing here is painted yet: raw clay, and the plan drawn in chalk behind it.
-    mural(k, g, 2.1, 1.7, [0, 1.95, -1.55], (p, W, H) => {
+    // In front of the curve of the wall, which hid the roof on phones.
+    mural(k, g, 2.1, 1.7, [0, 1.84, -1.28], (p, W, H) => {
       p.lineWidth = 5
-      p.setLineDash([15, 12])
       p.beginPath()
       p.moveTo(W * 0.56, H * 0.46)
       p.lineTo(W * 0.74, H * 0.2)
@@ -1209,7 +1208,6 @@ const support: Niche = {
       p.roundRect(W * 0.1, H * 0.44, W * 0.26, H * 0.12, 10)
       p.roundRect(W * 0.1, H * 0.58, W * 0.26, H * 0.12, 10)
       p.stroke()
-      p.setLineDash([])
       p.beginPath()
       p.moveTo(W * 0.41, H * 0.58)
       p.lineTo(W * 0.53, H * 0.58)
@@ -1218,9 +1216,11 @@ const support: Niche = {
       p.lineTo(W * 0.495, H * 0.63)
       p.stroke()
     }, 0.62)
-    const raw = k.matte("#c28f68")
-    const pale = k.matte("#d4a67f")
-    const deep = k.matte("#9d6a48")
+    const raw = k.lacquer(C.marigold)
+    const pale = k.matte(C.cream)
+    const deep = k.lacquer(C.leaf)
+    const wool = [C.madder, C.indigo, C.marigold].map((c) => k.matte(c))
+    const fin = k.lacquer(C.ice)
     const cart = k.group(g, [0, 0, -0.75])
     k.put(cart, k.block(1.72, 0.1, 0.86, 0.04), raw, [0, 0.55, 0])
     for (const z of [-0.41, 0.41]) k.put(cart, k.block(1.72, 0.13, 0.06, 0.025), deep, [0, 0.64, z])
@@ -1234,18 +1234,18 @@ const support: Niche = {
         return w
       }),
     )
-    const blanket = (y: number, x: number, w: number) => {
+    const blanket = (y: number, x: number, w: number, cloth: THREE.Material) => {
       const b = k.group(cart, [x, y, 0])
-      for (let i = 0; i < 3; i++) k.put(b, k.block(w, 0.078, 0.66 - i * 0.012, 0.038), i % 2 ? raw : pale, [0, i * 0.08, 0])
+      for (let i = 0; i < 3; i++) k.put(b, k.block(w, 0.078, 0.66 - i * 0.012, 0.038), i % 2 ? pale : cloth, [0, i * 0.08, 0])
       // The fold, at the front.
-      const fold = k.put(b, new THREE.CylinderGeometry(0.079, 0.079, w - 0.02, 20, 1, false, 0, Math.PI), pale, [0, 0.12, 0.31])
+      const fold = k.put(b, new THREE.CylinderGeometry(0.079, 0.079, w - 0.02, 20, 1, false, 0, Math.PI), cloth, [0, 0.12, 0.31])
       fold.rotation.set(0, 0, Math.PI / 2)
       return b
     }
-    const loads = [blanket(0.65, -0.34, 0.92), blanket(0.9, -0.36, 0.88), blanket(1.15, -0.33, 0.84)]
+    const loads = [blanket(0.65, -0.34, 0.92, wool[0]), blanket(0.9, -0.36, 0.88, wool[1]), blanket(1.15, -0.33, 0.84, wool[2])]
     // A closed heater, with fins.
     const heater = k.group(cart, [0.5, 0.62, 0])
-    for (let i = 0; i < 5; i++) k.put(heater, k.block(0.075, 0.62, 0.5, 0.035), i % 2 ? raw : pale, [-0.2 + i * 0.1, 0.38, 0])
+    for (let i = 0; i < 5; i++) k.put(heater, k.block(0.075, 0.62, 0.5, 0.035), i % 2 ? pale : fin, [-0.2 + i * 0.1, 0.38, 0])
     k.put(heater, k.block(0.5, 0.05, 0.1, 0.02), deep, [0, 0.04, 0.16])
     k.put(heater, k.block(0.5, 0.05, 0.1, 0.02), deep, [0, 0.04, -0.16])
     const rest = [0.65, 0.9, 1.15]

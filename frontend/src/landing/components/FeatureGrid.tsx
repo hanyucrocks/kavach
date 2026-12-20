@@ -17,7 +17,7 @@ const PLACE: Record<string, { paint: string; lamp: "left" | "right"; span: strin
   field: { paint: "#b4522a", lamp: "left", span: "xl:col-span-3" },
   camera: { paint: "#1f7a86", lamp: "left", span: "xl:col-span-6" },
   triage: { paint: "#97281f", lamp: "right", span: "xl:col-span-4" },
-  support: { paint: "#a3714d", lamp: "right", span: "xl:col-span-3" },
+  support: { paint: "#7d3049", lamp: "right", span: "xl:col-span-3" },
   referral: { paint: "#2c7150", lamp: "left", span: "xl:col-span-5" },
   followup: { paint: "#cf902c", lamp: "right", span: "xl:col-span-3" },
   offline: { paint: "#243765", lamp: "left", span: "xl:col-span-4" },
@@ -77,7 +77,7 @@ export function FeatureGrid() {
             id="features-title"
             tone="dark"
             title={<span className="text-lime">What works today, and what comes next</span>}
-            sub={<span className="text-straw">Kavach has twelve parts. Where the lamp is lit, the part is built. Where it isn't, it's planned.</span>}
+            sub={<span className="text-straw">Kavach has twelve parts, and every lamp is lit: all twelve work today. Open a card's details to see what's still planned.</span>}
           />
           {ready && !reduced && (
             <button type="button" onClick={() => setPaused((p) => !p)} className={cn(button, "self-start lg:self-end")}>

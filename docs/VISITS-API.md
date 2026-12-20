@@ -109,8 +109,40 @@ The body is `{"ok": false, "reason", "detail"}`.
 - `ageGroup`: `lt2m`, `2to12m`, `1to5y`, `60to74y`, `75plus`.
 - Sign ids: `triage_rules.json`, the same file the app mirrors for offline triage.
 
-## Not built yet
+## The home check
 
-This comes with the v2 P1b items (PLAN-CHANGES row 29). Don't rely on it yet:
+Optional, on a `SEEN` visit (PLAN-CHANGES rows 29 and 77). Send only what was answered.
 
-- **The readiness check:** `readiness {shelter, warmBedding, heating, outdoorExposure, caregiver}` and `supportNeeded[]`.
+```jsonc
+{
+  "readiness": {
+    "shelter": "kutcha",            // pucca | kutcha | temporary
+    "warmBedding": false,
+    "heating": "unsafe",            // safe | unsafe (a fire in a closed room) | none
+    "outdoorExposure": false,       // sleeps or works outdoors at night
+    "caregiver": true
+  },
+  "supportNeeded": [{"kind": "blanket"}, {"kind": "safe_heating"}]   // blanket | warm_clothes | safe_heating
+}
+```
+
+- Any other field, value or kind gives `400`.
+- `readiness` updates `People.homeRisk`, with `recordedAt`, for everyone in the same house, because the next cold-night list scores each of them by it. What wasn't answered keeps its old value. An older visit sent late changes nothing.
+- `supportNeeded` adds `{kind, status: "REQUESTED", at}` to the person's `People.supportNeeded`, once per house and kind. Nothing marks a request as delivered yet.
+- Neither one changes the triage.
+
+`GET /summary?block=DEMO-BLOCK` lists the open requests for the block view, newest first. House codes only: the API has no login, so there are no names and no health details.
+
+```jsonc
+{
+  "ok": true,
+  "block": "DEMO-BLOCK",
+  "supportNeeded": {
+    "homes": 1,
+    "byKind": {"blanket": 1, "safe_heating": 1},
+    "requests": [{"householdId": "H-23", "village": "DEMO-RAMPUR", "villageName": "Rampur (demo village)", "kinds": ["blanket", "safe_heating"], "at": "2026-12-20T08:26:04+00:00"}]
+  }
+}
+```
+
+The demo is one block, so every village is counted whatever `block` says. Row 31's other counts (verified, unreachable, per-ASHA load) aren't built.

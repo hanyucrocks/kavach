@@ -2,8 +2,8 @@
 //
 // Status labels say what exists in the code, not what the plan hopes for:
 // - built:   in the repo and working in demo mode;
-// - next:    being built for the submission. The Fri 23:00 checkpoint was missed, so the P1b items
-//            (readiness check, support needed, referral completion, block counts) are planned (v2 §12);
+// - next:    being built for the submission. Of the P1b items (v2 §12), referral completion, the readiness
+//            check and support needed were built on Sun 20 Dec; the block counts are still planned;
 // - planned: after the hackathon. Never shown as working.
 // Update STATUS_AS_OF and the statuses whenever something lands or is cut.
 import {
@@ -44,7 +44,7 @@ import {
 
 export type Status = "built" | "next" | "planned"
 
-export const STATUS_AS_OF = "Sat 19 Dec 2026"
+export const STATUS_AS_OF = "Sun 20 Dec 2026"
 
 export const STATUS_TEXT: Record<Status, { label: string; hint: string }> = {
   built: { label: "Built", hint: "In the code and working in demo mode" },
@@ -171,7 +171,7 @@ export const MODULES: Module[] = [
       { text: "Age groups: under 2 months, 2–12 months, 1–5 years, 60–74, 75 and over", status: "built" },
       { text: "Home details: kutcha or temporary shelter, no warm bedding, unsafe heating, outdoor exposure, living alone", status: "built" },
       { text: "Long-term breathing or heart conditions from the register", status: "built" },
-      { text: "Winter-readiness check at the door, with “support needed” recorded", status: "planned" },
+      { text: "Winter-readiness check at the door, with “support needed” recorded", status: "built" },
       { text: "Add-household form (the demo uses a seeded village of 30 households)", status: "planned" },
     ],
     runsOn: ["DynamoDB · People", "visitsFn · Lambda"],
@@ -261,7 +261,8 @@ export const MODULES: Module[] = [
       { text: "Two-hour “reached hospital?” check after an emergency", status: "built" },
       { text: "Block view lists: open referrals, escalations and emergencies first", status: "built" },
       { text: "Referral closes as COMPLETED or NOT_COMPLETED, with a reason (no transport, fog, cost, refused)", status: "built" },
-      { text: "Block counts: verified, unreached, support needed", status: "planned" },
+      { text: "Homes that need blankets, warm clothes or safer heating, listed and counted", status: "built" },
+      { text: "Block counts: verified and unreached", status: "planned" },
       { text: "Map of the block and ASHA workload view", status: "planned" },
     ],
     runsOn: ["Step Functions · 48 h wait", "referralsFn · DynamoDB"],
@@ -304,7 +305,7 @@ export const FEATURES: Feature[] = [
     details: [
       { text: "Age group of each person", status: "built" },
       { text: "Shelter, bedding, heating, exposure and caregiver for each home", status: "built" },
-      { text: "A winter-readiness check at the visit", status: "planned" },
+      { text: "A winter-readiness check at the visit", status: "built" },
       { text: "A form to add new households", status: "planned" },
     ],
   },
@@ -377,12 +378,12 @@ export const FEATURES: Feature[] = [
     id: "support",
     icon: HeartHandshake,
     title: "Blankets and safer heating",
-    text: "Will record which homes need blankets, warm clothes or safer heating, so partners know where to deliver.",
-    status: "planned",
+    text: "At the visit, the ASHA records which homes need blankets, warm clothes or safer heating. The block view lists them, so they can be passed to whoever can help.",
+    status: "built",
     details: [
-      { text: "“Support needed” recorded at the visit", status: "planned" },
-      { text: "A safe-heating question in the readiness check", status: "planned" },
-      { text: "Requests counted on the block view", status: "planned" },
+      { text: "“Support needed” recorded at the visit", status: "built" },
+      { text: "A safe-heating question, with a warning about fires in closed rooms", status: "built" },
+      { text: "Requests listed and counted on the block view, by house code", status: "built" },
       { text: "One shared list for panchayat and NGO partners", status: "planned" },
     ],
   },
@@ -408,7 +409,7 @@ export const FEATURES: Feature[] = [
     details: [
       { text: "A reminder to recheck after 48 hours", status: "built" },
       { text: "“Reached hospital?” two hours after an emergency", status: "built" },
-      { text: "Whether care was received, and why if it wasn't", status: "planned" },
+      { text: "Whether care was received, and why if it wasn't", status: "built" },
       { text: "Open cases stay on the block view", status: "built" },
     ],
   },
@@ -433,7 +434,8 @@ export const FEATURES: Feature[] = [
     status: "built",
     details: [
       { text: "Referral and emergency lists, most urgent first", status: "built" },
-      { text: "Counts of homes seen, not reached and needing support", status: "planned" },
+      { text: "Homes that need blankets or safer heating", status: "built" },
+      { text: "Counts of homes seen and not reached", status: "planned" },
       { text: "A map of the block and each ASHA's workload", status: "planned" },
       { text: "A login for each role", status: "planned" },
     ],
@@ -515,7 +517,7 @@ export const WORKFLOW: WorkflowStep[] = [
     title: "Check back",
     text: "Two days later, the ASHA is reminded to visit again.",
     story: "After 48 hours, Kavach reminds Meena to recheck him. His case is still listed on the block view.",
-    note: "The reminder works today. Recording whether he got care, and why if he didn't, is planned.",
+    note: "At that visit she records whether he got care, or why not, and the case closes.",
   },
 ]
 
@@ -580,7 +582,7 @@ export const STAKEHOLDERS: Stakeholder[] = [
       "Tracks open referrals and emergencies",
       "Spots where to step in",
     ],
-    sees: "Lists across the block; block counts are planned.",
+    sees: "Lists across the block, with the homes that need support; the other counts are planned.",
     link: { href: "/cho/", label: "Open the block view (demo)" },
   },
 ]
@@ -604,7 +606,7 @@ export const DIFFERENTIATORS: Differentiator[] = [
   { icon: Users, title: "Built around the ASHA", text: "Her phone, her language, her walking time." },
   { icon: ScanLine, title: "Camera-assisted breath count", text: "A counting aid with a quality gate that refuses rather than guesses." },
   { icon: FileCheck, title: "Explainable recommendations", text: "Every home and every triage comes with its reasons." },
-  { icon: HeartHandshake, title: "Support needs on record", text: "Planned: blanket and heating needs recorded at the visit, so partners can act." },
+  { icon: HeartHandshake, title: "Support needs on record", text: "Blanket and heating needs are recorded at the visit and listed for the block." },
   { icon: Route, title: "Care checked, not just sent", text: "A 48-hour recheck for every referral, and a “reached hospital?” check after every emergency." },
   { icon: Activity, title: "Nothing goes quiet", text: "Unreached homes and unanswered cases stay visible to the block." },
 ]
@@ -688,7 +690,8 @@ export const ROADMAP: Phase[] = [
       { text: "Cold-night watch list and statuses", status: "built" },
       { text: "Camera breath count and triage", status: "built" },
       { text: "WhatsApp referral loop with escalation", status: "built" },
-      { text: "Readiness check, support needed, block counts", status: "planned" },
+      { text: "Winter-readiness check and support needed", status: "built" },
+      { text: "Block counts of homes seen and not reached", status: "planned" },
     ],
   },
   {

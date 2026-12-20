@@ -17,6 +17,7 @@ import { ADVICE, type ChoDecision, type ReferralStatus, type ReferralView } from
 import { cn } from "@/lib/utils"
 
 import { MissedPeople } from "./MissedPeople"
+import { SupportNeeded } from "./SupportNeeded"
 
 // Block view (v2 §1 feature 8, PLAN-CHANGES row 31): the referral lists for the CHO and the
 // block officer. The CHO answers on WhatsApp; the buttons here are the backup and use the same
@@ -114,6 +115,7 @@ export function App() {
           />
         ))}
 
+        <SupportNeeded />
         <MissedPeople />
 
         <p className="text-center text-xs text-muted-foreground">

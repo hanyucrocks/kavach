@@ -5,7 +5,8 @@ D2 spec: commit (docs/PLAN-UPDATE.md §10, PLAN-CHANGES row 13).
 
 POST /visits saves one visit, recomputes triage on the server from the person's stored
 ageGroup and the shared rules file, and on RED or YELLOW creates a Referral and starts
-ReferralFlow. A follow-up visit (referralId and careReceived) closes the earlier referral.
+ReferralFlow. A follow-up visit (referralId and careReceived) closes the earlier referral. The
+winter-readiness check (readiness, supportNeeded) updates the home's details in the register.
 Every write is idempotent on the client-made visitId, so the phone's
 send-when-online queue can retry safely.
 
@@ -37,6 +38,10 @@ VERIFICATIONS = {"UNVERIFIED", "CONFIRMED", "DISAGREED", "MANUAL"}
 REFUSALS = {"phone_moving", "person_moving", "weak_signal"}
 REFERRAL_ID = re.compile(r"^R-[A-Za-z0-9-]{1,80}$")
 NOT_COMPLETED_REASONS = {"no_transport", "fog", "cost", "refused", "other"}  # as emergencyFn's
+# The winter-readiness check: what she saw of the home (PLAN-CHANGES row 29). True: a yes or a no.
+READINESS = {"shelter": {"pucca", "kutcha", "temporary"}, "warmBedding": True, "heating": {"none", "safe", "unsafe"},
+             "outdoorExposure": True, "caregiver": True}
+SUPPORT_KINDS = ("blanket", "warm_clothes", "safe_heating")
 CLOSABLE = ("ADVISED", "FOLLOW_UP_DUE")  # answered by the CHO, in the order a referral passes them
 MAX_BPM = 150
 
@@ -200,6 +205,33 @@ def validate_follow_up(data: dict) -> dict:
     return out
 
 
+def validate_home_check(data: dict) -> dict:
+    """The home's winter readiness and what it needs. Both optional, and so is each detail."""
+    out = {}
+    readiness = data.get("readiness")
+    if readiness is not None:
+        if not isinstance(readiness, dict):
+            raise BadRequest("readiness must be an object")
+        for field, value in readiness.items():
+            allowed = READINESS.get(field) if isinstance(field, str) else None
+            if allowed is None:
+                raise BadRequest("readiness can hold " + ", ".join(READINESS))
+            if allowed is True and not isinstance(value, bool):
+                raise BadRequest(f"readiness.{field} must be true or false")
+            if allowed is not True and (not isinstance(value, str) or value not in allowed):
+                raise BadRequest(f"readiness.{field} must be one of " + ", ".join(sorted(allowed)))
+        if readiness:
+            out["readiness"] = dict(readiness)
+    needs = data.get("supportNeeded")
+    if needs is not None:
+        if not isinstance(needs, list) or not all(isinstance(n, dict) and n.get("kind") in SUPPORT_KINDS for n in needs):
+            raise BadRequest("supportNeeded must be a list of {kind}: " + ", ".join(SUPPORT_KINDS))
+        kinds = list(dict.fromkeys(n["kind"] for n in needs))
+        if kinds:
+            out["supportNeeded"] = kinds
+    return out
+
+
 def validate_visit(data: dict) -> dict:
     visit_id = data.get("visitId")
     if not isinstance(visit_id, str) or not VISIT_ID.match(visit_id):
@@ -228,6 +260,7 @@ def validate_visit(data: dict) -> dict:
         raise BadRequest("dangerSigns must be a list of sign ids")
     visit["dangerSigns"] = list(dict.fromkeys(signs))
     visit.update(validate_follow_up(data))
+    visit.update(validate_home_check(data))
     m = validate_measurement(data.get("measurement"))
     if m:
         visit.update(m)
@@ -339,6 +372,35 @@ def _update_person(visit: dict) -> None:
             raise
 
 
+def _record_home(visit: dict, person: dict) -> None:
+    """The home check goes to everyone in the home, because tonight's list scores each of them by it.
+    What she didn't answer keeps its old value, and an older visit sent late changes nothing. A need
+    is requested once per home. Safe to repeat for the same visit."""
+    readiness, kinds = visit.get("readiness"), visit.get("supportNeeded")
+    if not readiness and not kinds:
+        return
+    table = _table("PEOPLE_TABLE")
+    home, kwargs = [], {"FilterExpression": Attr("householdId").eq(person.get("householdId"))}
+    while True:
+        page = table.scan(**kwargs)
+        home += page.get("Items", [])
+        if "LastEvaluatedKey" not in page:
+            break
+        kwargs["ExclusiveStartKey"] = page["LastEvaluatedKey"]
+    home = [p for p in home if p.get("village") == person.get("village")]
+    for p in home if readiness else []:
+        old = p.get("homeRisk") or {}
+        if old.get("recordedAt", "") <= visit["ts"]:  # both UTC
+            table.update_item(Key={"personId": p["personId"]}, UpdateExpression="SET homeRisk = :h",
+                              ExpressionAttributeValues={":h": {**old, **readiness, "recordedAt": visit["ts"]}})
+    asked = {s.get("kind") for p in home for s in p.get("supportNeeded") or [] if s.get("status") == "REQUESTED"}
+    new = [{"kind": k, "status": "REQUESTED", "at": visit["ts"]} for k in kinds or [] if k not in asked]
+    if new:
+        table.update_item(Key={"personId": visit["personId"]},
+                          UpdateExpression="SET supportNeeded = list_append(if_not_exists(supportNeeded, :empty), :new)",
+                          ExpressionAttributeValues={":new": new, ":empty": []})
+
+
 def _result(visit: dict, referral_id: str | None, closed: dict | None, duplicate: bool) -> dict:
     tri = visit.get("triage")
     return {
@@ -407,9 +469,11 @@ def post_visit(event) -> dict:
     closed = _close_referral(visit)
     if visit["outcome"] == "SEEN":
         _update_person(visit)
+        _record_home(visit, person)
 
     _log(route="POST /visits", outcome=visit["outcome"], triage=visit.get("triage"),
-         referral=bool(referral_id), closed=(closed or {}).get("status"), duplicate=duplicate)
+         referral=bool(referral_id), closed=(closed or {}).get("status"), duplicate=duplicate,
+         homeCheck="readiness" in visit, supportAsked="supportNeeded" in visit)
     return _resp(200 if duplicate else 201, _result(visit, referral_id, closed, duplicate))
 
 

@@ -1,4 +1,4 @@
-"""referralsFn: GET /referrals, POST /referrals/{id}/reply, and three internal actions.
+"""referralsFn: GET /referrals, GET /summary, POST /referrals/{id}/reply, and three internal actions.
 
 Owner: Member B. Contract: docs/SPEC.md §1 and §4.3; statuses and pathways from the v2 draft
 (docs/kavach-plan-v2.pdf §8 and §11, PLAN-CHANGES row 28).
@@ -10,6 +10,7 @@ Every change appends {status, at, actorId} to statusHistory[].
 HTTP routes
   GET  /referrals?status=PENDING_CHO   block view list: RED before YELLOW, longest wait first
   GET  /referrals?asha=S-ASHA-01       the ASHA's referrals, newest first
+  GET  /summary?block=DEMO-BLOCK       block view: the homes that need blankets, clothes or safer heating
   POST /referrals/{id}/reply           dashboard backup for the WhatsApp buttons: {"decision", "actorId"}
 
 Internal actions (event["action"], invoked by Step Functions or waWebhookFn)
@@ -276,6 +277,41 @@ def get_referrals(event) -> dict:
     return _resp(200, {"ok": True, "referrals": [_public(r, people) for r in items]})
 
 
+def get_summary(event) -> dict:
+    """What homes need, for the block view (PLAN-CHANGES rows 29 and 31). House codes only: the API
+    has no login, so no names and no health details. The demo is one block, so every village counts.
+    Row 31's other counts aren't built."""
+    block = (event.get("queryStringParameters") or {}).get("block")
+    if not block:
+        raise Refused("bad_request", detail="block is required")
+    table, people, kwargs = _table("PEOPLE_TABLE"), [], {}
+    while True:
+        page = table.scan(**kwargs)
+        people += page.get("Items", [])
+        if "LastEvaluatedKey" not in page:
+            break
+        kwargs["ExclusiveStartKey"] = page["LastEvaluatedKey"]
+    homes: dict[tuple, dict] = {}
+    for p in sorted(people, key=lambda p: p["personId"]):
+        for need in p.get("supportNeeded") or []:
+            if need.get("status") != "REQUESTED":
+                continue
+            h = homes.setdefault((p.get("village"), p.get("householdId")), {
+                "householdId": p.get("householdId"), "village": p.get("village"), "villageName": p.get("villageName"),
+                "kinds": [], "at": ""})
+            if need["kind"] not in h["kinds"]:
+                h["kinds"].append(need["kind"])
+            h["at"] = max(h["at"], need.get("at", ""))
+    requests = sorted(homes.values(), key=lambda h: h["at"], reverse=True)
+    by_kind: dict[str, int] = {}
+    for h in requests:
+        for kind in h["kinds"]:
+            by_kind[kind] = by_kind.get(kind, 0) + 1
+    _log(route="GET /summary", homes=len(requests))
+    return _resp(200, {"ok": True, "block": block,
+                       "supportNeeded": {"homes": len(requests), "byKind": by_kind, "requests": requests}})
+
+
 def post_reply(event) -> dict:
     referral_id = (event.get("pathParameters") or {}).get("id")
     data = _body(event)
@@ -284,7 +320,7 @@ def post_reply(event) -> dict:
     return _resp(200, out)
 
 
-ROUTES = {"GET /referrals": get_referrals, "POST /referrals/{id}/reply": post_reply}
+ROUTES = {"GET /referrals": get_referrals, "GET /summary": get_summary, "POST /referrals/{id}/reply": post_reply}
 ACTIONS = {
     "record_advice": record_advice,
     "log_escalation": log_escalation,

@@ -120,7 +120,7 @@ Resources:
   ReferralsFn:
     Type: AWS::Serverless::Function
     Properties:
-      Description: GET /referrals, POST /referrals/{id}/reply; RecordAdvice and EscalateToDoctor steps (owner B)
+      Description: GET /referrals, GET /summary, POST /referrals/{id}/reply; RecordAdvice and EscalateToDoctor steps (owner B)
       CodeUri: backend/functions/referrals/
       Environment:
         Variables:
@@ -144,6 +144,9 @@ Resources:
         GetReferrals:
           Type: HttpApi
           Properties: { ApiId: !Ref KavachApi, Method: GET, Path: /referrals }
+        GetSummary:
+          Type: HttpApi
+          Properties: { ApiId: !Ref KavachApi, Method: GET, Path: /summary }
         ReplyReferral:
           Type: HttpApi
           Properties: { ApiId: !Ref KavachApi, Method: POST, Path: "/referrals/{id}/reply" }
